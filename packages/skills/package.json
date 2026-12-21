@@ -1,0 +1,19 @@
+{
+	"name": "@anvil/skills",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"exports": {
+		".": {
+			"types": "./src/index.ts",
+			"default": "./src/index.ts"
+		}
+	},
+	"dependencies": {
+		"@anvil/agent-core": "workspace:*",
+		"@anvil/memory": "workspace:*",
+		"@anvil/schema": "workspace:*",
+		"@anvil/tools": "workspace:*"
+	}
+}

@@ -1,0 +1,8 @@
+{
+	"model": "mock-anthropic",
+	"stream": true,
+	"messages": [
+		{ "role": "system", "content": "You are a test client." },
+		{ "role": "user", "content": "Create hello.ts" }
+	]
+}

@@ -1,0 +1,7 @@
+{
+	"model": "mock-anthropic",
+	"max_tokens": 1024,
+	"stream": true,
+	"system": "You are a test client.",
+	"messages": [{ "role": "user", "content": "Create hello.ts" }]
+}

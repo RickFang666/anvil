@@ -1,0 +1,31 @@
+{
+	"name": "anvil",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Anvil - an agent tool that combines a model gateway, a minimal agent kernel, self-improving memory and worktree orchestration.",
+	"license": "MIT",
+	"engines": {
+		"node": ">=22.17"
+	},
+	"packageManager": "pnpm@12.21.0",
+	"scripts": {
+		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"test": "vitest run",
+		"anvil": "tsx apps/cli/bin/anvil.ts",
+		"mock-upstream": "node scripts/mock-upstream.mjs"
+	},
+	"devDependencies": {
+		"@anvil/gateway": "workspace:*",
+		"@anvil/llm": "workspace:*",
+		"@anvil/memory": "workspace:*",
+		"@anvil/protocol": "workspace:*",
+		"@anvil/session": "workspace:*",
+		"@anvil/skills": "workspace:*",
+		"@anvil/tools": "workspace:*",
+		"@types/node": "22.19.19",
+		"tsx": "4.20.6",
+		"typescript": "5.9.3",
+		"vitest": "3.2.4"
+	}
+}

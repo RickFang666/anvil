@@ -1,0 +1,6 @@
+{
+	"model": "mock-openai",
+	"max_tokens": 1024,
+	"stream": false,
+	"messages": [{ "role": "user", "content": "Create hello.ts" }]
+}

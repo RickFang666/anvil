@@ -1,0 +1,32 @@
+Anvil
+Copyright (c) 2026 Anvil contributors
+
+This product includes software developed by Earendil Inc. (https://pi.dev),
+used under the MIT License. The full license text is in `vendor/pi-LICENSE`.
+
+Vendored from pi 1.10.0 (https://github.com/earendil-works/pi), MIT:
+
+  packages/agent/src/*                       -> packages/agent-core/src/*
+  packages/ai/src/types.ts (adapted, trimmed) -> packages/llm/src/types.ts
+  packages/ai/src/utils/event-stream.ts       -> packages/llm/src/vendor/event-stream.ts
+  packages/ai/src/utils/transcript.ts        -> packages/llm/src/vendor/transcript.ts
+  packages/ai/src/utils/text.ts              -> packages/llm/src/vendor/text.ts
+  packages/ai/src/utils/validation.ts        -> packages/llm/src/vendor/validation.ts
+  packages/ai/src/utils/streaming-json.ts    -> packages/llm/src/vendor/streaming-json.ts
+  packages/ai/src/utils/json-parse.ts        -> packages/llm/src/vendor/json-parse.ts
+  packages/ai/src/api/transform-messages.ts  -> packages/llm/src/vendor/transform-messages.ts
+  packages/schema/src/*                      -> packages/schema/src/*
+  packages/coding-agent/src/core/tools/edit-diff.ts           -> packages/tools/src/vendor/edit-diff.ts
+  packages/coding-agent/src/core/tools/truncate.ts            -> packages/tools/src/vendor/truncate.ts
+  packages/coding-agent/src/core/tools/path-utils.ts          -> packages/tools/src/vendor/path-utils.ts
+  packages/coding-agent/src/core/tools/file-mutation-queue.ts -> packages/tools/src/vendor/file-mutation-queue.ts
+  packages/coding-agent/src/utils/paths.ts (subset)           -> packages/tools/src/paths.ts
+  packages/coding-agent/src/utils/text.ts (splitBom)          -> packages/tools/src/text.ts
+
+Modifications: import specifiers rewritten to `@anvil/*`; pi request attribution
+(`PI_ATTRIBUTION`, client `pi-agent-core`) replaced with Anvil equivalents, see
+`packages/llm/src/identity.ts`.
+
+No code was taken from T3 Code, Orca, Magpie, OpenCode or Hermes Agent; their
+designs informed Anvil's architecture only. Their names, logos and word marks are
+not used.

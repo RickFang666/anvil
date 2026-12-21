@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+.tmp-*/
+.anvil/
+*.log
+*.log
+.DS_Store
+.vitest/

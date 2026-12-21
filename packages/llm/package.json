@@ -1,0 +1,17 @@
+{
+	"name": "@anvil/llm",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"exports": {
+		".": {
+			"types": "./src/index.ts",
+			"default": "./src/index.ts"
+		}
+	},
+	"dependencies": {
+		"@anvil/schema": "workspace:*",
+		"partial-json": "0.1.7"
+	}
+}
