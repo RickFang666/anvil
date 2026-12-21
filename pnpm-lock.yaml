@@ -175,6 +175,12 @@ importers:
 
   .:
     devDependencies:
+      '@anvil/codemode':
+        specifier: workspace:*
+        version: link:packages/codemode
+      '@anvil/extensions':
+        specifier: workspace:*
+        version: link:packages/extensions
       '@anvil/gateway':
         specifier: workspace:*
         version: link:packages/gateway
@@ -233,6 +239,30 @@ importers:
         specifier: workspace:*
         version: link:../schema
 
+  packages/codemode:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
+      '@anvil/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@anvil/tools':
+        specifier: workspace:*
+        version: link:../tools
+
+  packages/extensions:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
+      '@anvil/memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@anvil/tools':
+        specifier: workspace:*
+        version: link:../tools
+
   packages/gateway:
     dependencies:
       '@anvil/llm':
@@ -272,6 +302,12 @@ importers:
       '@anvil/agent-core':
         specifier: workspace:*
         version: link:../agent-core
+      '@anvil/codemode':
+        specifier: workspace:*
+        version: link:../codemode
+      '@anvil/extensions':
+        specifier: workspace:*
+        version: link:../extensions
       '@anvil/gateway':
         specifier: workspace:*
         version: link:../gateway

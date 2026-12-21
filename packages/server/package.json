@@ -12,6 +12,8 @@
 	},
 	"dependencies": {
 		"@anvil/agent-core": "workspace:*",
+		"@anvil/codemode": "workspace:*",
+		"@anvil/extensions": "workspace:*",
 		"@anvil/gateway": "workspace:*",
 		"@anvil/llm": "workspace:*",
 		"@anvil/memory": "workspace:*",

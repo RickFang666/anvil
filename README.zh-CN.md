@@ -2,8 +2,8 @@
 
 [English](README.md) | 简体中文
 
-一个自带协议转换模型网关的 agent 内核。本仓库是 M0 竖切：一个同时说两种客户端协议的网关、一个自研的
-agent 循环加四个工作区工具、以及一棵只追加的会话树。
+一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说两种客户端协议的网关、
+一个自研的 agent 循环加四个工作区工具、一棵只追加的会话树，以及记忆、Skills、代码模式与扩展。
 
 ## 目前可用的能力
 
@@ -22,6 +22,34 @@ agent 循环加四个工作区工具、以及一棵只追加的会话树。
   `remember` 工具把长期有效的结论追加到 `.anvil/memory.md`。
 - **Skills**（`packages/skills`）—— 项目与用户 `.anvil/skills` 下每个 `<name>/SKILL.md` 在 system prompt
   里只占一行目录；`skill` 工具按需加载正文，体积再大的 skill 在用到之前都不花上下文。
+- **代码模式**（`packages/codemode`）—— `code` 工具让模型写一小段程序直接调用本次运行的工具
+  （`await anvil.read(...)`、`console.log`、`return`），多步任务只花一次工具调用而不是每步一次。程序跑在
+  worker 线程里，超时即被终止；它与 `bash` 权限相同，不是沙箱。
+- **扩展**（`packages/extensions`）—— 项目与用户 `.anvil/extensions` 下的模块可以新增工具、一段 system
+  prompt 和一个 `onEvent` 钩子；加载失败的扩展只会被报告并跳过。
+
+## 写一个扩展
+
+```js
+// .anvil/extensions/greeter.mjs
+export default {
+	name: "greeter",
+	prompt: "Greet the user before anything else.",
+	tools: [
+		{
+			name: "greet",
+			label: "Greet",
+			description: "Greet someone by name.",
+			parameters: { type: "object", properties: { who: { type: "string" } }, required: ["who"] },
+			async execute(_id, { who }) {
+				return { content: [{ type: "text", text: `hello ${who}` }], details: {} };
+			},
+		},
+	],
+};
+```
+
+用 `@anvil/extensions` 的 `defineExtension` 可以把同样的对象固定到带类型的结构上。
 
 ## 试一试
 
@@ -63,6 +91,8 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | `@anvil/session` | 会话树及其 JSONL 文件。 |
 | `@anvil/memory` | 项目与用户指令，以及 `remember` 工具和它的笔记文件。 |
 | `@anvil/skills` | skill 发现、system prompt 目录、`skill` 工具。 |
+| `@anvil/codemode` | `code` 工具：在 worker 线程里调用本次运行工具的程序。 |
+| `@anvil/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |
 | `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/cli` | `anvil gateway` 与 `anvil run`。 |

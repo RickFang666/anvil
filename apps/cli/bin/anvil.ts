@@ -9,7 +9,7 @@ Usage:
   anvil gateway [--port 8787] [--host 127.0.0.1] [--upstream http://127.0.0.1:8799]
   anvil run --cwd <dir> --prompt "<text>" [--gateway http://127.0.0.1:8787]
               [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions]
-              [--session-dir <dir>] [--no-memory] [--no-skills]
+              [--session-dir <dir>] [--no-memory] [--no-skills] [--no-extensions] [--no-codemode]
 `;
 
 function parseArgs(argv: readonly string[]): { command: string | undefined; flags: Record<string, string> } {
@@ -68,6 +68,8 @@ async function run(flags: Record<string, string>): Promise<void> {
 		...(flags["session-dir"] === undefined ? {} : { sessionDir: resolve(flags["session-dir"]) }),
 		...(flags["no-memory"] === "true" ? { memory: false } : {}),
 		...(flags["no-skills"] === "true" ? { skills: false } : {}),
+		...(flags["no-extensions"] === "true" ? { extensions: false } : {}),
+		...(flags["no-codemode"] === "true" ? { codemode: false } : {}),
 		onTextDelta: (delta) => process.stdout.write(delta),
 		onEvent: (event) => {
 			if (event.type === "tool_execution_start") console.error(`[tool] ${event.toolName}`);
@@ -79,6 +81,8 @@ async function run(flags: Record<string, string>): Promise<void> {
 	console.log(`\n[anvil] session ${result.sessionId} -> ${result.sessionFile}`);
 	if (result.memoryFiles.length > 0) console.error(`[anvil] memory: ${result.memoryFiles.join(", ")}`);
 	if (result.skills.length > 0) console.error(`[anvil] skills: ${result.skills.join(", ")}`);
+	if (result.extensions.length > 0) console.error(`[anvil] extensions: ${result.extensions.join(", ")}`);
+	for (const failure of result.extensionFailures) console.error(`[anvil] extension problem: ${failure}`);
 	console.log(`[anvil] stop reason: ${result.stopReason}`);
 	if (result.error !== undefined) {
 		console.error(`[anvil] error: ${result.error}`);

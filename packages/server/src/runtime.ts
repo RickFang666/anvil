@@ -5,6 +5,14 @@
 
 import { join } from "node:path";
 import { Agent, type AgentEvent, type AgentTool, type StreamFn } from "@anvil/agent-core";
+import { createCodemodeTool } from "@anvil/codemode";
+import {
+	type ExtensionContext,
+	type LoadExtensionsOptions,
+	loadExtensions,
+	renderExtensionPrompts,
+	resolveExtensionTools,
+} from "@anvil/extensions";
 import { createStreamFn, type Api, type ClientProtocol, type Message, type Model } from "@anvil/llm";
 import { createRememberTool, loadMemory, type LoadMemoryOptions } from "@anvil/memory";
 import { Session } from "@anvil/session";
@@ -14,7 +22,7 @@ import {
 	type DiscoverSkillsOptions,
 	renderSkillCatalog,
 } from "@anvil/skills";
-import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
+import { createWorkspace, createWorkspaceTools, errorMessage } from "@anvil/tools";
 
 const SYSTEM_PROMPT = `You are Anvil, a coding agent working inside a workspace directory.
 Use the read, write, edit, and bash tools to inspect and change files. Read before you edit, keep
@@ -35,6 +43,10 @@ export interface RunOptions {
 	memory?: boolean | Omit<LoadMemoryOptions, "cwd">;
 	/** Skill discovery. Default: on. */
 	skills?: boolean | Omit<DiscoverSkillsOptions, "cwd">;
+	/** Extension loading. Default: on. */
+	extensions?: boolean | Omit<LoadExtensionsOptions, "cwd">;
+	/** The `code` tool, which runs a program against the run's tools. Default: on. */
+	codemode?: boolean;
 	/** Replaces the built-in system prompt; memory and the skill catalog are still appended. */
 	systemPrompt?: string;
 	apiKey?: string;
@@ -54,6 +66,10 @@ export interface RunResult {
 	memoryFiles: string[];
 	/** Names of the skills offered to the model. */
 	skills: string[];
+	/** Names of the extensions that loaded. */
+	extensions: string[];
+	/** Everything an extension got wrong, one line each. */
+	extensionFailures: string[];
 }
 
 export async function runPrompt(options: RunOptions): Promise<RunResult> {
@@ -89,6 +105,8 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	const workspace = createWorkspace(options.cwd);
 	const tools: AgentTool<any>[] = [...createWorkspaceTools(workspace)];
 	const promptSections: string[] = [options.systemPrompt ?? SYSTEM_PROMPT];
+	const extensionFailures = new Set<string>();
+	const extensionHooks: ((event: AgentEvent) => void | Promise<void>)[] = [];
 
 	let memoryFiles: string[] = [];
 	if (options.memory !== false) {
@@ -115,6 +133,39 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		}
 	}
 
+	let extensionNames: string[] = [];
+	if (options.extensions !== false) {
+		const loaded = await loadExtensions({
+			cwd: options.cwd,
+			...(typeof options.extensions === "object" ? options.extensions : {}),
+		});
+		for (const failure of loaded.failures) extensionFailures.add(`${failure.file}: ${failure.error}`);
+
+		const context: ExtensionContext = { cwd: options.cwd, workspace };
+		const resolved = await resolveExtensionTools(loaded.extensions, context);
+		for (const failure of resolved.failures) extensionFailures.add(`${failure.file}: ${failure.error}`);
+
+		const taken = new Set(tools.map((tool) => tool.name));
+		for (const tool of resolved.tools) {
+			if (taken.has(tool.name)) {
+				extensionFailures.add(`tool "${tool.name}" from an extension collides with an existing tool and was skipped`);
+				continue;
+			}
+			taken.add(tool.name);
+			tools.push(tool);
+		}
+
+		const prompts = renderExtensionPrompts(loaded.extensions);
+		if (prompts !== "") promptSections.push(prompts);
+		extensionNames = loaded.extensions.map((entry) => entry.name);
+		for (const entry of loaded.extensions) {
+			const hook = entry.extension.onEvent;
+			if (hook !== undefined) extensionHooks.push((event) => hook(event, context));
+		}
+	}
+
+	if (options.codemode !== false) tools.push(createCodemodeTool({ tools: [...tools] }));
+
 	const agent = new Agent({
 		initialState: {
 			model,
@@ -130,6 +181,13 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	let text = "";
 	agent.subscribe(async (event) => {
 		options.onEvent?.(event);
+		for (const hook of extensionHooks) {
+			try {
+				await hook(event);
+			} catch (hookError) {
+				extensionFailures.add(`onEvent: ${errorMessage(hookError)}`);
+			}
+		}
 		if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
 			text += event.assistantMessageEvent.delta;
 			options.onTextDelta?.(event.assistantMessageEvent.delta);
@@ -167,5 +225,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		text,
 		memoryFiles,
 		skills: skillNames,
+		extensions: extensionNames,
+		extensionFailures: [...extensionFailures],
 	};
 }

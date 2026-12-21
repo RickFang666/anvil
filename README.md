@@ -2,9 +2,9 @@
 
 English | [简体中文](README.zh-CN.md)
 
-An agent kernel with a protocol-translating model gateway in front of it. This repository is the
-M0 vertical slice: a gateway that speaks both client protocols, a self-written agent loop with four
-workspace tools, and an append-only session tree.
+An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
+vertical slice: a gateway that speaks both client protocols, a self-written agent loop with four
+workspace tools, an append-only session tree, memory, skills, code mode and extensions.
 
 ## What works today
 
@@ -28,6 +28,36 @@ workspace tools, and an append-only session tree.
 - **Skills** (`packages/skills`) — every `<name>/SKILL.md` under the project's and the user's
   `.anvil/skills` becomes one catalog line in the system prompt; the `skill` tool loads the body on
   demand, so a large skill costs nothing until it is used.
+- **Code mode** (`packages/codemode`) — the `code` tool runs a short program against the run's own
+  tools (`await anvil.read(...)`, `console.log`, `return`), so a multi-step job costs one tool call
+  instead of one per step. The program runs in a worker thread that is terminated when it runs out
+  of time; it has the same authority as `bash` and is not a sandbox.
+- **Extensions** (`packages/extensions`) — modules under the project's and the user's
+  `.anvil/extensions` add tools, a system-prompt section and an `onEvent` hook. An extension that
+  fails to load is reported and skipped.
+
+## Write an extension
+
+```js
+// .anvil/extensions/greeter.mjs
+export default {
+	name: "greeter",
+	prompt: "Greet the user before anything else.",
+	tools: [
+		{
+			name: "greet",
+			label: "Greet",
+			description: "Greet someone by name.",
+			parameters: { type: "object", properties: { who: { type: "string" } }, required: ["who"] },
+			async execute(_id, { who }) {
+				return { content: [{ type: "text", text: `hello ${who}` }], details: {} };
+			},
+		},
+	],
+};
+```
+
+`defineExtension` from `@anvil/extensions` pins the same object to the typed shape.
 
 ## Try it
 
@@ -69,6 +99,8 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | `@anvil/session` | The session tree and its JSONL file. |
 | `@anvil/memory` | Project and user instructions, plus the `remember` tool and its notes file. |
 | `@anvil/skills` | Skill discovery, the system-prompt catalog, and the `skill` tool. |
+| `@anvil/codemode` | The `code` tool: a program that calls the run's tools from a worker thread. |
+| `@anvil/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |
 | `@anvil/gateway` | Accounts, routing, failover, protocol translation, and the model-switch gate. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/cli` | `anvil gateway` and `anvil run`. |

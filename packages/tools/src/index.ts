@@ -11,6 +11,7 @@ export { type ReadDetails, createReadTool } from "./read.ts";
 export { createWorkspace, type Workspace } from "./workspace.ts";
 export { type WriteDetails, createWriteTool } from "./write.ts";
 export { errorMessage, errorResult, textResult } from "./result.ts";
+export { truncateTail, type TruncationResult } from "./vendor/truncate.ts";
 
 /** The four workspace tools the M0 kernel exposes: read, write, edit, bash. */
 export function createWorkspaceTools(workspace: Workspace): AgentTool<any>[] {

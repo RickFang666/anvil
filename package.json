@@ -16,6 +16,8 @@
 		"mock-upstream": "node scripts/mock-upstream.mjs"
 	},
 	"devDependencies": {
+		"@anvil/codemode": "workspace:*",
+		"@anvil/extensions": "workspace:*",
 		"@anvil/gateway": "workspace:*",
 		"@anvil/llm": "workspace:*",
 		"@anvil/memory": "workspace:*",
