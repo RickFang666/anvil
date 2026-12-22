@@ -1,7 +1,14 @@
 #!/usr/bin/env node
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { defaultAccounts, startGateway } from "@anvil/gateway";
+import { createMcpServer, serveStdio } from "@anvil/mcp";
+import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
+import type { DomainEvent } from "@anvil/protocol";
 import { runPrompt } from "@anvil/server";
+import { eventFileFor, listSessions, readEvents, resolveSessionFile } from "@anvil/session";
+import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
+
+const VERSION = "0.1.0";
 
 const USAGE = `anvil - agent kernel with a protocol-translating model gateway
 
@@ -9,12 +16,23 @@ Usage:
   anvil gateway [--port 8787] [--host 127.0.0.1] [--upstream http://127.0.0.1:8799]
   anvil run --cwd <dir> --prompt "<text>" [--gateway http://127.0.0.1:8787]
               [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions]
-              [--session-dir <dir>] [--no-memory] [--no-skills] [--no-extensions] [--no-codemode]
+              [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
+              [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
+              [--no-codemode] [--no-delegate] [--no-mcp]
+              [--permission read-only|approval-required|auto-edit|full-access]
+              [--permission-ceiling read-only|approval-required|auto-edit|full-access]
+  anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
+  anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
+  anvil mcp [--cwd <dir>] [--permission read-only|approval-required|auto-edit|full-access]
 `;
 
-function parseArgs(argv: readonly string[]): { command: string | undefined; flags: Record<string, string> } {
+function parseArgs(argv: readonly string[]): {
+	command: string | undefined;
+	positionals: string[];
+	flags: Record<string, string>;
+} {
 	const flags: Record<string, string> = {};
-	let command: string | undefined;
+	const positionals: string[] = [];
 	for (let index = 0; index < argv.length; index++) {
 		const arg = argv[index];
 		if (arg.startsWith("--")) {
@@ -27,9 +45,21 @@ function parseArgs(argv: readonly string[]): { command: string | undefined; flag
 			}
 			continue;
 		}
-		if (command === undefined) command = arg;
+		positionals.push(arg);
 	}
-	return { command, flags };
+	return { command: positionals[0], positionals, flags };
+}
+
+function sessionDirOf(flags: Record<string, string>): string {
+	const dir = flags["session-dir"];
+	return dir === undefined ? join(resolve(flags.cwd ?? process.cwd()), ".anvil", "sessions") : resolve(dir);
+}
+
+function modeFlag(flags: Record<string, string>, name: string): PermissionMode | undefined {
+	const value = flags[name];
+	if (value === undefined) return undefined;
+	if (!isPermissionMode(value)) throw new Error(`unknown --${name} ${value}`);
+	return value;
 }
 
 async function gateway(flags: Record<string, string>): Promise<void> {
@@ -59,17 +89,28 @@ async function run(flags: Record<string, string>): Promise<void> {
 		throw new Error(`unknown --protocol ${protocol}`);
 	}
 	const cwd = resolve(flags.cwd ?? process.cwd());
+	const permission = modeFlag(flags, "permission");
+	const ceiling = modeFlag(flags, "permission-ceiling");
 	const result = await runPrompt({
 		cwd,
 		prompt,
 		gatewayUrl: flags.gateway ?? "http://127.0.0.1:8787",
 		model: flags.model ?? "mock-anthropic",
 		...(protocol === undefined ? {} : { protocol }),
+		...(permission === undefined ? {} : { permissionMode: permission }),
+		...(ceiling === undefined ? {} : { permissionCeiling: ceiling }),
 		...(flags["session-dir"] === undefined ? {} : { sessionDir: resolve(flags["session-dir"]) }),
+		...(flags.resume === undefined ? {} : { resume: flags.resume }),
+		...(flags.fork === undefined ? {} : { fork: flags.fork }),
+		...(flags["fork-entry"] === undefined ? {} : { forkEntry: flags["fork-entry"] }),
+		...(flags.title === undefined ? {} : { title: flags.title }),
+		...(flags["no-events"] === "true" ? { events: false } : {}),
 		...(flags["no-memory"] === "true" ? { memory: false } : {}),
 		...(flags["no-skills"] === "true" ? { skills: false } : {}),
 		...(flags["no-extensions"] === "true" ? { extensions: false } : {}),
 		...(flags["no-codemode"] === "true" ? { codemode: false } : {}),
+		...(flags["no-delegate"] === "true" ? { delegate: false } : {}),
+		...(flags["no-mcp"] === "true" ? { mcp: false } : {}),
 		onTextDelta: (delta) => process.stdout.write(delta),
 		onEvent: (event) => {
 			if (event.type === "tool_execution_start") console.error(`[tool] ${event.toolName}`);
@@ -79,10 +120,26 @@ async function run(flags: Record<string, string>): Promise<void> {
 		},
 	});
 	console.log(`\n[anvil] session ${result.sessionId} -> ${result.sessionFile}`);
+	if (result.resumed) console.error("[anvil] resumed an existing session");
+	if (result.forkedFrom !== undefined) {
+		console.error(`[anvil] forked from ${result.forkedFrom.sessionId} at ${result.forkedFrom.entryId ?? "leaf"}`);
+	}
+	if (result.eventsFile !== undefined) console.error(`[anvil] events -> ${result.eventsFile}`);
 	if (result.memoryFiles.length > 0) console.error(`[anvil] memory: ${result.memoryFiles.join(", ")}`);
 	if (result.skills.length > 0) console.error(`[anvil] skills: ${result.skills.join(", ")}`);
 	if (result.extensions.length > 0) console.error(`[anvil] extensions: ${result.extensions.join(", ")}`);
 	for (const failure of result.extensionFailures) console.error(`[anvil] extension problem: ${failure}`);
+	if (result.worktrees.length > 0) console.error(`[anvil] worktrees: ${result.worktrees.join(", ")}`);
+	if (result.mcpServers.length > 0) console.error(`[anvil] mcp servers: ${result.mcpServers.join(", ")}`);
+	for (const failure of result.mcpFailures) console.error(`[anvil] mcp problem: ${failure}`);
+	console.error(`[anvil] permission mode: ${result.permissionMode}`);
+	for (const denial of result.permissionDenials) {
+		console.error(`[anvil] denied ${denial.tool} (${denial.effect}): ${denial.reason}`);
+	}
+	const { usage } = result;
+	console.error(
+		`[anvil] tokens: ${usage.totalTokens} (in ${usage.input}, out ${usage.output}, cache read ${usage.cacheRead}, cache write ${usage.cacheWrite}), cost $${usage.cost.total.toFixed(4)}`,
+	);
 	console.log(`[anvil] stop reason: ${result.stopReason}`);
 	if (result.error !== undefined) {
 		console.error(`[anvil] error: ${result.error}`);
@@ -90,7 +147,82 @@ async function run(flags: Record<string, string>): Promise<void> {
 	}
 }
 
-const { command, flags } = parseArgs(process.argv.slice(2));
+/** Serves the workspace tools to another agent over MCP on stdio. */
+async function mcp(flags: Record<string, string>): Promise<void> {
+	const policy = createPolicy({ mode: modeFlag(flags, "permission") ?? "full-access" });
+	const tools = createWorkspaceTools(createWorkspace(resolve(flags.cwd ?? process.cwd()))).map((tool) =>
+		applyPolicy(tool, policy),
+	);
+	await serveStdio(createMcpServer({ name: "anvil", version: VERSION, tools }));
+}
+
+/** Every session in the session directory, newest first. */
+async function sessions(flags: Record<string, string>): Promise<void> {
+	const dir = sessionDirOf(flags);
+	const found = await listSessions(dir);
+	if (flags.json === "true") {
+		console.log(JSON.stringify(found, null, 2));
+		return;
+	}
+	if (found.length === 0) {
+		console.log(`no sessions in ${dir}`);
+		return;
+	}
+	for (const session of found) {
+		const title = session.title ?? "(untitled)";
+		const forked = session.forkedFrom === undefined ? "" : `  <- ${session.forkedFrom.sessionId}`;
+		console.log(
+			`${session.id}  ${new Date(session.updatedAt).toISOString()}  ${session.messages} msgs  ${title}${forked}`,
+		);
+	}
+	console.log(`\n${found.length} session(s) in ${dir}`);
+}
+
+function describeEvent(event: DomainEvent): string {
+	switch (event.type) {
+		case "session.created":
+			return `${event.cwd} (${event.model.provider}/${event.model.model})`;
+		case "session.forked":
+			return `from ${event.from} at ${event.entryId ?? "leaf"}`;
+		case "session.entry":
+			return `${event.entry.kind} ${event.entry.id}`;
+		case "run.started":
+			return event.prompt.replaceAll(/\s+/g, " ").slice(0, 80);
+		case "run.finished":
+			return event.error === undefined ? event.stopReason : `${event.stopReason}: ${event.error}`;
+		case "tool.started":
+			return `${event.tool} ${event.toolCallId}`;
+		case "tool.finished":
+			return `${event.tool} ${event.isError ? "failed" : "ok"}${event.durationMs === undefined ? "" : ` ${event.durationMs}ms`}`;
+		case "policy.denied":
+			return `${event.tool} (${event.effect}) ${event.reason}`;
+	}
+}
+
+/** The domain events a session recorded, in emission order. */
+async function events(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
+	const target = positionals[1];
+	if (target === undefined) throw new Error("anvil events needs a session id or file");
+	const file = await resolveSessionFile(sessionDirOf(flags), target);
+	const found = (await readEvents(eventFileFor(file))).filter(
+		(event) => flags.type === undefined || event.type === flags.type,
+	);
+	if (flags.json === "true") {
+		console.log(JSON.stringify(found, null, 2));
+		return;
+	}
+	if (found.length === 0) {
+		console.log(`no events recorded for ${file}`);
+		return;
+	}
+	for (const event of found) {
+		console.log(
+			`#${String(event.seq).padStart(4, " ")}  ${new Date(event.timestamp).toISOString()}  ${event.type.padEnd(16, " ")}  ${describeEvent(event)}`,
+		);
+	}
+}
+
+const { command, positionals, flags } = parseArgs(process.argv.slice(2));
 
 if (command === undefined || command === "help" || flags.help === "true") {
 	console.log(USAGE);
@@ -99,6 +231,12 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await gateway(flags);
 } else if (command === "run") {
 	await run(flags);
+} else if (command === "sessions") {
+	await sessions(flags);
+} else if (command === "events") {
+	await events(flags, positionals);
+} else if (command === "mcp") {
+	await mcp(flags);
 } else {
 	console.error(`unknown command: ${command}\n\n${USAGE}`);
 	process.exitCode = 1;

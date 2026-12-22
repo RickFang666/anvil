@@ -16,10 +16,14 @@
 		"@anvil/extensions": "workspace:*",
 		"@anvil/gateway": "workspace:*",
 		"@anvil/llm": "workspace:*",
+		"@anvil/mcp": "workspace:*",
 		"@anvil/memory": "workspace:*",
+		"@anvil/policy": "workspace:*",
 		"@anvil/protocol": "workspace:*",
+		"@anvil/schema": "workspace:*",
 		"@anvil/session": "workspace:*",
 		"@anvil/skills": "workspace:*",
-		"@anvil/tools": "workspace:*"
+		"@anvil/tools": "workspace:*",
+		"@anvil/worktrees": "workspace:*"
 	}
 }

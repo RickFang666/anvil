@@ -31,6 +31,8 @@ export interface SessionMetaPayload {
 	model: ModelRef;
 	/** Free-form label shown by `anvil sessions`. */
 	title?: string;
+	/** Set on the root entry of a session that was forked from another one. */
+	forkedFrom?: { sessionId: string; entryId: string | null };
 }
 
 /**
@@ -56,9 +58,25 @@ interface DomainEventBase {
 
 export type DomainEvent =
 	| (DomainEventBase & { type: "session.created"; cwd: string; model: ModelRef })
+	| (DomainEventBase & { type: "session.forked"; from: string; entryId: string | null })
 	| (DomainEventBase & { type: "session.entry"; entry: SessionEntry })
 	| (DomainEventBase & { type: "run.started"; prompt: string })
-	| (DomainEventBase & { type: "run.finished"; stopReason: string; error?: string });
+	| (DomainEventBase & { type: "run.finished"; stopReason: string; error?: string })
+	| (DomainEventBase & { type: "tool.started"; tool: string; toolCallId: string })
+	| (DomainEventBase & {
+			type: "tool.finished";
+			tool: string;
+			toolCallId: string;
+			isError: boolean;
+			durationMs?: number;
+	  })
+	| (DomainEventBase & {
+			type: "policy.denied";
+			tool: string;
+			effect: string;
+			mode: string;
+			reason: string;
+	  });
 
 // ---------------------------------------------------------------------------------------------
 // Gateway routing

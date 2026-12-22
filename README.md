@@ -4,7 +4,8 @@ English | [简体中文](README.zh-CN.md)
 
 An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
 vertical slice: a gateway that speaks both client protocols, a self-written agent loop with four
-workspace tools, an append-only session tree, memory, skills, code mode and extensions.
+workspace tools, an append-only session tree you can resume and fork, an event log, memory, skills,
+code mode, extensions, worktree delegation, permission modes and MCP in both directions.
 
 ## What works today
 
@@ -20,7 +21,17 @@ workspace tools, an append-only session tree, memory, skills, code mode and exte
 - **Kernel** (`packages/agent-core`, `packages/tools`) — an agent loop with `read`, `write`, `edit`
   and `bash`, all confined to the workspace root.
 - **Session** (`packages/session`) — a JSONL tree where every entry names its parent. Compaction
-  appends a summary entry and never rewrites history.
+  appends a summary entry and never rewrites history. A run can continue a session (`--resume`) or
+  branch from one (`--fork`, optionally at `--fork-entry`): the fork copies the branch with its entry
+  ids intact, so a compaction summary keeps pointing at the right entries, and its root records where
+  it came from. Replaying a session never re-runs a tool: a tool call the session never answered
+  comes back as a synthetic error result, and a turn that never finished is dropped.
+- **Event log** — every domain event (`session.entry`, `run.started`, `tool.started`,
+  `tool.finished`, `policy.denied`, …) is appended to `<session>.events.jsonl` on one monotonic
+  sequence shared with the entries. `anvil events <id>` replays it, and a torn last line left by a
+  crash is repaired when the session is opened again.
+- **Usage** — a run reports the tokens and the cost it spent, summed over the assistant messages it
+  produced, and every assistant message keeps its own usage in the session file.
 - **Memory** (`packages/memory`) — project and user instructions (`AGENTS.override.md` or
   `AGENTS.md`, one per directory from the project root down to the working directory, plus
   `~/.anvil/AGENTS.md`) are replayed into the system prompt under a byte budget that the most
@@ -35,6 +46,21 @@ workspace tools, an append-only session tree, memory, skills, code mode and exte
 - **Extensions** (`packages/extensions`) — modules under the project's and the user's
   `.anvil/extensions` add tools, a system-prompt section and an `onEvent` hook. An extension that
   fails to load is reported and skipped.
+- **Worktree delegation** (`packages/worktrees`) — `delegate` hands a self-contained task to a
+  sub-agent that works in its own git worktree on an `anvil/<name>` branch, so parallel work never
+  touches the same files and a result can be reviewed as a diff. `worktree_merge` merges it,
+  `worktree_discard` throws it away, and a sub-agent cannot delegate further.
+- **Permission modes** (`packages/policy`) — every tool call is classified as a read, a write or an
+  execute, and the run's mode decides what happens: `read-only` refuses changes, `approval-required`
+  asks before every change, `auto-edit` lets writes through and asks before commands, `full-access`
+  allows everything. A refused call never reaches the tool and comes back as an error the model can
+  read. A sub-agent inherits its parent's mode and cannot widen it: an inherited mode above the
+  ceiling is narrowed, a mode asked for above the ceiling is refused.
+- **MCP, both ways** (`packages/mcp`) — `anvil mcp` serves the workspace tools to another agent over
+  stdio, so any MCP client can call them. In the other direction, the servers listed under
+  `mcpServers` in the project's or the user's `.anvil/mcp.json` join a run as `mcp__<server>__<tool>`
+  tools, over stdio or Streamable HTTP. A remote tool counts as an execute for the policy, so the
+  permission mode still decides whether it may run.
 
 ## Write an extension
 
@@ -59,6 +85,21 @@ export default {
 
 `defineExtension` from `@anvil/extensions` pins the same object to the typed shape.
 
+## Connect an MCP server
+
+```json
+// .anvil/mcp.json
+{
+  "mcpServers": {
+    "docs": { "command": "docs-mcp", "args": ["--stdio"] },
+    "issues": { "url": "https://example.com/mcp", "headers": { "authorization": "Bearer ..." } }
+  }
+}
+```
+
+The user's `~/.anvil/mcp.json` is read first, then the project's, and a project entry wins by name.
+A server that fails to start is reported and the run continues without it.
+
 ## Try it
 
 ```bash
@@ -75,6 +116,18 @@ pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799
 # terminal 3: the kernel, talking to the gateway
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts then read it back"
 node scripts/assert-session.mjs .tmp-m0
+
+# a run that may look but not touch: the write is refused and nothing lands on disk
+pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
+
+# serve the workspace tools to another agent over MCP on stdio
+pnpm anvil mcp --cwd .tmp-m0
+
+# continue a session, branch from one, list them and replay a session's events
+pnpm anvil run --cwd .tmp-m0 --prompt "now add a test" --resume <session-id>
+pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> --fork-entry <entry-id>
+pnpm anvil sessions --cwd .tmp-m0
+pnpm anvil events <session-id> --cwd .tmp-m0
 ```
 
 Protocol translation, without the kernel:
@@ -96,14 +149,17 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | `@anvil/llm` | Canonical request/response/stream shapes, wire translators for both protocols, SSE, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`. |
-| `@anvil/session` | The session tree and its JSONL file. |
+| `@anvil/session` | The session tree, its JSONL file, the event log, and session listing. |
 | `@anvil/memory` | Project and user instructions, plus the `remember` tool and its notes file. |
 | `@anvil/skills` | Skill discovery, the system-prompt catalog, and the `skill` tool. |
 | `@anvil/codemode` | The `code` tool: a program that calls the run's tools from a worker thread. |
 | `@anvil/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |
+| `@anvil/worktrees` | Git worktrees on `anvil/*` branches: create, list, merge, remove. |
+| `@anvil/policy` | Permission modes, tool-effect classification, and the approval gate. |
+| `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
 | `@anvil/gateway` | Accounts, routing, failover, protocol translation, and the model-switch gate. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
-| `@anvil/cli` | `anvil gateway` and `anvil run`. |
+| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil sessions`, `anvil events` and `anvil mcp`. |
 
 ## Attribution
 

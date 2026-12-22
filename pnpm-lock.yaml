@@ -175,6 +175,9 @@ importers:
 
   .:
     devDependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:packages/agent-core
       '@anvil/codemode':
         specifier: workspace:*
         version: link:packages/codemode
@@ -187,12 +190,21 @@ importers:
       '@anvil/llm':
         specifier: workspace:*
         version: link:packages/llm
+      '@anvil/mcp':
+        specifier: workspace:*
+        version: link:packages/mcp
       '@anvil/memory':
         specifier: workspace:*
         version: link:packages/memory
+      '@anvil/policy':
+        specifier: workspace:*
+        version: link:packages/policy
       '@anvil/protocol':
         specifier: workspace:*
         version: link:packages/protocol
+      '@anvil/server':
+        specifier: workspace:*
+        version: link:packages/server
       '@anvil/session':
         specifier: workspace:*
         version: link:packages/session
@@ -202,6 +214,9 @@ importers:
       '@anvil/tools':
         specifier: workspace:*
         version: link:packages/tools
+      '@anvil/worktrees':
+        specifier: workspace:*
+        version: link:packages/worktrees
       '@types/node':
         specifier: 22.19.19
         version: 22.19.19
@@ -220,6 +235,12 @@ importers:
       '@anvil/gateway':
         specifier: workspace:*
         version: link:../../packages/gateway
+      '@anvil/mcp':
+        specifier: workspace:*
+        version: link:../../packages/mcp
+      '@anvil/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
       '@anvil/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -229,6 +250,9 @@ importers:
       '@anvil/session':
         specifier: workspace:*
         version: link:../../packages/session
+      '@anvil/tools':
+        specifier: workspace:*
+        version: link:../../packages/tools
 
   packages/agent-core:
     dependencies:
@@ -281,6 +305,12 @@ importers:
         specifier: 0.1.7
         version: 0.1.7
 
+  packages/mcp:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
+
   packages/memory:
     dependencies:
       '@anvil/agent-core':
@@ -289,6 +319,15 @@ importers:
       '@anvil/schema':
         specifier: workspace:*
         version: link:../schema
+      '@anvil/tools':
+        specifier: workspace:*
+        version: link:../tools
+
+  packages/policy:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
       '@anvil/tools':
         specifier: workspace:*
         version: link:../tools
@@ -314,12 +353,21 @@ importers:
       '@anvil/llm':
         specifier: workspace:*
         version: link:../llm
+      '@anvil/mcp':
+        specifier: workspace:*
+        version: link:../mcp
       '@anvil/memory':
         specifier: workspace:*
         version: link:../memory
+      '@anvil/policy':
+        specifier: workspace:*
+        version: link:../policy
       '@anvil/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@anvil/schema':
+        specifier: workspace:*
+        version: link:../schema
       '@anvil/session':
         specifier: workspace:*
         version: link:../session
@@ -329,6 +377,9 @@ importers:
       '@anvil/tools':
         specifier: workspace:*
         version: link:../tools
+      '@anvil/worktrees':
+        specifier: workspace:*
+        version: link:../worktrees
 
   packages/session:
     dependencies:
@@ -372,6 +423,8 @@ importers:
       '@types/diff':
         specifier: 8.0.0
         version: 8.0.0
+
+  packages/worktrees: {}
 
 packages:
 

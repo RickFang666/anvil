@@ -13,9 +13,20 @@ import {
 	renderExtensionPrompts,
 	resolveExtensionTools,
 } from "@anvil/extensions";
-import { createStreamFn, type Api, type ClientProtocol, type Message, type Model } from "@anvil/llm";
+import { createStreamFn, type Api, type ClientProtocol, type Message, type Model, type Usage } from "@anvil/llm";
+import { connectMcpServer, loadMcpConfig, type McpClient, type McpServerConfig, mcpTools } from "@anvil/mcp";
 import { createRememberTool, loadMemory, type LoadMemoryOptions } from "@anvil/memory";
-import { Session } from "@anvil/session";
+import {
+	type Approver,
+	applyPolicy,
+	createPolicy,
+	type PermissionMode,
+	type PolicyDenial,
+	resolveMode,
+	type ToolEffect,
+} from "@anvil/policy";
+import type { DomainEvent } from "@anvil/protocol";
+import { resolveSessionFile, Session } from "@anvil/session";
 import {
 	createSkillTool,
 	discoverSkills,
@@ -23,6 +34,8 @@ import {
 	renderSkillCatalog,
 } from "@anvil/skills";
 import { createWorkspace, createWorkspaceTools, errorMessage } from "@anvil/tools";
+import { repoRoot } from "@anvil/worktrees";
+import { createOrchestrationTools } from "./orchestration.ts";
 
 const SYSTEM_PROMPT = `You are Anvil, a coding agent working inside a workspace directory.
 Use the read, write, edit, and bash tools to inspect and change files. Read before you edit, keep
@@ -39,6 +52,18 @@ export interface RunOptions {
 	protocol?: ClientProtocol;
 	/** Defaults to `<cwd>/.anvil/sessions`. */
 	sessionDir?: string;
+	/** Continue an existing session: an id inside the session directory, or a path to its file. */
+	resume?: string;
+	/** Start a new session that continues `fork` from `forkEntry` (default: its active leaf). */
+	fork?: string;
+	/** Branch point of `fork`. Default: the source's active leaf. */
+	forkEntry?: string;
+	/** Title of the session this run creates or forks. Default: the first 80 characters of the prompt. */
+	title?: string;
+	/** Append every domain event to `<session>.events.jsonl`. Default: on. */
+	events?: boolean;
+	/** Called for every domain event the session publishes, in emission order. */
+	onDomainEvent?: (event: DomainEvent) => void;
 	/** Project and user instructions plus the agent's own notes. Default: on. */
 	memory?: boolean | Omit<LoadMemoryOptions, "cwd">;
 	/** Skill discovery. Default: on. */
@@ -47,6 +72,18 @@ export interface RunOptions {
 	extensions?: boolean | Omit<LoadExtensionsOptions, "cwd">;
 	/** The `code` tool, which runs a program against the run's tools. Default: on. */
 	codemode?: boolean;
+	/** Sub-agents in git worktrees. Default: on when the workspace is inside a git repository. */
+	delegate?: boolean;
+	/** MCP servers whose tools join the run. Default: the user's and the project's `.anvil/mcp.json`. */
+	mcp?: boolean | { servers?: McpServerConfig[] };
+	/** Permission mode of this run. Default: `ANVIL_PERMISSION_MODE`, else `full-access`. */
+	permissionMode?: PermissionMode;
+	/** Widest mode this run may use. Default: `ANVIL_PERMISSION_CEILING`, else `full-access`. */
+	permissionCeiling?: PermissionMode;
+	/** Asked before a tool call that the mode does not allow on its own. */
+	onApproval?: Approver;
+	/** Effects of tools this run adds, for tools that do not declare one. */
+	toolEffects?: Record<string, ToolEffect>;
 	/** Replaces the built-in system prompt; memory and the skill catalog are still appended. */
 	systemPrompt?: string;
 	apiKey?: string;
@@ -70,10 +107,35 @@ export interface RunResult {
 	extensions: string[];
 	/** Everything an extension got wrong, one line each. */
 	extensionFailures: string[];
+	/** Names of the worktrees delegations created during the run. */
+	worktrees: string[];
+	/** Names of the MCP servers whose tools joined the run. */
+	mcpServers: string[];
+	/** Everything an MCP server or its configuration got wrong, one line each. */
+	mcpFailures: string[];
+	/** The permission mode the run actually used. */
+	permissionMode: PermissionMode;
+	/** Every tool call the policy refused, in order. */
+	permissionDenials: PolicyDenial[];
+	/** Tokens and cost of this run, summed over every assistant message it produced. */
+	usage: Usage;
+	/** True when the run continued a session that already existed. */
+	resumed: boolean;
+	/** The event log next to the session file, when the run wrote one. */
+	eventsFile?: string;
+	/** Where the session was forked from, when it was forked. */
+	forkedFrom?: { sessionId: string; entryId: string | null };
 }
 
 export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	const protocol = options.protocol ?? "anthropic-messages";
+	const requestedMode = options.permissionMode ?? (process.env.ANVIL_PERMISSION_MODE || undefined);
+	const ceilingMode = options.permissionCeiling ?? (process.env.ANVIL_PERMISSION_CEILING || undefined);
+	const { mode: permissionMode } = resolveMode({
+		...(requestedMode === undefined ? {} : { requested: requestedMode }),
+		...(ceilingMode === undefined ? {} : { ceiling: ceilingMode }),
+	});
+	const permissionDenials: PolicyDenial[] = [];
 	const model: Model<Api> = {
 		id: options.model,
 		name: options.model,
@@ -87,11 +149,45 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		maxTokens: 4096,
 	};
 
-	const session = await Session.create({
-		dir: options.sessionDir ?? join(options.cwd, ".anvil", "sessions"),
-		cwd: options.cwd,
-		model: { provider: model.provider, model: model.id },
-		title: options.prompt.slice(0, 80),
+	const sessionDir = options.sessionDir ?? join(options.cwd, ".anvil", "sessions");
+	const recordEvents = options.events !== false;
+	if (options.resume !== undefined && options.fork !== undefined) {
+		throw new Error("resume and fork cannot be combined: resume continues a session, fork starts a new one");
+	}
+	const session =
+		options.resume !== undefined
+			? await Session.open(await resolveSessionFile(sessionDir, options.resume), { events: recordEvents })
+			: options.fork !== undefined
+				? await Session.fork(await Session.open(await resolveSessionFile(sessionDir, options.fork)), {
+						dir: sessionDir,
+						...(options.forkEntry === undefined ? {} : { entryId: options.forkEntry }),
+						...(options.title === undefined ? {} : { title: options.title }),
+						events: recordEvents,
+					})
+				: await Session.create({
+						dir: sessionDir,
+						cwd: options.cwd,
+						model: { provider: model.provider, model: model.id },
+						title: options.title ?? options.prompt.slice(0, 80),
+						events: recordEvents,
+					});
+	const meta = session.meta();
+	session.subscribe((event) => options.onDomainEvent?.(event));
+
+	const policy = createPolicy({
+		mode: permissionMode,
+		...(options.toolEffects === undefined ? {} : { effects: options.toolEffects }),
+		...(options.onApproval === undefined ? {} : { approve: options.onApproval }),
+		onDenied: (denial) => {
+			permissionDenials.push(denial);
+			session.emit({
+				type: "policy.denied",
+				tool: denial.tool,
+				effect: denial.effect,
+				mode: denial.mode,
+				reason: denial.reason,
+			});
+		},
 	});
 
 	const upstream = createStreamFn(protocol);
@@ -164,13 +260,87 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		}
 	}
 
-	if (options.codemode !== false) tools.push(createCodemodeTool({ tools: [...tools] }));
+	const mcpClients: McpClient[] = [];
+	const mcpFailures: string[] = [];
+	const mcpServers: string[] = [];
+	if (options.mcp !== false) {
+		const configured =
+			typeof options.mcp === "object" && options.mcp.servers !== undefined
+				? { servers: options.mcp.servers, failures: [] as string[] }
+				: await loadMcpConfig({ cwd: options.cwd });
+		mcpFailures.push(...configured.failures);
 
+		const taken = new Set(tools.map((tool) => tool.name));
+		for (const config of configured.servers) {
+			try {
+				const client = await connectMcpServer(config);
+				mcpClients.push(client);
+				for (const tool of await mcpTools(client)) {
+					if (taken.has(tool.name)) {
+						mcpFailures.push(`tool "${tool.name}" from MCP server "${config.name}" collides with an existing tool and was skipped`);
+						continue;
+					}
+					taken.add(tool.name);
+					tools.push(tool);
+				}
+				mcpServers.push(config.name);
+			} catch (error) {
+				mcpFailures.push(`mcp server "${config.name}": ${errorMessage(error)}`);
+			}
+		}
+	}
+
+	const worktrees: string[] = [];
+	if (options.delegate !== false && (await insideRepository(options.cwd))) {
+		tools.push(
+			...createOrchestrationTools({
+				cwd: options.cwd,
+				run: async (input) => {
+					const result = await runPrompt({
+						cwd: input.cwd,
+						prompt: input.prompt,
+						gatewayUrl: options.gatewayUrl,
+						model: options.model,
+						delegate: false,
+						permissionMode,
+						permissionCeiling: permissionMode,
+						...(options.onApproval === undefined ? {} : { onApproval: options.onApproval }),
+						...(options.toolEffects === undefined ? {} : { toolEffects: options.toolEffects }),
+						...(options.protocol === undefined ? {} : { protocol: options.protocol }),
+						...(options.apiKey === undefined ? {} : { apiKey: options.apiKey }),
+						...(options.systemPrompt === undefined ? {} : { systemPrompt: options.systemPrompt }),
+						...(options.memory === undefined ? {} : { memory: options.memory }),
+						...(options.skills === undefined ? {} : { skills: options.skills }),
+						...(options.extensions === undefined ? {} : { extensions: options.extensions }),
+						...(options.codemode === undefined ? {} : { codemode: options.codemode }),
+						...(options.mcp === undefined ? {} : { mcp: options.mcp }),
+						...(input.signal === undefined ? {} : { signal: input.signal }),
+						...(input.onTextDelta === undefined ? {} : { onTextDelta: input.onTextDelta }),
+					});
+					return {
+						text: result.text,
+						stopReason: result.stopReason,
+						sessionId: result.sessionId,
+						sessionFile: result.sessionFile,
+						...(result.error === undefined ? {} : { error: result.error }),
+					};
+				},
+				onWorktree: (worktree) => worktrees.push(worktree.name),
+			}),
+		);
+	}
+
+	const gated = tools.map((tool) => applyPolicy(tool, policy));
+	// The `code` tool is built from the gated tools, so a program cannot reach past the policy.
+	if (options.codemode !== false) gated.push(applyPolicy(createCodemodeTool({ tools: [...gated] }), policy));
+
+	const history = session.messages();
 	const agent = new Agent({
 		initialState: {
 			model,
-			tools,
+			tools: gated,
 			systemPrompt: promptSections.join("\n\n"),
+			...(history.length === 0 ? {} : { messages: history }),
 		},
 		streamFn,
 	});
@@ -179,6 +349,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	options.signal?.addEventListener("abort", abort, { once: true });
 
 	let text = "";
+	let usage = emptyUsage();
 	agent.subscribe(async (event) => {
 		options.onEvent?.(event);
 		for (const hook of extensionHooks) {
@@ -192,6 +363,21 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 			text += event.assistantMessageEvent.delta;
 			options.onTextDelta?.(event.assistantMessageEvent.delta);
 		}
+		if (event.type === "tool_execution_start") {
+			session.emit({ type: "tool.started", tool: event.toolName, toolCallId: event.toolCallId });
+		}
+		if (event.type === "tool_execution_end") {
+			session.emit({
+				type: "tool.finished",
+				tool: event.toolName,
+				toolCallId: event.toolCallId,
+				isError: event.isError,
+				...(event.durationMs === undefined ? {} : { durationMs: event.durationMs }),
+			});
+		}
+		if (event.type === "message_end" && event.message.role === "assistant") {
+			usage = addUsage(usage, (event.message as Extract<Message, { role: "assistant" }>).usage);
+		}
 		// The leading system message is rebuilt from the agent's own prompt and tools, so it is not stored.
 		if (event.type === "message_end" && event.message.role !== "system") {
 			await session.appendMessage(event.message as Message);
@@ -204,9 +390,11 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		session.emit({ type: "run.finished", stopReason: "error", error: message });
+		await session.flush();
 		throw error;
 	} finally {
 		options.signal?.removeEventListener("abort", abort);
+		await Promise.all(mcpClients.map((client) => client.close().catch(() => undefined)));
 	}
 
 	const last = agent.state.messages.toReversed().find((message) => message.role === "assistant");
@@ -217,6 +405,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		stopReason,
 		...(error === undefined ? {} : { error }),
 	});
+	await session.flush();
 	return {
 		sessionId: session.id,
 		sessionFile: session.file,
@@ -227,5 +416,52 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		skills: skillNames,
 		extensions: extensionNames,
 		extensionFailures: [...extensionFailures],
+		worktrees,
+		mcpServers,
+		mcpFailures,
+		permissionMode,
+		permissionDenials,
+		usage,
+		resumed: options.resume !== undefined,
+		...(session.eventsFile === undefined ? {} : { eventsFile: session.eventsFile }),
+		...(meta.forkedFrom === undefined ? {} : { forkedFrom: meta.forkedFrom }),
 	};
+}
+
+function emptyUsage(): Usage {
+	return {
+		input: 0,
+		output: 0,
+		cacheRead: 0,
+		cacheWrite: 0,
+		totalTokens: 0,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+	};
+}
+
+function addUsage(total: Usage, next: Usage | undefined): Usage {
+	if (next === undefined) return total;
+	return {
+		input: total.input + next.input,
+		output: total.output + next.output,
+		cacheRead: total.cacheRead + next.cacheRead,
+		cacheWrite: total.cacheWrite + next.cacheWrite,
+		totalTokens: total.totalTokens + next.totalTokens,
+		cost: {
+			input: total.cost.input + next.cost.input,
+			output: total.cost.output + next.cost.output,
+			cacheRead: total.cost.cacheRead + next.cost.cacheRead,
+			cacheWrite: total.cost.cacheWrite + next.cost.cacheWrite,
+			total: total.cost.total + next.cost.total,
+		},
+	};
+}
+
+async function insideRepository(cwd: string): Promise<boolean> {
+	try {
+		await repoRoot(cwd);
+		return true;
+	} catch {
+		return false;
+	}
 }

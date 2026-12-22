@@ -1,0 +1,217 @@
+/**
+ * Anvil as an MCP server: the run's own tools, exposed over JSON-RPC so another agent can call
+ * them. Tools are executed as they are, so the caller decides what the server may do — gate the
+ * tools with `@anvil/policy` before handing them over.
+ */
+
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { Readable, Writable } from "node:stream";
+import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
+import {
+	errorText,
+	failure,
+	isRequest,
+	JSON_RPC_INTERNAL_ERROR,
+	JSON_RPC_INVALID_PARAMS,
+	JSON_RPC_INVALID_REQUEST,
+	JSON_RPC_METHOD_NOT_FOUND,
+	JSON_RPC_PARSE_ERROR,
+	type JsonRpcResponse,
+	RpcError,
+	success,
+} from "./jsonrpc.ts";
+import { MCP_PROTOCOL_VERSION, type McpToolInfo, type McpToolResult } from "./protocol.ts";
+
+export interface McpServerOptions {
+	name: string;
+	version: string;
+	tools: readonly AgentTool<any>[];
+}
+
+export interface McpServer {
+	readonly name: string;
+	/** The response to one message, or undefined for a notification. */
+	handle(message: unknown): Promise<JsonRpcResponse | undefined>;
+}
+
+function describe(tool: AgentTool<any>): McpToolInfo {
+	return {
+		name: tool.name,
+		title: tool.label,
+		description: tool.description,
+		inputSchema: (tool.parameters ?? { type: "object" }) as object,
+	};
+}
+
+function toMcpResult(result: AgentToolResult<any>): McpToolResult {
+	return {
+		content: result.content.map((block) =>
+			block.type === "text"
+				? { type: "text", text: block.text }
+				: { type: "image", data: block.data, mimeType: block.mimeType },
+		),
+		...(result.isError === true ? { isError: true } : {}),
+		...(result.structuredContent === undefined ? {} : { structuredContent: result.structuredContent }),
+	};
+}
+
+async function callTool(byName: Map<string, AgentTool<any>>, params: unknown): Promise<McpToolResult> {
+	const record = (params ?? {}) as { name?: unknown; arguments?: unknown };
+	if (typeof record.name !== "string") throw new RpcError(JSON_RPC_INVALID_PARAMS, "tools/call needs a tool name");
+	const tool = byName.get(record.name);
+	if (tool === undefined) throw new RpcError(JSON_RPC_INVALID_PARAMS, `unknown tool ${record.name}`);
+	return toMcpResult(await tool.execute("mcp", (record.arguments ?? {}) as any));
+}
+
+export function createMcpServer(options: McpServerOptions): McpServer {
+	const byName = new Map(options.tools.map((tool) => [tool.name, tool]));
+	return {
+		name: options.name,
+		async handle(message) {
+			if (!isRequest(message)) {
+				return failure(null, JSON_RPC_INVALID_REQUEST, "not a JSON-RPC request");
+			}
+			const id = message.id;
+			if (id === undefined) return undefined;
+			try {
+				switch (message.method) {
+					case "initialize":
+						return success(id, {
+							protocolVersion: MCP_PROTOCOL_VERSION,
+							capabilities: { tools: { listChanged: false } },
+							serverInfo: { name: options.name, version: options.version },
+						});
+					case "ping":
+						return success(id, {});
+					case "tools/list":
+						return success(id, { tools: options.tools.map(describe) });
+					case "tools/call":
+						return success(id, await callTool(byName, message.params));
+					default:
+						return failure(id, JSON_RPC_METHOD_NOT_FOUND, `unknown method ${message.method}`);
+				}
+			} catch (error) {
+				if (error instanceof RpcError) return failure(id, error.code, error.message);
+				return failure(id, JSON_RPC_INTERNAL_ERROR, errorText(error));
+			}
+		},
+	};
+}
+
+/** Handles a single message or a batch, and collects the responses that need sending. */
+export async function handleMessage(server: McpServer, message: unknown): Promise<JsonRpcResponse[]> {
+	const responses: JsonRpcResponse[] = [];
+	for (const entry of Array.isArray(message) ? message : [message]) {
+		const response = await server.handle(entry);
+		if (response !== undefined) responses.push(response);
+	}
+	return responses;
+}
+
+/** Serves newline-delimited JSON on a stream pair; resolves when the input ends. */
+export async function serveStdio(
+	server: McpServer,
+	io: { input?: Readable; output?: Writable } = {},
+): Promise<void> {
+	const input = io.input ?? process.stdin;
+	const output = io.output ?? process.stdout;
+	input.setEncoding("utf8");
+
+	let buffer = "";
+	for await (const chunk of input) {
+		buffer += chunk as string;
+		let index = buffer.indexOf("\n");
+		while (index >= 0) {
+			const line = buffer.slice(0, index).trim();
+			buffer = buffer.slice(index + 1);
+			index = buffer.indexOf("\n");
+			if (line === "") continue;
+			for (const response of await handleLine(server, line)) output.write(`${JSON.stringify(response)}\n`);
+		}
+	}
+}
+
+async function handleLine(server: McpServer, line: string): Promise<JsonRpcResponse[]> {
+	let message: unknown;
+	try {
+		message = JSON.parse(line);
+	} catch {
+		return [failure(null, JSON_RPC_PARSE_ERROR, "invalid JSON")];
+	}
+	return handleMessage(server, message);
+}
+
+export interface HttpServeOptions {
+	/** Default: 0, which lets the operating system pick a free port. */
+	port?: number;
+	/** Default: `127.0.0.1`. */
+	host?: string;
+	/** Default: `/mcp`. */
+	path?: string;
+}
+
+export interface HttpMcpEndpoint {
+	url: string;
+	close(): Promise<void>;
+}
+
+/** Serves the Streamable HTTP transport: one POST per message or batch, answered with JSON. */
+export async function serveHttp(server: McpServer, options: HttpServeOptions = {}): Promise<HttpMcpEndpoint> {
+	const host = options.host ?? "127.0.0.1";
+	const path = options.path ?? "/mcp";
+	const http = createServer((request, response) => {
+		void serveRequest(server, path, request, response).catch((error: unknown) => {
+			respond(response, 500, failure(null, JSON_RPC_INTERNAL_ERROR, errorText(error)));
+		});
+	});
+	await new Promise<void>((resolve, reject) => {
+		http.once("error", reject);
+		http.listen(options.port ?? 0, host, resolve);
+	});
+	const address = http.address();
+	const port = address !== null && typeof address === "object" ? address.port : (options.port ?? 0);
+	return {
+		url: `http://${host}:${port}${path}`,
+		close: () =>
+			new Promise<void>((resolve, reject) => {
+				http.close((error) => (error === undefined ? resolve() : reject(error)));
+			}),
+	};
+}
+
+async function serveRequest(
+	server: McpServer,
+	path: string,
+	request: IncomingMessage,
+	response: ServerResponse,
+): Promise<void> {
+	if (request.method !== "POST" || new URL(request.url ?? "/", "http://anvil.local").pathname !== path) {
+		respond(response, 405, { error: `only POST ${path} is served` });
+		return;
+	}
+	const chunks: Buffer[] = [];
+	for await (const chunk of request) chunks.push(chunk as Buffer);
+
+	let message: unknown;
+	try {
+		message = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+	} catch {
+		respond(response, 400, failure(null, JSON_RPC_PARSE_ERROR, "invalid JSON"));
+		return;
+	}
+	const responses = await handleMessage(server, message);
+	if (responses.length === 0) {
+		response.writeHead(202).end();
+		return;
+	}
+	respond(response, 200, Array.isArray(message) ? responses : responses[0]);
+}
+
+function respond(response: ServerResponse, status: number, body: unknown): void {
+	const payload = JSON.stringify(body);
+	response.writeHead(status, {
+		"content-type": "application/json",
+		"content-length": Buffer.byteLength(payload),
+	});
+	response.end(payload);
+}

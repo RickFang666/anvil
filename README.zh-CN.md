@@ -3,7 +3,8 @@
 [English](README.md) | 简体中文
 
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说两种客户端协议的网关、
-一个自研的 agent 循环加四个工作区工具、一棵只追加的会话树，以及记忆、Skills、代码模式与扩展。
+一个自研的 agent 循环加四个工作区工具、一棵可续跑、可分叉的只追加会话树、事件日志，以及记忆、Skills、
+代码模式、扩展、worktree 委派、权限模式与双向 MCP。
 
 ## 目前可用的能力
 
@@ -17,6 +18,14 @@
 - **内核**（`packages/agent-core`、`packages/tools`）—— agent 循环与 `read`、`write`、`edit`、`bash`
   四个工具，全部限制在工作区根目录内。
 - **会话**（`packages/session`）—— 每个条目都指向父条目的 JSONL 树；压缩只追加一条摘要，从不改写历史。
+  一次运行可以续跑某个会话（`--resume`），也可以从某个会话分叉（`--fork`，可用 `--fork-entry` 指定分叉点）：
+  分叉会连同条目 id 一起复制这一支，压缩摘要仍然指向正确的条目，新根条目记录它从哪里来。回放会话绝不
+  重跑工具：会话里没有结果的工具调用会补一条合成的错误结果，没跑完的那一轮会被丢弃。
+- **事件日志** —— 每个领域事件（`session.entry`、`run.started`、`tool.started`、`tool.finished`、
+  `policy.denied` 等）都按与条目共用的单一单调序号追加到 `<session>.events.jsonl`；`anvil events <id>`
+  可以回放，崩溃留下的撕裂末行会在下次打开会话时修复。
+- **用量** —— 每次运行都会汇报自己花掉的 token 与成本（按本次产生的 assistant 消息累加），每条 assistant
+  消息的用量也留在会话文件里。
 - **记忆**（`packages/memory`）—— 项目与用户指令（从项目根到当前目录，每层取 `AGENTS.override.md`
   或 `AGENTS.md`，再加上 `~/.anvil/AGENTS.md`）按字节预算回放进 system prompt，越具体的文档越优先；
   `remember` 工具把长期有效的结论追加到 `.anvil/memory.md`。
@@ -27,6 +36,17 @@
   worker 线程里，超时即被终止；它与 `bash` 权限相同，不是沙箱。
 - **扩展**（`packages/extensions`）—— 项目与用户 `.anvil/extensions` 下的模块可以新增工具、一段 system
   prompt 和一个 `onEvent` 钩子；加载失败的扩展只会被报告并跳过。
+- **Worktree 委派**（`packages/worktrees`）—— `delegate` 把一个自包含的任务交给子代理，子代理在自己的 git
+  worktree 与 `anvil/<name>` 分支上工作，并行任务不会碰同一批文件，结果可以先当 diff 审阅；
+  `worktree_merge` 合并结果，`worktree_discard` 丢弃它，子代理不能再继续委派。
+- **权限模式**（`packages/policy`）—— 每次工具调用都被归类为读、写或执行，由运行所处的模式决定结果：
+  `read-only` 拒绝一切改动，`approval-required` 每次改动前都要审批，`auto-edit` 放行写入、命令仍需审批，
+  `full-access` 全部放行。被拒绝的调用不会进入工具，而是作为模型可读的错误返回。子代理继承父运行的模式且
+  不能升权：继承来的模式超出上限会被收窄，显式请求超出上限的模式会被直接拒绝。
+- **双向 MCP**（`packages/mcp`）—— `anvil mcp` 通过 stdio 把工作区工具暴露给别的 agent，任何 MCP 客户端
+  都能调用。反方向上，项目与用户 `.anvil/mcp.json` 里 `mcpServers` 列出的服务器会以
+  `mcp__<server>__<tool>` 的形式加入本次运行，支持 stdio 与 Streamable HTTP。远程工具在策略里按“执行”
+  归类，能否运行仍由权限模式决定。
 
 ## 写一个扩展
 
@@ -51,6 +71,21 @@ export default {
 
 用 `@anvil/extensions` 的 `defineExtension` 可以把同样的对象固定到带类型的结构上。
 
+## 接入一个 MCP 服务器
+
+```json
+// .anvil/mcp.json
+{
+  "mcpServers": {
+    "docs": { "command": "docs-mcp", "args": ["--stdio"] },
+    "issues": { "url": "https://example.com/mcp", "headers": { "authorization": "Bearer ..." } }
+  }
+}
+```
+
+先读用户的 `~/.anvil/mcp.json`，再读项目的，同名条目以项目的为准。启动失败的服务器只会被报告，
+本次运行照常继续。
+
 ## 试一试
 
 ```bash
@@ -67,6 +102,18 @@ pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799
 # 终端 3：内核，通过网关对话
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts then read it back"
 node scripts/assert-session.mjs .tmp-m0
+
+# 只读运行：能看不能改，写入会被拒绝，磁盘上不会留下文件
+pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
+
+# 通过 stdio 把工作区工具暴露给别的 agent
+pnpm anvil mcp --cwd .tmp-m0
+
+# 续跑会话、从会话分叉、列出会话、回放某个会话的事件
+pnpm anvil run --cwd .tmp-m0 --prompt "now add a test" --resume <session-id>
+pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> --fork-entry <entry-id>
+pnpm anvil sessions --cwd .tmp-m0
+pnpm anvil events <session-id> --cwd .tmp-m0
 ```
 
 只验证协议转换，不启动内核：
@@ -88,14 +135,17 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | `@anvil/llm` | 规范化的请求/响应/流结构、两种协议的线格式互转、SSE，以及内核调用的流函数。 |
 | `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
 | `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`。 |
-| `@anvil/session` | 会话树及其 JSONL 文件。 |
+| `@anvil/session` | 会话树、它的 JSONL 文件、事件日志与会话列表。 |
 | `@anvil/memory` | 项目与用户指令，以及 `remember` 工具和它的笔记文件。 |
 | `@anvil/skills` | skill 发现、system prompt 目录、`skill` 工具。 |
 | `@anvil/codemode` | `code` 工具：在 worker 线程里调用本次运行工具的程序。 |
 | `@anvil/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |
+| `@anvil/worktrees` | `anvil/*` 分支上的 git worktree：创建、列出、合并、移除。 |
+| `@anvil/policy` | 权限模式、工具效果归类与审批闸门。 |
+| `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
 | `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
-| `@anvil/cli` | `anvil gateway` 与 `anvil run`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil sessions`、`anvil events` 与 `anvil mcp`。 |
 
 ## 署名
 
