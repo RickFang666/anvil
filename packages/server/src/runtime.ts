@@ -26,7 +26,15 @@ import {
 	renderExtensionPrompts,
 	resolveExtensionTools,
 } from "@anvil/extensions";
-import { createStreamFn, type Api, type ClientProtocol, type Message, type Model, type Usage } from "@anvil/llm";
+import {
+	createStreamFn,
+	providerPreset,
+	type Api,
+	type ClientProtocol,
+	type Message,
+	type Model,
+	type Usage,
+} from "@anvil/llm";
 import { connectMcpServer, loadMcpConfig, type McpClient, type McpServerConfig, mcpTools } from "@anvil/mcp";
 import { createRememberTool, loadMemory, type LoadMemoryOptions } from "@anvil/memory";
 import {
@@ -80,11 +88,13 @@ export interface RunModelCost {
 export interface RunOptions {
 	cwd: string;
 	prompt: string;
-	/** Base URL of the gateway the kernel talks to. */
-	gatewayUrl: string;
+	/** Base URL of the gateway the kernel talks to. Required unless `provider` names a provider. */
+	gatewayUrl?: string;
+	/** A named provider to talk to directly, instead of a gateway. */
+	provider?: string;
 	/** Model id the gateway serves. */
 	model: string;
-	/** Protocol the kernel speaks to the gateway. Default: `anthropic-messages`. */
+	/** Protocol the kernel speaks to the gateway. Default: `anthropic-messages`, or the provider's own. */
 	protocol?: ClientProtocol;
 	/** Defaults to `<cwd>/.anvil/sessions`. */
 	sessionDir?: string;
@@ -182,7 +192,14 @@ export interface RunResult {
 }
 
 export async function runPrompt(options: RunOptions): Promise<RunResult> {
-	const protocol = options.protocol ?? "anthropic-messages";
+	const preset = options.provider === undefined ? undefined : providerPreset(options.provider);
+	if (options.provider !== undefined && preset === undefined) {
+		throw new Error(`unknown provider: ${options.provider}`);
+	}
+	const protocol = options.protocol ?? preset?.protocol ?? "anthropic-messages";
+	const baseUrl = preset?.baseUrl ?? options.gatewayUrl;
+	if (baseUrl === undefined) throw new Error("gatewayUrl or provider is required");
+	const apiKey = options.apiKey ?? (preset === undefined ? undefined : process.env[preset.apiKeyEnv]);
 	const requestedMode = options.permissionMode ?? (process.env.ANVIL_PERMISSION_MODE || undefined);
 	const ceilingMode = options.permissionCeiling ?? (process.env.ANVIL_PERMISSION_CEILING || undefined);
 	const { mode: permissionMode } = resolveMode({
@@ -193,9 +210,9 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	const model: Model<Api> = {
 		id: options.model,
 		name: options.model,
-		api: protocol === "anthropic-messages" ? "anthropic-messages" : "openai-completions",
-		provider: "anvil-gateway",
-		baseUrl: options.gatewayUrl,
+		api: protocol,
+		provider: preset?.id ?? "anvil-gateway",
+		baseUrl,
 		input: ["text"],
 		cost: {
 			input: options.modelCost?.input ?? 0,
@@ -203,6 +220,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 			cacheRead: options.modelCost?.cacheRead ?? 0,
 			cacheWrite: options.modelCost?.cacheWrite ?? 0,
 		},
+		...(preset?.headers === undefined ? {} : { headers: preset.headers }),
 		reasoning: false,
 		contextWindow: options.contextWindow ?? 200_000,
 		maxTokens: 4096,
@@ -249,7 +267,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		},
 	});
 
-	const upstream = createStreamFn(protocol);
+	const upstream = createStreamFn(protocol, { ...(preset?.auth === undefined ? {} : { auth: preset.auth }) });
 	const cacheRetention =
 		options.promptCache === false
 			? "none"
@@ -262,7 +280,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 			cacheRetention,
 			sessionId: session.id,
 			headers: { ...streamOptions?.headers, "x-anvil-session": session.id },
-			...(options.apiKey === undefined ? {} : { apiKey: options.apiKey }),
+			...(apiKey === undefined ? {} : { apiKey }),
 		});
 
 	const workspace = createWorkspace(options.cwd);
@@ -366,7 +384,8 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 					const result = await runPrompt({
 						cwd: input.cwd,
 						prompt: input.prompt,
-						gatewayUrl: options.gatewayUrl,
+						...(options.gatewayUrl === undefined ? {} : { gatewayUrl: options.gatewayUrl }),
+						...(options.provider === undefined ? {} : { provider: options.provider }),
 						model: options.model,
 						delegate: false,
 						permissionMode,

@@ -2,6 +2,7 @@
 import { createInterface } from "node:readline";
 import { join, resolve } from "node:path";
 import { defaultAccounts, startGateway } from "@anvil/gateway";
+import { isWireProtocol, PROVIDER_PRESETS, providerPreset } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
@@ -16,8 +17,8 @@ const USAGE = `anvil - agent kernel with a protocol-translating model gateway
 
 Usage:
   anvil gateway [--port 8787] [--host 127.0.0.1] [--upstream http://127.0.0.1:8799]
-  anvil run --cwd <dir> --prompt "<text>" [--gateway http://127.0.0.1:8787]
-              [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions]
+  anvil run --cwd <dir> --prompt "<text>" [--gateway http://127.0.0.1:8787] [--provider <id>]
+              [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions|openai-responses]
               [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
               [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
               [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
@@ -26,8 +27,9 @@ Usage:
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
-  anvil chat [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--model mock-anthropic]
-              [--protocol anthropic-messages|openai-chat-completions] [--session-dir <dir>]
+  anvil chat [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--provider <id>]
+              [--model mock-anthropic]
+              [--protocol anthropic-messages|openai-chat-completions|openai-responses] [--session-dir <dir>]
               [--resume <id|file>] [--title <text>] [--no-events] [--no-memory] [--no-skills]
               [--no-extensions] [--no-codemode] [--no-compaction] [--context-window <tokens>]
               [--keep-recent <tokens>] [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long]
@@ -38,6 +40,7 @@ Usage:
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
   anvil mcp [--cwd <dir>] [--permission read-only|approval-required|auto-edit|full-access]
+  anvil providers
 `;
 
 function parseArgs(argv: readonly string[]): {
@@ -122,12 +125,12 @@ async function gateway(flags: Record<string, string>): Promise<void> {
 /** Everything `anvil run` and `anvil chat` share: where to talk, what to load, what may be spent. */
 function runOptionsOf(flags: Record<string, string>): Omit<RunOptions, "prompt"> {
 	const protocol = flags.protocol;
-	if (
-		protocol !== undefined &&
-		protocol !== "anthropic-messages" &&
-		protocol !== "openai-chat-completions"
-	) {
+	if (protocol !== undefined && !isWireProtocol(protocol)) {
 		throw new Error(`unknown --protocol ${protocol}`);
+	}
+	const provider = flags.provider;
+	if (provider !== undefined && providerPreset(provider) === undefined) {
+		throw new Error(`unknown --provider ${provider}`);
 	}
 	const contextWindow = flags["context-window"];
 	if (contextWindow !== undefined && !/^\d+$/.test(contextWindow)) {
@@ -152,7 +155,10 @@ function runOptionsOf(flags: Record<string, string>): Omit<RunOptions, "prompt">
 	const modelCost = modelCostFlags(flags);
 	return {
 		cwd: resolve(flags.cwd ?? process.cwd()),
-		gatewayUrl: flags.gateway ?? "http://127.0.0.1:8787",
+		...(flags.gateway === undefined && provider !== undefined
+			? {}
+			: { gatewayUrl: flags.gateway ?? "http://127.0.0.1:8787" }),
+		...(provider === undefined ? {} : { provider }),
 		model: flags.model ?? "mock-anthropic",
 		...(protocol === undefined ? {} : { protocol }),
 		...(permission === undefined ? {} : { permissionMode: permission }),
@@ -339,6 +345,15 @@ async function events(flags: Record<string, string>, positionals: readonly strin
 	}
 }
 
+/** Every provider a run can talk to directly, with the protocol and key variable it needs. */
+function providers(): void {
+	for (const preset of Object.values(PROVIDER_PRESETS)) {
+		console.log(
+			`${preset.id.padEnd(24, " ")} ${preset.protocol.padEnd(24, " ")} ${preset.baseUrl}  (${preset.apiKeyEnv})`,
+		);
+	}
+}
+
 const { command, positionals, flags } = parseArgs(process.argv.slice(2));
 
 if (command === undefined || command === "help" || flags.help === "true") {
@@ -356,6 +371,8 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await events(flags, positionals);
 } else if (command === "mcp") {
 	await mcp(flags);
+} else if (command === "providers") {
+	providers();
 } else {
 	console.error(`unknown command: ${command}\n\n${USAGE}`);
 	process.exitCode = 1;

@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说两种客户端协议的网关、
+一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
 一个自研的 agent 循环加四个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
 prompt 缓存断点、运行预算、交互式 chat、事件日志，以及记忆、Skills、代码模式、扩展、worktree 委派、
 权限模式与双向 MCP。
@@ -13,9 +13,15 @@ prompt 缓存断点、运行预算、交互式 chat、事件日志，以及记�
   压缩与预算都与 `anvil run` 完全一致。`/help`、`/session`、`/new`、`/resume <id>`、`/exit` 在本地处理；
   权限模式不允许的工具调用会就地询问（`allow write (write)? [y/N]`）；第一次 Ctrl+C 取消正在进行的一轮，
   再按一次退出。管道输入同样可用，脚本可以驱动整个会话。
-- **网关**（`packages/gateway`）—— 单一 HTTP 入口，同时接受 Anthropic Messages（`POST /v1/messages`）与
-  OpenAI Chat Completions（`POST /v1/chat/completions`）请求，把每个请求翻译成上游账户自己的协议，再按
-  客户端协议把回答流式送回；`GET /v1/models` 列出模型。
+- **网关**（`packages/gateway`）—— 单一 HTTP 入口，同时接受 Anthropic Messages（`POST /v1/messages`）、
+  OpenAI Chat Completions（`POST /v1/chat/completions`）与 OpenAI Responses（`POST /v1/responses`）请求，
+  把每个请求翻译成上游账户自己的协议，再按客户端协议把回答流式送回；`GET /v1/models` 列出模型。
+  每种协议在共享的适配层注册表（`packages/llm/src/wire/registry.ts`）里只占一个条目，客户端与网关
+  不会各说各话。
+- **Provider 预设**（`packages/llm/src/providers.ts`）—— 一次运行并不需要网关：`--provider <id>` 直接
+  连服务商，base URL、线协议与密钥环境变量都由预设给出（`anthropic`、`openai`、`openai-chat`、
+  `openrouter`、`deepseek`、`moonshot`、`zhipu`、`volcengine-ark`、`volcengine-ark-anthropic`）。
+  `anvil providers` 会列出全部预设及其协议与所需的环境变量。
 - **故障转移** —— 某个账户返回可重试状态（429、5xx）时，自动切到服务同一模型的下一个账户；响应头带上
   `x-anvil-account` 与 `x-anvil-route-reason`。
 - **模型切换闸门** —— 会话要切到另一个 provider 时返回 `409` 和 `gateId`，直到客户端用
@@ -151,6 +157,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-pr
 # 花掉 5 万 token 就停，或者按模型单价花掉一美元就停
 pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-tokens 50000
 pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-cost 1 --cost-input 3 --cost-output 15
+
+# 不经网关直接连服务商：base URL 与协议都由预设决定
+pnpm anvil providers
+OPENAI_API_KEY=... pnpm anvil run --cwd .tmp-m0 --prompt "hello" --provider openai --model gpt-5
 ```
 
 只验证协议转换，不启动内核：
@@ -161,6 +171,8 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/messages \
   -H "content-type: application/json" -d "@fixtures/messages-stream.json"
 curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
   -H "content-type: application/json" -d "@fixtures/chat-stream.json"
+curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
+  -H "content-type: application/json" -d "@fixtures/responses-stream.json"
 ```
 
 ## 目录结构
@@ -169,7 +181,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | --- | --- |
 | `@anvil/protocol` | 共享领域类型：会话条目、领域事件、路由决策、闸门。 |
 | `@anvil/schema` | JSON Schema 构造与校验。 |
-| `@anvil/llm` | 规范化的请求/响应/流结构、两种协议的线格式互转、SSE，以及内核调用的流函数。 |
+| `@anvil/llm` | 规范化的请求/响应/流结构、三种协议的线格式互转、适配层注册表、provider 预设、SSE，以及内核调用的流函数。 |
 | `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
 | `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`。 |
 | `@anvil/session` | 会话树、它的 JSONL 文件、事件日志与会话列表。 |
@@ -184,7 +196,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
 | `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
-| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil sessions`、`anvil events` 与 `anvil mcp`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil sessions`、`anvil events`、`anvil mcp` 与 `anvil providers`。 |
 
 ## 署名
 

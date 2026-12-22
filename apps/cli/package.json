@@ -15,6 +15,7 @@
 	},
 	"dependencies": {
 		"@anvil/gateway": "workspace:*",
+		"@anvil/llm": "workspace:*",
 		"@anvil/mcp": "workspace:*",
 		"@anvil/policy": "workspace:*",
 		"@anvil/protocol": "workspace:*",

@@ -6,11 +6,17 @@ import {
 	collectCanonicalResponse,
 	fromAnthropicRequest,
 	fromOpenAIChatRequest,
+	fromOpenAIResponsesRequest,
+	fromOpenAIResponsesResponse,
 	OpenAIChatSSEEncoder,
 	OpenAIChatStreamDecoder,
+	OpenAIResponsesSSEEncoder,
+	OpenAIResponsesStreamDecoder,
 	parseSSE,
 	toAnthropicRequest,
 	toOpenAIChatRequest,
+	toOpenAIResponsesRequest,
+	toOpenAIResponsesResponse,
 	type CanonicalRequest,
 	type CanonicalStreamEvent,
 	type SSEEvent,
@@ -127,6 +133,116 @@ describe("request translation", () => {
 			tool_call_id: "call_1",
 			content: "export const a = 1;",
 		});
+	});
+});
+
+describe("the OpenAI Responses protocol", () => {
+	it("survives a round trip of the request", () => {
+		const wire = JSON.parse(JSON.stringify(toOpenAIResponsesRequest(request)));
+		expect(wire.instructions).toBe("be brief");
+		expect(wire.max_output_tokens).toBe(512);
+		expect(wire.tools[0]).toMatchObject({ type: "function", name: "read", strict: false });
+		expect(wire.input.at(-1)).toEqual({
+			type: "function_call_output",
+			call_id: "call_1",
+			output: "export const a = 1;",
+		});
+		expect(summary(fromOpenAIResponsesRequest(wire))).toEqual(summary(request));
+	});
+
+	it("replays only the reasoning this API issued", () => {
+		const withReasoning = (signature: string): CanonicalRequest => ({
+			...request,
+			messages: [
+				{ role: "user", content: [{ type: "text", text: "hi" }] },
+				{
+					role: "assistant",
+					content: [
+						{ type: "reasoning", text: "thinking", signature },
+						{ type: "text", text: "on it" },
+					],
+				},
+			],
+		});
+		const replayed = toOpenAIResponsesRequest(withReasoning("rs_1"));
+		expect(replayed.input[1]).toEqual({
+			type: "reasoning",
+			id: "rs_1",
+			summary: [{ type: "summary_text", text: "thinking" }],
+		});
+		expect(toOpenAIResponsesRequest(withReasoning("sig-from-another-provider")).input).toHaveLength(2);
+	});
+
+	it("reads a plain string input as one user message", () => {
+		const canonical = fromOpenAIResponsesRequest({ model: "m", input: "hello", stream: false });
+		expect(canonical.messages).toEqual([{ role: "user", content: [{ type: "text", text: "hello" }] }]);
+	});
+
+	it("reassembles text and tool-call chunks after a round trip", async () => {
+		const text = encodeAll(new OpenAIResponsesSSEEncoder());
+		expect(text).toContain("event: response.output_item.added");
+		expect(text).toContain("event: response.completed");
+
+		const response = collectCanonicalResponse(await decodeAll(new OpenAIResponsesStreamDecoder(), text));
+		expect(response.content).toEqual([
+			{ type: "text", text: "Hello world" },
+			{ type: "toolCall", id: "call_1", name: "read", arguments: '{"path":"a.ts"}' },
+		]);
+		expect(response.finishReason).toBe("toolUse");
+		expect(response.usage).toEqual({ inputTokens: 5, outputTokens: 7, totalTokens: 12 });
+	});
+
+	it("translates Anthropic frames into Responses frames without losing the tool call", async () => {
+		const events = await decodeAll(new AnthropicStreamDecoder(), encodeAll(new AnthropicSSEEncoder()));
+		const encoder = new OpenAIResponsesSSEEncoder();
+		const translated = events.map((event) => encoder.encode(event)).join("");
+		const response = collectCanonicalResponse(await decodeAll(new OpenAIResponsesStreamDecoder(), translated));
+		expect(response.content).toEqual([
+			{ type: "text", text: "Hello world" },
+			{ type: "toolCall", id: "call_1", name: "read", arguments: '{"path":"a.ts"}' },
+		]);
+	});
+
+	it("closes blocks an upstream never closed", async () => {
+		const truncated = [
+			'event: response.created\ndata: {"type":"response.created","response":{"id":"resp_2","model":"m"}}\n\n',
+			'event: response.output_item.added\ndata: {"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_0","role":"assistant","content":[]}}\n\n',
+			'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"partial"}\n\n',
+		].join("");
+		const events = await decodeAll(new OpenAIResponsesStreamDecoder(), truncated);
+		expect(events.at(-1)).toEqual({ type: "finish", reason: "stop" });
+		expect(collectCanonicalResponse(events).content).toEqual([{ type: "text", text: "partial" }]);
+	});
+
+	it("reports a failed response as an error", async () => {
+		const failed =
+			'event: response.failed\ndata: {"type":"response.failed","response":{"id":"resp_3","model":"m","status":"failed","error":{"message":"upstream exploded"}}}\n\n';
+		const events = await decodeAll(new OpenAIResponsesStreamDecoder(), failed);
+		expect(events.at(-1)).toEqual({ type: "finish", reason: "error", error: "upstream exploded" });
+	});
+
+	it("survives a round trip of the non-streaming response", () => {
+		const canonical = collectCanonicalResponse(streamEvents);
+		const wire = JSON.parse(JSON.stringify(toOpenAIResponsesResponse(canonical)));
+		expect(wire.status).toBe("completed");
+		expect(wire.output).toHaveLength(2);
+		const back = fromOpenAIResponsesResponse(wire);
+		expect(back.content).toEqual(canonical.content);
+		expect(back.finishReason).toBe("toolUse");
+		expect(back.usage).toEqual(canonical.usage);
+	});
+
+	it("reads a truncated response as a length stop", () => {
+		const canonical = fromOpenAIResponsesResponse({
+			id: "resp_4",
+			model: "m",
+			status: "incomplete",
+			incomplete_details: { reason: "max_output_tokens" },
+			output: [{ type: "message", id: "msg_0", role: "assistant", content: [{ type: "output_text", text: "half" }] }],
+			usage: { input_tokens: 3, output_tokens: 1, total_tokens: 4 },
+		});
+		expect(canonical.finishReason).toBe("length");
+		expect(canonical.content).toEqual([{ type: "text", text: "half" }]);
 	});
 });
 

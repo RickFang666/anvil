@@ -3,7 +3,7 @@
 English | [简体中文](README.zh-CN.md)
 
 An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
-vertical slice: a gateway that speaks both client protocols, a self-written agent loop with four
+vertical slice: a gateway that speaks all three client protocols, a self-written agent loop with four
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
 tool exposure, prompt cache breakpoints, a run budget, an interactive chat, an event log, memory,
 skills, code mode, extensions, worktree delegation, permission modes and MCP in both directions.
@@ -16,9 +16,16 @@ skills, code mode, extensions, worktree delegation, permission modes and MCP in 
   allow is asked about inline (`allow write (write)? [y/N]`), and the first Ctrl+C cancels the turn
   in flight while the next one leaves. Piped input works too, so a script can drive a whole session.
 - **Gateway** (`packages/gateway`) — one HTTP surface that accepts Anthropic Messages
-  (`POST /v1/messages`) and OpenAI Chat Completions (`POST /v1/chat/completions`) requests,
-  translates each to the upstream account's own protocol, streams the answer back in the client's
-  protocol, and lists models on `GET /v1/models`.
+  (`POST /v1/messages`), OpenAI Chat Completions (`POST /v1/chat/completions`) and OpenAI Responses
+  (`POST /v1/responses`) requests, translates each to the upstream account's own protocol, streams
+  the answer back in the client's protocol, and lists models on `GET /v1/models`. Every protocol is
+  one entry in a shared adapter registry (`packages/llm/src/wire/registry.ts`), so the clients and
+  the gateway cannot drift apart.
+- **Providers** (`packages/llm/src/providers.ts`) — a run does not need the gateway: `--provider
+  <id>` talks to a service directly, with the base URL, wire protocol and key variable the preset
+  names (`anthropic`, `openai`, `openai-chat`, `openrouter`, `deepseek`, `moonshot`, `zhipu`,
+  `volcengine-ark`, `volcengine-ark-anthropic`). `anvil providers` prints the list with the protocol
+  and the environment variable each one reads.
 - **Failover** — a request that gets a retryable status (429, 5xx) from one account moves to the next
   account serving the same model; the response carries `x-anvil-account` and `x-anvil-route-reason`.
 - **Model-switch gate** — a session that switches to another provider is refused with `409` and a
@@ -175,6 +182,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-pr
 # stop the run once it has spent 50k tokens, or a dollar at the model's price
 pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-tokens 50000
 pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-cost 1 --cost-input 3 --cost-output 15
+
+# skip the gateway and talk to a provider directly; the preset picks the base URL and the protocol
+pnpm anvil providers
+OPENAI_API_KEY=... pnpm anvil run --cwd .tmp-m0 --prompt "hello" --provider openai --model gpt-5
 ```
 
 Protocol translation, without the kernel:
@@ -185,6 +196,8 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/messages \
   -H "content-type: application/json" -d "@fixtures/messages-stream.json"
 curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
   -H "content-type: application/json" -d "@fixtures/chat-stream.json"
+curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
+  -H "content-type: application/json" -d "@fixtures/responses-stream.json"
 ```
 
 ## Layout
@@ -193,7 +206,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | --- | --- |
 | `@anvil/protocol` | Shared domain types: session entries, domain events, routing decisions, the gate. |
 | `@anvil/schema` | JSON Schema builders and validation. |
-| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for both protocols, SSE, and the stream functions the kernel calls. |
+| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for all three protocols, the adapter registry, provider presets, SSE, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, and session listing. |
@@ -208,7 +221,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
 | `@anvil/gateway` | Accounts, routing, failover, protocol translation, and the model-switch gate. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
-| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil sessions`, `anvil events` and `anvil mcp`. |
+| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil sessions`, `anvil events`, `anvil mcp` and `anvil providers`. |
 
 ## Attribution
 

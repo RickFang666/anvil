@@ -1,6 +1,7 @@
 export * from "./identity.ts";
 export * from "./types.ts";
 export * from "./canonical.ts";
+export * from "./providers.ts";
 export * from "./vendor/event-stream.ts";
 export * from "./vendor/json-parse.ts";
 export * from "./vendor/streaming-json.ts";
@@ -11,6 +12,8 @@ export * from "./vendor/validation.ts";
 export * from "./wire/access.ts";
 export * from "./wire/anthropic.ts";
 export * from "./wire/openai-chat.ts";
+export * from "./wire/openai-responses.ts";
+export * from "./wire/registry.ts";
 export * from "./wire/sse.ts";
 export * from "./wire/urls.ts";
 export * from "./clients/index.ts";

@@ -41,6 +41,26 @@ const OPENAI_JSON = {
 	usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
 };
 
+const RESPONSES_STREAM = [
+	'event: response.created\ndata: {"type":"response.created","response":{"id":"resp_up","object":"response","created_at":0,"model":"mock-responses","status":"in_progress","output":[]}}\n\n',
+	'event: response.output_item.added\ndata: {"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_up","call_id":"call_up","name":"write","arguments":""}}\n\n',
+	'event: response.function_call_arguments.delta\ndata: {"type":"response.function_call_arguments.delta","item_id":"fc_up","output_index":0,"delta":"{\\"path\\":\\"hello.ts\\"}"}\n\n',
+	'event: response.output_item.done\ndata: {"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_up","call_id":"call_up","name":"write","arguments":"{\\"path\\":\\"hello.ts\\"}"}}\n\n',
+	'event: response.completed\ndata: {"type":"response.completed","response":{"id":"resp_up","object":"response","created_at":0,"model":"mock-responses","status":"completed","output":[{"type":"function_call","id":"fc_up","call_id":"call_up","name":"write","arguments":"{\\"path\\":\\"hello.ts\\"}"}],"usage":{"input_tokens":4,"output_tokens":9,"total_tokens":13}}}\n\n',
+].join("");
+
+const RESPONSES_JSON = {
+	id: "resp_up",
+	object: "response",
+	created_at: 0,
+	model: "mock-responses",
+	status: "completed",
+	output: [
+		{ type: "message", id: "msg_up", role: "assistant", content: [{ type: "output_text", text: "switched" }] },
+	],
+	usage: { input_tokens: 3, output_tokens: 4, total_tokens: 7 },
+};
+
 interface UpstreamCall {
 	url: string;
 	key: string;
@@ -60,13 +80,14 @@ function fakeUpstream(calls: UpstreamCall[], rateLimitedKey?: string): typeof gl
 			});
 		}
 		const openai = key === "key-c";
+		const responses = key === "key-d";
 		if (body.stream === false) {
-			return new Response(JSON.stringify(openai ? OPENAI_JSON : ANTHROPIC_JSON), {
+			return new Response(JSON.stringify(openai ? OPENAI_JSON : responses ? RESPONSES_JSON : ANTHROPIC_JSON), {
 				status: 200,
 				headers: { "content-type": "application/json" },
 			});
 		}
-		return new Response(openai ? OPENAI_STREAM : ANTHROPIC_STREAM, {
+		return new Response(openai ? OPENAI_STREAM : responses ? RESPONSES_STREAM : ANTHROPIC_STREAM, {
 			status: 200,
 			headers: { "content-type": "text/event-stream" },
 		});
@@ -147,6 +168,65 @@ describe("gateway routing", () => {
 		expect(text).toContain('"tool_calls"');
 		expect(text).toContain('"name":"write"');
 		expect(text).toContain("data: [DONE]");
+	});
+
+	it("translates an OpenAI Responses client request onto an Anthropic upstream", async () => {
+		const calls: UpstreamCall[] = [];
+		const base = await startTestGateway(fakeUpstream(calls));
+		const response = await messagesRequest(`${base}/v1/responses`, {
+			model: "mock-anthropic",
+			stream: true,
+			instructions: "be brief",
+			input: [{ role: "user", content: [{ type: "input_text", text: "hi" }] }],
+		});
+
+		expect(response.status).toBe(200);
+		expect(calls[0].url).toBe("http://upstream.test/v1/messages");
+		expect(calls[0].body.system).toBe("be brief");
+
+		const text = await response.text();
+		expect(text).toContain("event: response.output_item.added");
+		expect(text).toContain("event: response.function_call_arguments.delta");
+		expect(text).toContain('"name":"write"');
+		expect(text).toContain("event: response.completed");
+	});
+
+	it("serves an OpenAI Responses upstream to an Anthropic client", async () => {
+		const calls: UpstreamCall[] = [];
+		const base = await startTestGateway(fakeUpstream(calls));
+		const response = await messagesRequest(`${base}/v1/messages`, {
+			model: "mock-responses",
+			max_tokens: 64,
+			stream: true,
+			messages: [{ role: "user", content: "hi" }],
+		});
+
+		expect(response.status).toBe(200);
+		expect(calls[0].url).toBe("http://upstream.test/v1/responses");
+		expect(calls[0].body.input).toEqual([{ role: "user", content: [{ type: "input_text", text: "hi" }] }]);
+
+		const text = await response.text();
+		expect(text).toContain("event: content_block_start");
+		expect(text).toContain('"name":"write"');
+		expect(text).toContain("event: message_stop");
+	});
+
+	it("answers a non-streaming Responses request from a Responses upstream", async () => {
+		const calls: UpstreamCall[] = [];
+		const base = await startTestGateway(fakeUpstream(calls));
+		const response = await messagesRequest(`${base}/v1/responses`, {
+			model: "mock-responses",
+			stream: false,
+			input: "hi",
+		});
+
+		expect(response.status).toBe(200);
+		expect(calls[0].url).toBe("http://upstream.test/v1/responses");
+		expect(await response.json()).toMatchObject({
+			object: "response",
+			status: "completed",
+			output: [{ type: "message", content: [{ type: "output_text", text: "switched" }] }],
+		});
 	});
 
 	it("refuses an unapproved cross-provider switch without replaying the transcript", async () => {

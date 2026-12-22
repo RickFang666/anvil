@@ -1,0 +1,6 @@
+{
+	"model": "mock-anthropic",
+	"stream": true,
+	"instructions": "You are a test client.",
+	"input": [{ "role": "user", "content": [{ "type": "input_text", "text": "Create hello.ts" }] }]
+}

@@ -6,22 +6,10 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import {
-	AnthropicSSEEncoder,
-	AnthropicStreamDecoder,
-	collectCanonicalResponse,
 	endpointUrl,
-	fromAnthropicRequest,
-	fromAnthropicResponse,
-	fromOpenAIChatRequest,
-	fromOpenAIChatResponse,
-	OpenAIChatSSEEncoder,
-	OpenAIChatStreamDecoder,
 	parseSSE,
-	toAnthropicRequest,
-	toAnthropicResponse,
-	toOpenAIChatRequest,
-	toOpenAIChatResponse,
 	WireFormatError,
+	wireAdapter,
 	type CanonicalRequest,
 	type CanonicalResponse,
 	type CanonicalStreamEvent,
@@ -59,13 +47,12 @@ function json(res: ServerResponse, status: number, body: unknown): void {
 }
 
 function protocolError(res: ServerResponse, protocol: WireProtocol | undefined, status: number, message: string): void {
-	const type = status === 400 ? "invalid_request_error" : "api_error";
 	json(
 		res,
 		status,
-		protocol === "anthropic-messages"
-			? { type: "error", error: { type, message } }
-			: { error: { message, type } },
+		protocol === undefined
+			? { error: { message, type: "api_error" } }
+			: wireAdapter(protocol).errorBody(status, message),
 	);
 }
 
@@ -99,37 +86,20 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 }
 
 function upstreamUrl(account: GatewayAccount): string {
-	return endpointUrl(account.baseUrl, account.protocol === "anthropic-messages" ? "messages" : "chat/completions");
+	return endpointUrl(account.baseUrl, wireAdapter(account.protocol).endpoint);
 }
 
 function upstreamHeaders(account: GatewayAccount, stream: boolean): Record<string, string> {
+	const adapter = wireAdapter(account.protocol);
 	return {
 		"content-type": "application/json",
 		accept: stream ? "text/event-stream" : "application/json",
-		...(account.protocol === "anthropic-messages"
-			? { "anthropic-version": "2023-06-01", "x-api-key": account.apiKey }
-			: { authorization: `Bearer ${account.apiKey}` }),
+		...adapter.headers,
+		...account.headers,
+		...(account.auth ?? adapter.auth) === "x-api-key"
+			? { "x-api-key": account.apiKey }
+			: { authorization: `Bearer ${account.apiKey}` },
 	};
-}
-
-function buildUpstreamBody(protocol: WireProtocol, request: CanonicalRequest): unknown {
-	return protocol === "anthropic-messages" ? toAnthropicRequest(request) : toOpenAIChatRequest(request);
-}
-
-function decodeUpstream(protocol: WireProtocol): { push: (frame: { data: string; event?: string }) => CanonicalStreamEvent[]; flush: () => CanonicalStreamEvent[] } {
-	return protocol === "anthropic-messages" ? new AnthropicStreamDecoder() : new OpenAIChatStreamDecoder();
-}
-
-function encodeClient(protocol: WireProtocol): { encode: (event: CanonicalStreamEvent) => string } {
-	return protocol === "anthropic-messages" ? new AnthropicSSEEncoder() : new OpenAIChatSSEEncoder();
-}
-
-function fromUpstreamResponse(protocol: WireProtocol, body: unknown): CanonicalResponse {
-	return protocol === "anthropic-messages" ? fromAnthropicResponse(body) : fromOpenAIChatResponse(body);
-}
-
-function toClientResponse(protocol: WireProtocol, response: CanonicalResponse): unknown {
-	return protocol === "anthropic-messages" ? toAnthropicResponse(response) : toOpenAIChatResponse(response);
 }
 
 async function pipeStream(
@@ -147,8 +117,8 @@ async function pipeStream(
 		res.end();
 		return;
 	}
-	const decoder = decodeUpstream(upstreamProtocol);
-	const encoder = encodeClient(clientProtocol);
+	const decoder = wireAdapter(upstreamProtocol).createDecoder();
+	const encoder = wireAdapter(clientProtocol).createEncoder();
 	const write = (event: CanonicalStreamEvent): void => {
 		if (res.writableEnded) return;
 		const frame = encoder.encode(event);
@@ -170,7 +140,7 @@ async function pipeJson(
 	const text = await upstream.text();
 	let canonical: CanonicalResponse;
 	try {
-		canonical = fromUpstreamResponse(upstreamProtocol, JSON.parse(text));
+		canonical = wireAdapter(upstreamProtocol).parseResponse(JSON.parse(text));
 	} catch {
 		protocolError(res, clientProtocol, 502, `upstream returned invalid JSON: ${text.slice(0, 500)}`);
 		return;
@@ -179,7 +149,7 @@ async function pipeJson(
 		protocolError(res, clientProtocol, 502, canonical.error);
 		return;
 	}
-	json(res, 200, toClientResponse(clientProtocol, canonical));
+	json(res, 200, wireAdapter(clientProtocol).buildResponse(canonical));
 }
 
 export function createGatewayHandler(options: GatewayOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
@@ -204,7 +174,9 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 					? "anthropic-messages"
 					: url.pathname === "/v1/chat/completions"
 						? "openai-chat-completions"
-						: undefined;
+						: url.pathname === "/v1/responses"
+							? "openai-responses"
+							: undefined;
 			if (req.method !== "POST" || clientProtocol === undefined) {
 				protocolError(res, clientProtocol, 404, `no route for ${req.method} ${url.pathname}`);
 				return;
@@ -214,10 +186,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 			let canonical: CanonicalRequest;
 			try {
 				body = await readJson(req);
-				canonical =
-					clientProtocol === "anthropic-messages"
-						? fromAnthropicRequest(body)
-						: fromOpenAIChatRequest(body);
+				canonical = wireAdapter(clientProtocol).parseRequest(body);
 			} catch (error) {
 				protocolError(res, clientProtocol, error instanceof WireFormatError ? 400 : 500, String(error instanceof Error ? error.message : error));
 				return;
@@ -282,7 +251,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 					upstream = await fetchFn(upstreamUrl(account), {
 						method: "POST",
 						headers: upstreamHeaders(account, canonical.stream),
-						body: JSON.stringify(buildUpstreamBody(account.protocol, canonical)),
+						body: JSON.stringify(wireAdapter(account.protocol).buildBody(canonical)),
 					});
 				} catch (error) {
 					lastError = {

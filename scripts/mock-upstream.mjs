@@ -28,6 +28,9 @@ function toolResultCount(body, protocol) {
 		}
 		return count;
 	}
+	if (protocol === "responses") {
+		return (body.input ?? []).filter((item) => item?.type === "function_call_output").length;
+	}
 	return (body.messages ?? []).filter((message) => message?.role === "tool").length;
 }
 
@@ -182,6 +185,99 @@ function openaiStream(res, id, model, action, callId) {
 	res.end();
 }
 
+function responsesBody(id, model, action, callId) {
+	const output =
+		action.kind === "tool"
+			? [
+					{
+						type: "function_call",
+						id: `fc_${id}`,
+						call_id: callId,
+						name: action.name,
+						arguments: JSON.stringify(action.args),
+					},
+				]
+			: [
+					{
+						type: "message",
+						id: `msg_${id}`,
+						role: "assistant",
+						content: [{ type: "output_text", text: action.chunks.join("") }],
+					},
+				];
+	return {
+		id,
+		object: "response",
+		created_at: Math.floor(Date.now() / 1000),
+		model,
+		status: "completed",
+		output,
+		usage: { input_tokens: 10, output_tokens: 20, total_tokens: 30 },
+	};
+}
+
+function responsesStream(res, id, model, action, callId) {
+	frame(res, "response.created", {
+		type: "response.created",
+		response: { id, object: "response", created_at: 0, model, status: "in_progress", output: [] },
+	});
+	if (action.kind === "tool") {
+		const itemId = `fc_${id}`;
+		frame(res, "response.output_item.added", {
+			type: "response.output_item.added",
+			output_index: 0,
+			item: { type: "function_call", id: itemId, call_id: callId, name: action.name, arguments: "" },
+		});
+		for (const piece of splitInTwo(JSON.stringify(action.args))) {
+			frame(res, "response.function_call_arguments.delta", {
+				type: "response.function_call_arguments.delta",
+				item_id: itemId,
+				output_index: 0,
+				delta: piece,
+			});
+		}
+		frame(res, "response.output_item.done", {
+			type: "response.output_item.done",
+			output_index: 0,
+			item: {
+				type: "function_call",
+				id: itemId,
+				call_id: callId,
+				name: action.name,
+				arguments: JSON.stringify(action.args),
+			},
+		});
+	} else {
+		const itemId = `msg_${id}`;
+		frame(res, "response.output_item.added", {
+			type: "response.output_item.added",
+			output_index: 0,
+			item: { type: "message", id: itemId, role: "assistant", content: [] },
+		});
+		for (const chunk of action.chunks) {
+			frame(res, "response.output_text.delta", {
+				type: "response.output_text.delta",
+				item_id: itemId,
+				output_index: 0,
+				content_index: 0,
+				delta: chunk,
+			});
+		}
+		frame(res, "response.output_item.done", {
+			type: "response.output_item.done",
+			output_index: 0,
+			item: {
+				type: "message",
+				id: itemId,
+				role: "assistant",
+				content: [{ type: "output_text", text: action.chunks.join("") }],
+			},
+		});
+	}
+	frame(res, "response.completed", { type: "response.completed", response: responsesBody(id, model, action, callId) });
+	res.end();
+}
+
 function sendJson(res, status, body) {
 	const payload = JSON.stringify(body);
 	res.writeHead(status, {
@@ -198,7 +294,13 @@ const server = createServer((req, res) => {
 		return;
 	}
 	const protocol =
-		url.pathname === "/v1/messages" ? "anthropic" : url.pathname === "/v1/chat/completions" ? "openai" : undefined;
+		url.pathname === "/v1/messages"
+			? "anthropic"
+			: url.pathname === "/v1/chat/completions"
+				? "openai"
+				: url.pathname === "/v1/responses"
+					? "responses"
+					: undefined;
 	if (req.method !== "POST" || protocol === undefined) {
 		sendJson(res, 404, { error: { message: `no route for ${req.method} ${url.pathname}`, type: "invalid_request_error" } });
 		return;
@@ -235,19 +337,29 @@ const server = createServer((req, res) => {
 		const hasTools = Array.isArray(body.tools) && body.tools.length > 0;
 		const action = hasTools ? plan(count) : { kind: "text", chunks: SUMMARY_CHUNKS };
 		const callId = protocol === "anthropic" ? `toolu_mock_${sequence}` : `call_mock_${sequence}`;
-		const id = protocol === "anthropic" ? `msg_mock_${sequence}` : `chatcmpl_mock_${sequence}`;
+		const id =
+			protocol === "anthropic"
+				? `msg_mock_${sequence}`
+				: protocol === "responses"
+					? `resp_mock_${sequence}`
+					: `chatcmpl_mock_${sequence}`;
 		const model = typeof body.model === "string" ? body.model : "mock";
 
 		if (body.stream === true) {
 			res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
 			if (protocol === "anthropic") anthropicStream(res, id, model, action, callId);
+			else if (protocol === "responses") responsesStream(res, id, model, action, callId);
 			else openaiStream(res, id, model, action, callId);
 			return;
 		}
 		sendJson(
 			res,
 			200,
-			protocol === "anthropic" ? anthropicBody(id, model, action, callId) : openaiBody(id, model, action, callId),
+			protocol === "anthropic"
+				? anthropicBody(id, model, action, callId)
+				: protocol === "responses"
+					? responsesBody(id, model, action, callId)
+					: openaiBody(id, model, action, callId),
 		);
 	});
 });

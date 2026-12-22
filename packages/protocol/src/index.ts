@@ -3,7 +3,7 @@
  * Zero dependencies, so every layer (CLI, server, gateway, future clients) can import it.
  */
 
-export type WireProtocol = "anthropic-messages" | "openai-chat-completions";
+export type WireProtocol = "anthropic-messages" | "openai-chat-completions" | "openai-responses";
 
 export interface ModelRef {
 	provider: string;
