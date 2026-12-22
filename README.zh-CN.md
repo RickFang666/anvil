@@ -3,8 +3,8 @@
 [English](README.md) | 简体中文
 
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说两种客户端协议的网关、
-一个自研的 agent 循环加四个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、事件日志，
-以及记忆、Skills、代码模式、扩展、worktree 委派、权限模式与双向 MCP。
+一个自研的 agent 循环加四个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
+prompt 缓存断点、事件日志，以及记忆、Skills、代码模式、扩展、worktree 委派、权限模式与双向 MCP。
 
 ## 目前可用的能力
 
@@ -30,6 +30,11 @@
   input schema 只有在 8 KB 预算内才返回），再用 `tool_call({ name, arguments })` 调用它；`tool_call` 会按该工具
   自己的 schema 校验参数，并让工具走同一道策略闸门。工具名会被规整成 provider 接受的形式：64 个
   `[A-Za-z0-9_-]` 字符，过长或重名时追加哈希后缀。`--no-deferral` 可以恢复全量列出。
+- **Prompt 缓存**（`packages/llm`）—— 每个请求都会打三个缓存断点，让长会话里稳定不变的前缀不必重复计费：
+  最后一个工具声明、system prompt、以及最后一条 user 消息的最后一个 block。Anthropic 请求带
+  `cache_control: { type: "ephemeral" }`，默认 5 分钟 TTL（`--cache-ttl long` 申请 1 小时）；OpenAI 请求
+  把会话 id 作为 `prompt_cache_key` 透传，并截断到接口接受的 64 个字符。网关在两种协议之间翻译时会保留
+  客户端要求的保留时长，`--no-prompt-cache` 则完全不打断点。
 - **事件日志** —— 每个领域事件（`session.entry`、`run.started`、`tool.started`、`tool.finished`、
   `policy.denied` 等）都按与条目共用的单一单调序号追加到 `<session>.events.jsonl`；`anvil events <id>`
   可以回放，崩溃留下的撕裂末行会在下次打开会话时修复。
@@ -126,6 +131,10 @@ pnpm anvil events <session-id> --cwd .tmp-m0
 
 # 窗口足够小且不保留近期原文时就会压缩：旧的轮次变成一条摘要条目
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --context-window 4000 --keep-recent 0
+
+# 让整个前缀缓存一小时，或者完全不打断点
+pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --cache-ttl long
+pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-prompt-cache
 ```
 
 只验证协议转换，不启动内核：

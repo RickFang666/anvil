@@ -66,6 +66,7 @@ export interface OpenAIChatRequest {
 	stream: boolean;
 	stream_options?: { include_usage: boolean };
 	reasoning_effort?: CanonicalReasoningEffort;
+	prompt_cache_key?: string;
 	metadata?: Record<string, unknown>;
 }
 
@@ -223,6 +224,11 @@ function effortFromOpenAI(value: unknown): CanonicalReasoningEffort | undefined 
 	return raw !== undefined && (EFFORTS as readonly string[]).includes(raw) ? (raw as CanonicalReasoningEffort) : undefined;
 }
 
+/** OpenAI rejects a `prompt_cache_key` longer than 64 characters. */
+function clampPromptCacheKey(key: string): string {
+	return key.length <= 64 ? key : key.slice(0, 64);
+}
+
 /** An OpenAI Chat Completions request body into the canonical request. Throws `WireFormatError` when malformed. */
 export function fromOpenAIChatRequest(request: unknown): CanonicalRequest {
 	const root = requireRecord(request, "request");
@@ -263,6 +269,7 @@ export function fromOpenAIChatRequest(request: unknown): CanonicalRequest {
 	const stop = typeof root.stop === "string" ? [root.stop] : asArray(root.stop)?.filter((entry): entry is string => typeof entry === "string");
 	const reasoningEffort = effortFromOpenAI(root.reasoning_effort);
 	const metadata = asRecord(root.metadata);
+	const cacheKey = asString(root.prompt_cache_key);
 	return {
 		model,
 		...(systemParts.length === 0 ? {} : { system: systemParts.join("\n\n") }),
@@ -275,6 +282,7 @@ export function fromOpenAIChatRequest(request: unknown): CanonicalRequest {
 		stream: asBoolean(root.stream) ?? false,
 		...(reasoningEffort === undefined ? {} : { reasoningEffort }),
 		...(metadata === undefined ? {} : { metadata }),
+		...(cacheKey === undefined ? {} : { cacheKey, cacheRetention: "short" as const }),
 	};
 }
 
@@ -357,6 +365,9 @@ export function toOpenAIChatRequest(request: CanonicalRequest): OpenAIChatReques
 		stream: request.stream,
 		...(request.stream ? { stream_options: { include_usage: true } } : {}),
 		...(request.reasoningEffort === undefined ? {} : { reasoning_effort: request.reasoningEffort }),
+		...(request.cacheKey === undefined || request.cacheRetention === "none"
+			? {}
+			: { prompt_cache_key: clampPromptCacheKey(request.cacheKey) }),
 		...(request.metadata === undefined ? {} : { metadata: request.metadata }),
 	};
 }

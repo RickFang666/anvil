@@ -67,6 +67,8 @@ async function run(
 			model: model.id,
 			stream: true,
 			maxTokens: options?.maxTokens ?? model.maxTokens,
+			cacheRetention: options?.cacheRetention ?? "short",
+			...(options?.sessionId === undefined ? {} : { cacheKey: options.sessionId }),
 			...(options?.temperature === undefined ? {} : { temperature: options.temperature }),
 			...(options?.reasoning === undefined ? {} : { reasoning: options.reasoning }),
 			...(options?.toolChoice === undefined ? {} : { toolChoice: options.toolChoice }),

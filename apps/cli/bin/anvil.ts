@@ -19,7 +19,7 @@ Usage:
               [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
               [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
               [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
-              [--no-deferral] [--no-delegate] [--no-mcp]
+              [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
@@ -60,6 +60,13 @@ function modeFlag(flags: Record<string, string>, name: string): PermissionMode |
 	const value = flags[name];
 	if (value === undefined) return undefined;
 	if (!isPermissionMode(value)) throw new Error(`unknown --${name} ${value}`);
+	return value;
+}
+
+function cacheTtlFlag(flags: Record<string, string>): "short" | "long" | undefined {
+	const value = flags["cache-ttl"];
+	if (value === undefined) return undefined;
+	if (value !== "short" && value !== "long") throw new Error(`invalid --cache-ttl ${value}`);
 	return value;
 }
 
@@ -106,6 +113,9 @@ async function run(flags: Record<string, string>): Promise<void> {
 			: keepRecent === undefined
 				? undefined
 				: { keepRecentTokens: Number(keepRecent) };
+	const cacheTtl = cacheTtlFlag(flags);
+	const promptCache =
+		flags["no-prompt-cache"] === "true" ? false : cacheTtl === undefined ? undefined : { retention: cacheTtl };
 	const result = await runPrompt({
 		cwd,
 		prompt,
@@ -127,6 +137,7 @@ async function run(flags: Record<string, string>): Promise<void> {
 		...(flags["no-codemode"] === "true" ? { codemode: false } : {}),
 		...(compaction === undefined ? {} : { compaction }),
 		...(flags["no-deferral"] === "true" ? { deferTools: false } : {}),
+		...(promptCache === undefined ? {} : { promptCache }),
 		...(flags["no-delegate"] === "true" ? { delegate: false } : {}),
 		...(flags["no-mcp"] === "true" ? { mcp: false } : {}),
 		onTextDelta: (delta) => process.stdout.write(delta),

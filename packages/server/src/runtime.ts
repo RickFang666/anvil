@@ -89,6 +89,8 @@ export interface RunOptions {
 	deferTools?: DeferToolsOption;
 	/** Compact the transcript when it approaches the context window. Default: on. */
 	compaction?: boolean | { reserveTokens?: number; keepRecentTokens?: number };
+	/** Mark prompt cache breakpoints on the request. Default: on, with the 5 minute TTL. */
+	promptCache?: boolean | { retention?: "short" | "long" };
 	/** Context window the model is planned against. Default: 200000. */
 	contextWindow?: number;
 	/** Sub-agents in git worktrees. Default: on when the workspace is inside a git repository. */
@@ -214,9 +216,17 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	});
 
 	const upstream = createStreamFn(protocol);
+	const cacheRetention =
+		options.promptCache === false
+			? "none"
+			: typeof options.promptCache === "object" && options.promptCache.retention !== undefined
+				? options.promptCache.retention
+				: "short";
 	const streamFn: StreamFn = (streamModel, context, streamOptions) =>
 		upstream(streamModel, context, {
 			...streamOptions,
+			cacheRetention,
+			sessionId: session.id,
 			headers: { ...streamOptions?.headers, "x-anvil-session": session.id },
 			...(options.apiKey === undefined ? {} : { apiKey: options.apiKey }),
 		});
@@ -337,6 +347,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						...(options.extensions === undefined ? {} : { extensions: options.extensions }),
 						...(options.codemode === undefined ? {} : { codemode: options.codemode }),
 						...(options.deferTools === undefined ? {} : { deferTools: options.deferTools }),
+						...(options.promptCache === undefined ? {} : { promptCache: options.promptCache }),
 						...(options.mcp === undefined ? {} : { mcp: options.mcp }),
 						...(input.signal === undefined ? {} : { signal: input.signal }),
 						...(input.onTextDelta === undefined ? {} : { onTextDelta: input.onTextDelta }),

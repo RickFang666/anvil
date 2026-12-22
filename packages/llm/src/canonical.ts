@@ -59,6 +59,9 @@ export type CanonicalToolChoice = "auto" | "none" | "required" | { name: string 
 
 export type CanonicalReasoningEffort = "minimal" | "low" | "medium" | "high";
 
+/** How long a provider may keep the request's prefix. Providers that cannot cache ignore it. */
+export type CanonicalCacheRetention = "none" | "short" | "long";
+
 export interface CanonicalRequest {
 	model: string;
 	system?: string;
@@ -70,6 +73,10 @@ export interface CanonicalRequest {
 	stopSequences?: string[];
 	stream: boolean;
 	reasoningEffort?: CanonicalReasoningEffort;
+	/** Where the request asks its provider to cache the prefix. Unset leaves the provider's own default. */
+	cacheRetention?: CanonicalCacheRetention;
+	/** Stable key that lets a provider route the request to the cache of an earlier one. */
+	cacheKey?: string;
 	metadata?: Record<string, unknown>;
 }
 
@@ -184,6 +191,8 @@ export interface TranscriptToCanonicalOptions {
 	temperature?: number;
 	reasoning?: ThinkingLevel;
 	toolChoice?: "auto" | "none";
+	cacheRetention?: CanonicalCacheRetention;
+	cacheKey?: string;
 }
 
 /** Fold a transcript (system prompt and tools in its system messages) into one canonical request. */
@@ -219,6 +228,8 @@ export function transcriptToCanonical(
 		...(options.temperature === undefined ? {} : { temperature: options.temperature }),
 		stream: options.stream ?? true,
 		...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+		...(options.cacheRetention === undefined ? {} : { cacheRetention: options.cacheRetention }),
+		...(options.cacheKey === undefined ? {} : { cacheKey: options.cacheKey }),
 	};
 }
 

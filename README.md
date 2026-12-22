@@ -5,8 +5,8 @@ English | [简体中文](README.zh-CN.md)
 An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
 vertical slice: a gateway that speaks both client protocols, a self-written agent loop with four
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
-tool exposure, an event log, memory, skills, code mode, extensions, worktree delegation, permission
-modes and MCP in both directions.
+tool exposure, prompt cache breakpoints, an event log, memory, skills, code mode, extensions, worktree
+delegation, permission modes and MCP in both directions.
 
 ## What works today
 
@@ -41,6 +41,13 @@ modes and MCP in both directions.
   schema and runs the tool through the same policy gate. Tool names are sanitized to what providers
   accept: 64 characters of `[A-Za-z0-9_-]`, with a hash suffix when a name is too long or taken.
   `--no-deferral` lists every tool again.
+- **Prompt caching** (`packages/llm`) — every request marks three cache breakpoints so the stable
+  prefix of a long session is not re-read: the last tool declaration, the system prompt and the last
+  block of the last user message. Anthropic requests carry `cache_control: { type: "ephemeral" }`
+  with the 5 minute TTL (`--cache-ttl long` asks for the one hour TTL); OpenAI requests carry the
+  session id as `prompt_cache_key`, clamped to the 64 characters the API accepts. The gateway keeps
+  a client's retention when it translates between protocols, and `--no-prompt-cache` sends no
+  breakpoints at all.
 - **Event log** — every domain event (`session.entry`, `run.started`, `tool.started`,
   `tool.finished`, `policy.denied`, …) is appended to `<session>.events.jsonl` on one monotonic
   sequence shared with the entries. `anvil events <id>` replays it, and a torn last line left by a
@@ -146,6 +153,10 @@ pnpm anvil events <session-id> --cwd .tmp-m0
 
 # a tiny window with no recent tail kept forces a compaction: the old turns become one summary entry
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --context-window 4000 --keep-recent 0
+
+# keep the whole prefix cached for an hour, or send no breakpoints at all
+pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --cache-ttl long
+pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-prompt-cache
 ```
 
 Protocol translation, without the kernel:

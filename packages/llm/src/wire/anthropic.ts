@@ -9,6 +9,7 @@ import {
 	mergeCanonicalUsage,
 	withUsageTotal,
 	type CanonicalContentPart,
+	type CanonicalCacheRetention,
 	type CanonicalFinishReason,
 	type CanonicalMessage,
 	type CanonicalReasoningEffort,
@@ -42,12 +43,23 @@ const THINKING_BUDGETS: Record<CanonicalReasoningEffort, number> = {
 	high: 8192,
 };
 
+export interface AnthropicCacheControl {
+	type: "ephemeral";
+	ttl?: "5m" | "1h";
+}
+
 export type AnthropicContentBlock =
-	| { type: "text"; text: string }
-	| { type: "image"; source: { type: "base64"; media_type: string; data: string } }
+	| { type: "text"; text: string; cache_control?: AnthropicCacheControl }
+	| { type: "image"; source: { type: "base64"; media_type: string; data: string }; cache_control?: AnthropicCacheControl }
 	| { type: "thinking"; thinking: string; signature?: string }
 	| { type: "tool_use"; id: string; name: string; input: unknown }
-	| { type: "tool_result"; tool_use_id: string; content: AnthropicContentBlock[]; is_error?: boolean };
+	| {
+			type: "tool_result";
+			tool_use_id: string;
+			content: AnthropicContentBlock[];
+			is_error?: boolean;
+			cache_control?: AnthropicCacheControl;
+	  };
 
 export interface AnthropicMessage {
 	role: "user" | "assistant";
@@ -58,7 +70,10 @@ export interface AnthropicTool {
 	name: string;
 	description: string;
 	input_schema: object;
+	cache_control?: AnthropicCacheControl;
 }
+
+export type AnthropicSystemBlock = { type: "text"; text: string; cache_control?: AnthropicCacheControl };
 
 export type AnthropicToolChoice =
 	| { type: "auto" }
@@ -76,7 +91,7 @@ export interface AnthropicUsage {
 export interface AnthropicRequest {
 	model: string;
 	messages: AnthropicMessage[];
-	system?: string;
+	system?: string | AnthropicSystemBlock[];
 	tools?: AnthropicTool[];
 	tool_choice?: AnthropicToolChoice;
 	max_tokens: number;
@@ -261,6 +276,42 @@ function systemText(system: unknown): string | undefined {
 	return text.length > 0 ? text : undefined;
 }
 
+function cacheControlFor(retention: CanonicalCacheRetention | undefined): AnthropicCacheControl | undefined {
+	if (retention === undefined || retention === "none") return undefined;
+	return { type: "ephemeral", ttl: retention === "long" ? "1h" : "5m" };
+}
+
+/** Only these block kinds may carry a breakpoint; thinking and tool_use would be rejected upstream. */
+function markCacheControl(
+	block: AnthropicContentBlock,
+	control: AnthropicCacheControl | undefined,
+): AnthropicContentBlock {
+	if (control === undefined) return block;
+	if (block.type !== "text" && block.type !== "image" && block.type !== "tool_result") return block;
+	return { ...block, cache_control: control };
+}
+
+/** Longest cache TTL the client asked for, so a passthrough gateway keeps its retention. */
+function cacheRetentionFromAnthropic(root: Record<string, unknown>): CanonicalCacheRetention | undefined {
+	let seen = false;
+	let long = false;
+	const inspect = (value: unknown): void => {
+		const control = asRecord(asRecord(value)?.cache_control);
+		if (control === undefined) return;
+		seen = true;
+		if (asString(control.ttl) === "1h") long = true;
+	};
+	for (const block of asArray(root.system) ?? []) inspect(block);
+	for (const tool of asArray(root.tools) ?? []) inspect(tool);
+	for (const message of asArray(root.messages) ?? []) {
+		const content = asRecord(message)?.content;
+		if (typeof content === "string") continue;
+		for (const block of asArray(content) ?? []) inspect(block);
+	}
+	if (!seen) return undefined;
+	return long ? "long" : "short";
+}
+
 function toolsFromAnthropic(tools: unknown): CanonicalTool[] | undefined {
 	const raw = asArray(tools);
 	if (raw === undefined || raw.length === 0) return undefined;
@@ -328,6 +379,7 @@ export function fromAnthropicRequest(request: unknown): CanonicalRequest {
 	const stopSequences = asArray(root.stop_sequences)?.filter((entry): entry is string => typeof entry === "string");
 	const reasoningEffort = thinkingToEffort(root.thinking);
 	const metadata = asRecord(root.metadata);
+	const cacheRetention = cacheRetentionFromAnthropic(root);
 	return {
 		model,
 		...(system === undefined ? {} : { system }),
@@ -340,6 +392,7 @@ export function fromAnthropicRequest(request: unknown): CanonicalRequest {
 		stream: asBoolean(root.stream) ?? false,
 		...(reasoningEffort === undefined ? {} : { reasoningEffort }),
 		...(metadata === undefined ? {} : { metadata }),
+		...(cacheRetention === undefined ? {} : { cacheRetention }),
 	};
 }
 
@@ -410,19 +463,40 @@ export function toAnthropicRequest(request: CanonicalRequest): AnthropicRequest 
 	const budget = request.reasoningEffort === undefined ? undefined : THINKING_BUDGETS[request.reasoningEffort];
 	// Anthropic rejects a thinking budget that is not below max_tokens, and temperature with thinking on.
 	const maxTokens = Math.max(request.maxTokens ?? DEFAULT_MAX_TOKENS, budget === undefined ? 0 : budget + 1024);
+
+	const system = systemParts.length === 0 ? undefined : systemParts.join("\n\n");
+	const tools: AnthropicTool[] | undefined =
+		request.tools === undefined || request.tools.length === 0
+			? undefined
+			: request.tools.map((tool) => ({
+					name: tool.name,
+					description: tool.description,
+					input_schema: tool.parameters,
+				}));
+
+	// Three breakpoints cover the whole stable prefix: tools, system, and the last user turn.
+	const cacheControl = cacheControlFor(request.cacheRetention);
+	if (cacheControl !== undefined) {
+		if (tools !== undefined) {
+			const last = tools.length - 1;
+			tools[last] = { ...tools[last], cache_control: cacheControl };
+		}
+		for (let index = messages.length - 1; index >= 0; index -= 1) {
+			const message = messages[index];
+			if (message.role !== "user") continue;
+			const blockIndex = message.content.length - 1;
+			if (blockIndex >= 0) message.content[blockIndex] = markCacheControl(message.content[blockIndex], cacheControl);
+			break;
+		}
+	}
+
 	return {
 		model: request.model,
 		messages,
-		...(systemParts.length === 0 ? {} : { system: systemParts.join("\n\n") }),
-		...(request.tools === undefined || request.tools.length === 0
+		...(system === undefined
 			? {}
-			: {
-					tools: request.tools.map((tool) => ({
-						name: tool.name,
-						description: tool.description,
-						input_schema: tool.parameters,
-					})),
-				}),
+			: { system: cacheControl === undefined ? system : [{ type: "text", text: system, cache_control: cacheControl }] }),
+		...(tools === undefined ? {} : { tools }),
 		...(request.toolChoice === undefined ? {} : { tool_choice: toolChoiceToAnthropic(request.toolChoice) }),
 		max_tokens: maxTokens,
 		...(request.temperature === undefined || budget !== undefined ? {} : { temperature: request.temperature }),
