@@ -13,6 +13,13 @@ import {
 } from "@anvil/compaction";
 import { createCodemodeTool } from "@anvil/codemode";
 import {
+	createDeferralTools,
+	type DeferToolsOption,
+	renderDeferredPrompt,
+	sanitizeToolName,
+	splitDeferral,
+} from "@anvil/deferral";
+import {
 	type ExtensionContext,
 	type LoadExtensionsOptions,
 	loadExtensions,
@@ -78,6 +85,8 @@ export interface RunOptions {
 	extensions?: boolean | Omit<LoadExtensionsOptions, "cwd">;
 	/** The `code` tool, which runs a program against the run's tools. Default: on. */
 	codemode?: boolean;
+	/** Which tools the request lists. Default: every MCP tool is deferred behind `tool_search`. */
+	deferTools?: DeferToolsOption;
 	/** Compact the transcript when it approaches the context window. Default: on. */
 	compaction?: boolean | { reserveTokens?: number; keepRecentTokens?: number };
 	/** Context window the model is planned against. Default: 200000. */
@@ -121,6 +130,8 @@ export interface RunResult {
 	worktrees: string[];
 	/** Names of the MCP servers whose tools joined the run. */
 	mcpServers: string[];
+	/** Names of the tools the request did not list: they sit behind `tool_search` and `tool_call`. */
+	deferredTools: string[];
 	/** Everything an MCP server or its configuration got wrong, one line each. */
 	mcpFailures: string[];
 	/** The permission mode the run actually used. */
@@ -325,6 +336,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						...(options.skills === undefined ? {} : { skills: options.skills }),
 						...(options.extensions === undefined ? {} : { extensions: options.extensions }),
 						...(options.codemode === undefined ? {} : { codemode: options.codemode }),
+						...(options.deferTools === undefined ? {} : { deferTools: options.deferTools }),
 						...(options.mcp === undefined ? {} : { mcp: options.mcp }),
 						...(input.signal === undefined ? {} : { signal: input.signal }),
 						...(input.onTextDelta === undefined ? {} : { onTextDelta: input.onTextDelta }),
@@ -342,15 +354,25 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		);
 	}
 
-	const gated = tools.map((tool) => applyPolicy(tool, policy));
-	// The `code` tool is built from the gated tools, so a program cannot reach past the policy.
-	if (options.codemode !== false) gated.push(applyPolicy(createCodemodeTool({ tools: [...gated] }), policy));
+	const taken = new Set<string>();
+	const named = tools.map((tool) => {
+		const name = sanitizeToolName(tool.name, (candidate) => taken.has(candidate));
+		taken.add(name);
+		return name === tool.name ? tool : { ...tool, name };
+	});
+	const gated = named.map((tool) => applyPolicy(tool, policy));
+	const { direct, hidden } = splitDeferral(gated, options.deferTools ?? true);
+	const exposed = hidden.length === 0 ? gated : [...direct, ...createDeferralTools({ hidden })];
+	if (hidden.length > 0) promptSections.push(renderDeferredPrompt(hidden));
+	const deferredTools = hidden.map((tool) => tool.name);
+	// The `code` tool is built from the exposed tools, so a program cannot reach past the policy.
+	if (options.codemode !== false) exposed.push(applyPolicy(createCodemodeTool({ tools: [...exposed] }), policy));
 
 	const history = session.messages();
 	const agent = new Agent({
 		initialState: {
 			model,
-			tools: gated,
+			tools: exposed,
 			systemPrompt: promptSections.join("\n\n"),
 			...(history.length === 0 ? {} : { messages: history }),
 		},
@@ -479,6 +501,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		worktrees,
 		mcpServers,
 		mcpFailures,
+		deferredTools,
 		permissionMode,
 		permissionDenials,
 		usage,

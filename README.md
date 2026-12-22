@@ -4,9 +4,9 @@ English | [简体中文](README.zh-CN.md)
 
 An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
 vertical slice: a gateway that speaks both client protocols, a self-written agent loop with four
-workspace tools, an append-only session tree you can resume and fork, automatic compaction, an event
-log, memory, skills, code mode, extensions, worktree delegation, permission modes and MCP in both
-directions.
+workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
+tool exposure, an event log, memory, skills, code mode, extensions, worktree delegation, permission
+modes and MCP in both directions.
 
 ## What works today
 
@@ -33,6 +33,14 @@ directions.
   and every original entry stays in the session file. `--context-window <tokens>` sets the window
   the run plans against, `--keep-recent <tokens>` how much recent conversation survives verbatim,
   and `--no-compaction` turns the whole thing off.
+- **Deferred tools** (`packages/deferral`) — a run with many tools pays for every schema in every
+  request, and the schemas crowd out the conversation. MCP tools are therefore not listed: the model
+  finds one with `tool_search` (an exact name wins, then a name that contains the query, then a
+  description that does; input schemas come back only while they fit an 8 KB budget) and calls it
+  with `tool_call({ name, arguments })`, which validates the arguments against the tool's own
+  schema and runs the tool through the same policy gate. Tool names are sanitized to what providers
+  accept: 64 characters of `[A-Za-z0-9_-]`, with a hash suffix when a name is too long or taken.
+  `--no-deferral` lists every tool again.
 - **Event log** — every domain event (`session.entry`, `run.started`, `tool.started`,
   `tool.finished`, `policy.denied`, …) is appended to `<session>.events.jsonl` on one monotonic
   sequence shared with the entries. `anvil events <id>` replays it, and a torn last line left by a
@@ -161,6 +169,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, and session listing. |
 | `@anvil/compaction` | When a transcript has to shrink, where to cut it, and the handoff note the summarizer is asked for. |
+| `@anvil/deferral` | `tool_search` and `tool_call`, which keep a large tool catalog out of the request, plus provider-legal tool names. |
 | `@anvil/memory` | Project and user instructions, plus the `remember` tool and its notes file. |
 | `@anvil/skills` | Skill discovery, the system-prompt catalog, and the `skill` tool. |
 | `@anvil/codemode` | The `code` tool: a program that calls the run's tools from a worker thread. |

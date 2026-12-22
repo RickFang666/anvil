@@ -3,8 +3,8 @@
 [English](README.md) | 简体中文
 
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说两种客户端协议的网关、
-一个自研的 agent 循环加四个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、事件日志，以及记忆、
-Skills、代码模式、扩展、worktree 委派、权限模式与双向 MCP。
+一个自研的 agent 循环加四个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、事件日志，
+以及记忆、Skills、代码模式、扩展、worktree 委派、权限模式与双向 MCP。
 
 ## 目前可用的能力
 
@@ -25,6 +25,11 @@ Skills、代码模式、扩展、worktree 委派、权限模式与双向 MCP。
   摘要条目替换，运行从摘要继续。切点永远落在 user 消息上，工具调用不会丢掉自己的结果，原始条目全部留在
   会话文件里。`--context-window <tokens>` 指定本次运行据以规划的窗口，`--keep-recent <tokens>` 指定
   多少近期对话原文保留，`--no-compaction` 整体关闭。
+- **延迟暴露工具**（`packages/deferral`）—— 工具一多，每次请求都要为所有 schema 付费，schema 会挤占对话本身。
+  因此 MCP 工具不再列进请求：模型用 `tool_search` 找工具（精确命中优先，其次是名字包含查询词，再次是描述包含；
+  input schema 只有在 8 KB 预算内才返回），再用 `tool_call({ name, arguments })` 调用它；`tool_call` 会按该工具
+  自己的 schema 校验参数，并让工具走同一道策略闸门。工具名会被规整成 provider 接受的形式：64 个
+  `[A-Za-z0-9_-]` 字符，过长或重名时追加哈希后缀。`--no-deferral` 可以恢复全量列出。
 - **事件日志** —— 每个领域事件（`session.entry`、`run.started`、`tool.started`、`tool.finished`、
   `policy.denied` 等）都按与条目共用的单一单调序号追加到 `<session>.events.jsonl`；`anvil events <id>`
   可以回放，崩溃留下的撕裂末行会在下次打开会话时修复。
@@ -144,6 +149,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`。 |
 | `@anvil/session` | 会话树、它的 JSONL 文件、事件日志与会话列表。 |
 | `@anvil/compaction` | 会话何时必须收缩、从哪里切，以及交给摘要模型的手记请求。 |
+| `@anvil/deferral` | `tool_search` 与 `tool_call`：把庞大的工具目录挡在请求之外；以及 provider 合法的工具名。 |
 | `@anvil/memory` | 项目与用户指令，以及 `remember` 工具和它的笔记文件。 |
 | `@anvil/skills` | skill 发现、system prompt 目录、`skill` 工具。 |
 | `@anvil/codemode` | `code` 工具：在 worker 线程里调用本次运行工具的程序。 |

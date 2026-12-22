@@ -19,7 +19,7 @@ Usage:
               [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
               [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
               [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
-              [--no-delegate] [--no-mcp]
+              [--no-deferral] [--no-delegate] [--no-mcp]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
@@ -126,6 +126,7 @@ async function run(flags: Record<string, string>): Promise<void> {
 		...(flags["no-extensions"] === "true" ? { extensions: false } : {}),
 		...(flags["no-codemode"] === "true" ? { codemode: false } : {}),
 		...(compaction === undefined ? {} : { compaction }),
+		...(flags["no-deferral"] === "true" ? { deferTools: false } : {}),
 		...(flags["no-delegate"] === "true" ? { delegate: false } : {}),
 		...(flags["no-mcp"] === "true" ? { mcp: false } : {}),
 		onTextDelta: (delta) => process.stdout.write(delta),
@@ -149,6 +150,9 @@ async function run(flags: Record<string, string>): Promise<void> {
 	if (result.worktrees.length > 0) console.error(`[anvil] worktrees: ${result.worktrees.join(", ")}`);
 	if (result.mcpServers.length > 0) console.error(`[anvil] mcp servers: ${result.mcpServers.join(", ")}`);
 	for (const failure of result.mcpFailures) console.error(`[anvil] mcp problem: ${failure}`);
+	if (result.deferredTools.length > 0) {
+		console.error(`[anvil] ${result.deferredTools.length} tool(s) deferred behind tool_search: ${result.deferredTools.join(", ")}`);
+	}
 	console.error(`[anvil] permission mode: ${result.permissionMode}`);
 	if (result.compactions > 0) console.error(`[anvil] compacted the transcript ${result.compactions} time(s)`);
 	for (const denial of result.permissionDenials) {

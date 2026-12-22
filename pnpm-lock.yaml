@@ -184,6 +184,9 @@ importers:
       '@anvil/compaction':
         specifier: workspace:*
         version: link:packages/compaction
+      '@anvil/deferral':
+        specifier: workspace:*
+        version: link:packages/deferral
       '@anvil/extensions':
         specifier: workspace:*
         version: link:packages/extensions
@@ -284,6 +287,21 @@ importers:
         specifier: workspace:*
         version: link:../llm
 
+  packages/deferral:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
+      '@anvil/llm':
+        specifier: workspace:*
+        version: link:../llm
+      '@anvil/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@anvil/tools':
+        specifier: workspace:*
+        version: link:../tools
+
   packages/extensions:
     dependencies:
       '@anvil/agent-core':
@@ -356,6 +374,9 @@ importers:
       '@anvil/compaction':
         specifier: workspace:*
         version: link:../compaction
+      '@anvil/deferral':
+        specifier: workspace:*
+        version: link:../deferral
       '@anvil/extensions':
         specifier: workspace:*
         version: link:../extensions
