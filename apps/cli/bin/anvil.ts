@@ -1,10 +1,12 @@
 #!/usr/bin/env node
+import { createInterface } from "node:readline";
 import { join, resolve } from "node:path";
 import { defaultAccounts, startGateway } from "@anvil/gateway";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
-import { runPrompt, type RunBudget, type RunModelCost } from "@anvil/server";
+import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
+import { chat } from "../src/chat.ts";
 import { eventFileFor, listSessions, readEvents, resolveSessionFile } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
 
@@ -21,6 +23,15 @@ Usage:
               [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
               [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp]
               [--budget-tokens <tokens>] [--budget-cost <usd>]
+              [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
+              [--permission read-only|approval-required|auto-edit|full-access]
+              [--permission-ceiling read-only|approval-required|auto-edit|full-access]
+  anvil chat [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--model mock-anthropic]
+              [--protocol anthropic-messages|openai-chat-completions] [--session-dir <dir>]
+              [--resume <id|file>] [--title <text>] [--no-events] [--no-memory] [--no-skills]
+              [--no-extensions] [--no-codemode] [--no-compaction] [--context-window <tokens>]
+              [--keep-recent <tokens>] [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long]
+              [--no-delegate] [--no-mcp] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
@@ -108,9 +119,8 @@ async function gateway(flags: Record<string, string>): Promise<void> {
 	console.log(`[gateway] accounts: ${accounts.map((account) => `${account.id} (${account.protocol})`).join(", ")}`);
 }
 
-async function run(flags: Record<string, string>): Promise<void> {
-	const prompt = flags.prompt;
-	if (prompt === undefined || prompt === "true") throw new Error("--prompt is required");
+/** Everything `anvil run` and `anvil chat` share: where to talk, what to load, what may be spent. */
+function runOptionsOf(flags: Record<string, string>): Omit<RunOptions, "prompt"> {
 	const protocol = flags.protocol;
 	if (
 		protocol !== undefined &&
@@ -119,9 +129,6 @@ async function run(flags: Record<string, string>): Promise<void> {
 	) {
 		throw new Error(`unknown --protocol ${protocol}`);
 	}
-	const cwd = resolve(flags.cwd ?? process.cwd());
-	const permission = modeFlag(flags, "permission");
-	const ceiling = modeFlag(flags, "permission-ceiling");
 	const contextWindow = flags["context-window"];
 	if (contextWindow !== undefined && !/^\d+$/.test(contextWindow)) {
 		throw new Error(`invalid --context-window ${contextWindow}`);
@@ -136,14 +143,15 @@ async function run(flags: Record<string, string>): Promise<void> {
 			: keepRecent === undefined
 				? undefined
 				: { keepRecentTokens: Number(keepRecent) };
+	const permission = modeFlag(flags, "permission");
+	const ceiling = modeFlag(flags, "permission-ceiling");
 	const cacheTtl = cacheTtlFlag(flags);
 	const promptCache =
 		flags["no-prompt-cache"] === "true" ? false : cacheTtl === undefined ? undefined : { retention: cacheTtl };
 	const budget = budgetFlags(flags);
 	const modelCost = modelCostFlags(flags);
-	const result = await runPrompt({
-		cwd,
-		prompt,
+	return {
+		cwd: resolve(flags.cwd ?? process.cwd()),
 		gatewayUrl: flags.gateway ?? "http://127.0.0.1:8787",
 		model: flags.model ?? "mock-anthropic",
 		...(protocol === undefined ? {} : { protocol }),
@@ -167,6 +175,15 @@ async function run(flags: Record<string, string>): Promise<void> {
 		...(modelCost === undefined ? {} : { modelCost }),
 		...(flags["no-delegate"] === "true" ? { delegate: false } : {}),
 		...(flags["no-mcp"] === "true" ? { mcp: false } : {}),
+	};
+}
+
+async function run(flags: Record<string, string>): Promise<void> {
+	const prompt = flags.prompt;
+	if (prompt === undefined || prompt === "true") throw new Error("--prompt is required");
+	const result = await runPrompt({
+		...runOptionsOf(flags),
+		prompt,
 		onTextDelta: (delta) => process.stdout.write(delta),
 		onEvent: (event) => {
 			if (event.type === "tool_execution_start") console.error(`[tool] ${event.toolName}`);
@@ -210,6 +227,37 @@ async function run(flags: Record<string, string>): Promise<void> {
 		console.error(`[anvil] error: ${result.error}`);
 		process.exitCode = 1;
 	}
+}
+
+/** One session, one turn per line: the terminal in front of `runPrompt`. */
+async function chatCommand(flags: Record<string, string>): Promise<void> {
+	const { resume, ...options } = runOptionsOf(flags);
+	const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+	rl.setPrompt("anvil> ");
+	let controller: AbortController | undefined;
+	rl.on("SIGINT", () => {
+		// The first interrupt cancels the turn in flight, the next one leaves the chat.
+		if (controller !== undefined) {
+			controller.abort();
+			return;
+		}
+		rl.close();
+	});
+	await chat(
+		{
+			lines: rl,
+			write: (text) => process.stdout.write(text),
+			beforeInput: process.stdin.isTTY === true ? () => rl.prompt() : undefined,
+			turnSignal: () => {
+				controller = new AbortController();
+				return controller.signal;
+			},
+			turnEnd: () => {
+				controller = undefined;
+			},
+		},
+		{ ...options, ...(resume === undefined ? {} : { resume }) },
+	);
 }
 
 /** Serves the workspace tools to another agent over MCP on stdio. */
@@ -300,6 +348,8 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await gateway(flags);
 } else if (command === "run") {
 	await run(flags);
+} else if (command === "chat") {
+	await chatCommand(flags);
 } else if (command === "sessions") {
 	await sessions(flags);
 } else if (command === "events") {

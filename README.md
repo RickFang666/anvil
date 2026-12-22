@@ -5,11 +5,16 @@ English | [简体中文](README.zh-CN.md)
 An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
 vertical slice: a gateway that speaks both client protocols, a self-written agent loop with four
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
-tool exposure, prompt cache breakpoints, an event log, memory, skills, code mode, extensions, worktree
-delegation, permission modes and MCP in both directions.
+tool exposure, prompt cache breakpoints, a run budget, an interactive chat, an event log, memory,
+skills, code mode, extensions, worktree delegation, permission modes and MCP in both directions.
 
 ## What works today
 
+- **Chat** (`apps/cli`) — `anvil chat` keeps one session open and runs one turn per submitted line,
+  with the same tools, memory, skills, compaction and budget as `anvil run`. `/help`, `/session`,
+  `/new`, `/resume <id>` and `/exit` are handled locally, a tool call the permission mode does not
+  allow is asked about inline (`allow write (write)? [y/N]`), and the first Ctrl+C cancels the turn
+  in flight while the next one leaves. Piped input works too, so a script can drive a whole session.
 - **Gateway** (`packages/gateway`) — one HTTP surface that accepts Anthropic Messages
   (`POST /v1/messages`) and OpenAI Chat Completions (`POST /v1/chat/completions`) requests,
   translates each to the upstream account's own protocol, streams the answer back in the client's
@@ -148,6 +153,9 @@ node scripts/assert-session.mjs .tmp-m0
 # a run that may look but not touch: the write is refused and nothing lands on disk
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
 
+# an interactive session: one turn per line, /help for commands, Ctrl+C cancels the turn in flight
+pnpm anvil chat --cwd .tmp-m0
+
 # serve the workspace tools to another agent over MCP on stdio
 pnpm anvil mcp --cwd .tmp-m0
 
@@ -200,7 +208,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
 | `@anvil/gateway` | Accounts, routing, failover, protocol translation, and the model-switch gate. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
-| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil sessions`, `anvil events` and `anvil mcp`. |
+| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil sessions`, `anvil events` and `anvil mcp`. |
 
 ## Attribution
 

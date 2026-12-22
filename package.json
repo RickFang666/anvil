@@ -17,6 +17,7 @@
 	},
 	"devDependencies": {
 		"@anvil/agent-core": "workspace:*",
+		"@anvil/cli": "workspace:*",
 		"@anvil/codemode": "workspace:*",
 		"@anvil/compaction": "workspace:*",
 		"@anvil/deferral": "workspace:*",

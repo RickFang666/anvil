@@ -178,6 +178,9 @@ importers:
       '@anvil/agent-core':
         specifier: workspace:*
         version: link:packages/agent-core
+      '@anvil/cli':
+        specifier: workspace:*
+        version: link:apps/cli
       '@anvil/codemode':
         specifier: workspace:*
         version: link:packages/codemode
