@@ -187,6 +187,9 @@ importers:
       '@anvil/compaction':
         specifier: workspace:*
         version: link:packages/compaction
+      '@anvil/config':
+        specifier: workspace:*
+        version: link:packages/config
       '@anvil/deferral':
         specifier: workspace:*
         version: link:packages/deferral
@@ -241,6 +244,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@anvil/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@anvil/gateway':
         specifier: workspace:*
         version: link:../../packages/gateway
@@ -292,6 +298,18 @@ importers:
       '@anvil/llm':
         specifier: workspace:*
         version: link:../llm
+
+  packages/config:
+    dependencies:
+      '@anvil/llm':
+        specifier: workspace:*
+        version: link:../llm
+      '@anvil/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@anvil/policy':
+        specifier: workspace:*
+        version: link:../policy
 
   packages/deferral:
     dependencies:

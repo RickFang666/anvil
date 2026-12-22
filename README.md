@@ -5,8 +5,9 @@ English | [简体中文](README.zh-CN.md)
 An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
 vertical slice: a gateway that speaks all three client protocols, a self-written agent loop with six
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
-tool exposure, prompt cache breakpoints, a run budget, an interactive chat, an event log, memory,
-skills, code mode, extensions, worktree delegation, permission modes and MCP in both directions.
+tool exposure, prompt cache breakpoints, a run budget, an interactive chat, an event log, project
+configuration, memory, skills, code mode, extensions, worktree delegation, permission modes and MCP
+in both directions.
 
 ## What works today
 
@@ -26,6 +27,13 @@ skills, code mode, extensions, worktree delegation, permission modes and MCP in 
   names (`anthropic`, `openai`, `openai-chat`, `openrouter`, `deepseek`, `moonshot`, `zhipu`,
   `volcengine-ark`, `volcengine-ark-anthropic`). `anvil providers` prints the list with the protocol
   and the environment variable each one reads.
+- **Configuration** (`packages/config`) — the settings that do not change between runs live in
+  `.anvil/config.json`, read from the user's home directory and then from the project, so a project
+  file overrides a user file and a flag overrides both. Every setting is validated when the file is
+  read, and an unknown key or a wrong type names the file and the key. `anvil config` prints what a
+  run would read, `anvil init` writes a starter config, a `.anvil/.gitignore` and an `AGENTS.md`
+  without touching what already exists, and `anvil doctor` checks node, the workspace, the config,
+  model access, git and MCP one item at a time.
 - **Failover** — a request that gets a retryable status (429, 5xx) from one account moves to the next
   account serving the same model; the response carries `x-anvil-account` and `x-anvil-route-reason`.
 - **Model-switch gate** — a session that switches to another provider is refused with `409` and a
@@ -150,6 +158,13 @@ pnpm install
 pnpm typecheck
 pnpm test
 
+# a starter .anvil/config.json, .anvil/.gitignore and AGENTS.md, then what a run would read
+pnpm anvil init --cwd .tmp-m0
+pnpm anvil config --cwd .tmp-m0
+
+# check the workspace before a run: node, config, model access, git, MCP
+pnpm anvil doctor --cwd .tmp-m0
+
 # terminal 1: scripted upstream (rate-limits the first account twice, then replays a fixed script)
 pnpm mock-upstream
 
@@ -221,10 +236,11 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |
 | `@anvil/worktrees` | Git worktrees on `anvil/*` branches: create, list, merge, remove. |
 | `@anvil/policy` | Permission modes, tool-effect classification, and the approval gate. |
+| `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, and the doctor checks. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
 | `@anvil/gateway` | Accounts, routing, failover, protocol translation, and the model-switch gate. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
-| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil sessions`, `anvil events`, `anvil mcp` and `anvil providers`. |
+| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil sessions`, `anvil events`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Attribution
 

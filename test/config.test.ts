@@ -1,0 +1,162 @@
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+	ConfigError,
+	formatChecks,
+	hasFailure,
+	initProject,
+	loadConfig,
+	parseConfig,
+	runDoctor,
+} from "@anvil/config";
+
+async function workspace(): Promise<{ cwd: string; home: string }> {
+	const root = await mkdtemp(join(tmpdir(), "anvil-config-"));
+	const cwd = join(root, "project");
+	const home = join(root, "home");
+	await mkdir(cwd, { recursive: true });
+	await mkdir(join(home, ".anvil"), { recursive: true });
+	return { cwd, home };
+}
+
+const noGateway = async (): Promise<Response> => {
+	throw new Error("connect refused");
+};
+
+describe("config files", () => {
+	it("accepts a valid file and names the file in every error", () => {
+		expect(parseConfig('{"model":"m","permission":"auto-edit","keepRecent":0}', "cfg.json")).toEqual({
+			model: "m",
+			permission: "auto-edit",
+			keepRecent: 0,
+		});
+		const broken: [string, RegExp][] = [
+			["{", /cfg\.json is not valid JSON/],
+			["[]", /must hold a JSON object/],
+			['{"permissionMode":"auto-edit"}', /unknown setting "permissionMode"/],
+			['{"model":""}', /"model" must be a non-empty string/],
+			['{"memory":"yes"}', /"memory" must be true or false/],
+			['{"contextWindow":0}', /"contextWindow" must be a whole number of at least 1/],
+			['{"keepRecent":-1}', /"keepRecent" must be a whole number of at least 0/],
+			['{"budgetCost":-1}', /"budgetCost" must be a number of at least 0/],
+			['{"permission":"sudo"}', /"permission" must be read-only/],
+			['{"protocol":"grpc"}', /"protocol" must be anthropic-messages/],
+			['{"provider":"nope"}', /"provider" must be a provider id/],
+			['{"cacheTtl":"forever"}', /"cacheTtl" must be "short" or "long"/],
+		];
+		for (const [text, expected] of broken) {
+			expect(() => parseConfig(text, "cfg.json"), text).toThrow(ConfigError);
+			expect(() => parseConfig(text, "cfg.json"), text).toThrow(expected);
+		}
+	});
+
+	it("lays the project file over the user file", async () => {
+		const { cwd, home } = await workspace();
+		await writeFile(join(home, ".anvil", "config.json"), '{"model":"user-model","permission":"read-only","memory":false}');
+		await mkdir(join(cwd, ".anvil"), { recursive: true });
+		await writeFile(join(cwd, ".anvil", "config.json"), '{"model":"project-model","skills":false}');
+
+		const loaded = await loadConfig(cwd, { homeDir: home });
+		expect(loaded.config).toEqual({
+			model: "project-model",
+			permission: "read-only",
+			memory: false,
+			skills: false,
+		});
+		expect(loaded.sources).toEqual([join(home, ".anvil", "config.json"), join(cwd, ".anvil", "config.json")]);
+	});
+
+	it("reads nothing when neither file exists and refuses a broken one", async () => {
+		const { cwd, home } = await workspace();
+		expect(await loadConfig(cwd, { homeDir: home })).toEqual({ config: {}, sources: [] });
+
+		await mkdir(join(cwd, ".anvil"), { recursive: true });
+		await writeFile(join(cwd, ".anvil", "config.json"), '{"model":');
+		await expect(loadConfig(cwd, { homeDir: home })).rejects.toThrow(/is not valid JSON/);
+	});
+});
+
+describe("anvil init", () => {
+	it("writes the starter files once and never overwrites", async () => {
+		const { cwd } = await workspace();
+
+		const first = await initProject(cwd);
+		expect(first.created).toHaveLength(3);
+		expect(first.skipped).toEqual([]);
+		expect(parseConfig(await readFile(join(cwd, ".anvil", "config.json"), "utf-8"), "config.json")).toMatchObject({
+			permission: "auto-edit",
+		});
+		expect(await readFile(join(cwd, ".anvil", ".gitignore"), "utf-8")).toContain("sessions/");
+
+		await writeFile(join(cwd, "AGENTS.md"), "mine\n");
+		const second = await initProject(cwd);
+		expect(second.created).toEqual([]);
+		expect(second.skipped).toHaveLength(3);
+		expect(await readFile(join(cwd, "AGENTS.md"), "utf-8")).toBe("mine\n");
+	});
+});
+
+describe("anvil doctor", () => {
+	it("checks node, the workspace, config, model access, git and mcp", async () => {
+		const { cwd, home } = await workspace();
+		const checks = await runDoctor({ cwd, homeDir: home, env: {}, fetchImpl: noGateway });
+
+		expect(checks.map((check) => check.name)).toEqual(["node", "workspace", "config", "model", "git", "mcp"]);
+		expect(checks[0].status).toBe("ok");
+		expect(checks[1].status).toBe("ok");
+		expect(checks[2].detail).toContain("no config file");
+		expect(checks[3].status).toBe("warn");
+		expect(formatChecks(checks).split("\n")).toHaveLength(6);
+	});
+
+	it("fails without the provider key the config asks for", async () => {
+		const { cwd, home } = await workspace();
+		await mkdir(join(cwd, ".anvil"), { recursive: true });
+		await writeFile(join(cwd, ".anvil", "config.json"), '{"provider":"openai"}');
+
+		const missing = await runDoctor({ cwd, homeDir: home, env: {}, fetchImpl: noGateway });
+		expect(missing.find((check) => check.name === "model")).toMatchObject({
+			status: "fail",
+			detail: expect.stringContaining("OPENAI_API_KEY"),
+		});
+		expect(hasFailure(missing)).toBe(true);
+
+		const keyed = await runDoctor({ cwd, homeDir: home, env: { OPENAI_API_KEY: "sk-test" }, fetchImpl: noGateway });
+		expect(keyed.find((check) => check.name === "model")?.status).toBe("ok");
+		expect(hasFailure(keyed)).toBe(false);
+	});
+
+	it("counts the models a gateway serves and warns when none answers", async () => {
+		const { cwd, home } = await workspace();
+		const answering = await runDoctor({
+			cwd,
+			homeDir: home,
+			env: {},
+			fetchImpl: async () =>
+				new Response(JSON.stringify({ data: [{ id: "a" }, { id: "b" }] }), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				}),
+		});
+		expect(answering.find((check) => check.name === "model")).toMatchObject({
+			status: "ok",
+			detail: expect.stringContaining("2 model(s)"),
+		});
+
+		const silent = await runDoctor({ cwd, homeDir: home, env: {}, fetchImpl: noGateway });
+		expect(silent.find((check) => check.name === "model")?.status).toBe("warn");
+		expect(hasFailure(silent)).toBe(false);
+	});
+
+	it("fails when a config file is broken", async () => {
+		const { cwd, home } = await workspace();
+		await mkdir(join(cwd, ".anvil"), { recursive: true });
+		await writeFile(join(cwd, ".anvil", "config.json"), '{"model":1}');
+
+		const checks = await runDoctor({ cwd, homeDir: home, env: {}, fetchImpl: noGateway });
+		expect(checks.find((check) => check.name === "config")?.status).toBe("fail");
+		expect(hasFailure(checks)).toBe(true);
+	});
+});

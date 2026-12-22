@@ -1,0 +1,172 @@
+/**
+ * Project and user configuration. A run reads `.anvil/config.json` from the user's home directory
+ * and from the workspace, so the settings that do not change between runs do not have to be typed
+ * as flags. Precedence: a command-line flag beats the project file, which beats the user file.
+ */
+
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { isWireProtocol, providerPreset, type WireProtocolId } from "@anvil/llm";
+import { isPermissionMode, type PermissionMode } from "@anvil/policy";
+
+export interface AnvilConfig {
+	model?: string;
+	provider?: string;
+	gatewayUrl?: string;
+	protocol?: WireProtocolId;
+	permission?: PermissionMode;
+	permissionCeiling?: PermissionMode;
+	contextWindow?: number;
+	keepRecent?: number;
+	compaction?: boolean;
+	promptCache?: boolean;
+	cacheTtl?: "short" | "long";
+	memory?: boolean;
+	skills?: boolean;
+	extensions?: boolean;
+	codemode?: boolean;
+	deferTools?: boolean;
+	delegate?: boolean;
+	mcp?: boolean;
+	events?: boolean;
+	budgetTokens?: number;
+	budgetCost?: number;
+	costInput?: number;
+	costOutput?: number;
+}
+
+/** A configuration file that cannot be read, parsed, or understood. */
+export class ConfigError extends Error {}
+
+type Kind =
+	| "string"
+	| "boolean"
+	| "positiveInteger"
+	| "nonNegativeInteger"
+	| "nonNegativeNumber"
+	| "protocol"
+	| "provider"
+	| "permission"
+	| "cacheTtl";
+
+const KINDS: Record<keyof AnvilConfig, Kind> = {
+	model: "string",
+	provider: "provider",
+	gatewayUrl: "string",
+	protocol: "protocol",
+	permission: "permission",
+	permissionCeiling: "permission",
+	contextWindow: "positiveInteger",
+	keepRecent: "nonNegativeInteger",
+	compaction: "boolean",
+	promptCache: "boolean",
+	cacheTtl: "cacheTtl",
+	memory: "boolean",
+	skills: "boolean",
+	extensions: "boolean",
+	codemode: "boolean",
+	deferTools: "boolean",
+	delegate: "boolean",
+	mcp: "boolean",
+	events: "boolean",
+	budgetTokens: "positiveInteger",
+	budgetCost: "nonNegativeNumber",
+	costInput: "nonNegativeNumber",
+	costOutput: "nonNegativeNumber",
+};
+
+function message(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+function check(kind: Kind, value: unknown, key: string, source: string): unknown {
+	const fail = (expected: string): never => {
+		throw new ConfigError(`${source}: "${key}" must be ${expected}`);
+	};
+	switch (kind) {
+		case "string":
+			return typeof value === "string" && value.length > 0 ? value : fail("a non-empty string");
+		case "boolean":
+			return typeof value === "boolean" ? value : fail("true or false");
+		case "positiveInteger":
+			return typeof value === "number" && Number.isInteger(value) && value >= 1
+				? value
+				: fail("a whole number of at least 1");
+		case "nonNegativeInteger":
+			return typeof value === "number" && Number.isInteger(value) && value >= 0
+				? value
+				: fail("a whole number of at least 0");
+		case "nonNegativeNumber":
+			return typeof value === "number" && Number.isFinite(value) && value >= 0
+				? value
+				: fail("a number of at least 0");
+		case "protocol":
+			return typeof value === "string" && isWireProtocol(value)
+				? value
+				: fail("anthropic-messages, openai-chat-completions, or openai-responses");
+		case "provider":
+			return typeof value === "string" && providerPreset(value) !== undefined
+				? value
+				: fail("a provider id anvil knows (see `anvil providers`)");
+		case "permission":
+			return typeof value === "string" && isPermissionMode(value)
+				? value
+				: fail("read-only, approval-required, auto-edit, or full-access");
+		case "cacheTtl":
+			return value === "short" || value === "long" ? value : fail('"short" or "long"');
+	}
+}
+
+/** One configuration file's text into a validated config. `source` names the file in every error. */
+export function parseConfig(text: string, source: string): AnvilConfig {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch (error) {
+		throw new ConfigError(`${source} is not valid JSON: ${message(error)}`);
+	}
+	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+		throw new ConfigError(`${source} must hold a JSON object`);
+	}
+	const config: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(parsed)) {
+		const kind = KINDS[key as keyof AnvilConfig];
+		if (kind === undefined) {
+			throw new ConfigError(`${source}: unknown setting "${key}"; known settings: ${Object.keys(KINDS).join(", ")}`);
+		}
+		config[key] = check(kind, value, key, source);
+	}
+	return config as AnvilConfig;
+}
+
+export interface LoadedConfig {
+	/** The user file with the project file laid over it. */
+	config: AnvilConfig;
+	/** The files that were read, user file first. */
+	sources: string[];
+}
+
+export interface LoadConfigOptions {
+	/** Where the user file lives. Default: the home directory. */
+	homeDir?: string;
+}
+
+/** The user and project configuration for a workspace. A missing file is not an error. */
+export async function loadConfig(cwd: string, options: LoadConfigOptions = {}): Promise<LoadedConfig> {
+	const files = [join(options.homeDir ?? homedir(), ".anvil", "config.json"), join(cwd, ".anvil", "config.json")];
+	const sources: string[] = [];
+	let config: AnvilConfig = {};
+	for (const file of files) {
+		let text: string;
+		try {
+			text = await readFile(file, "utf-8");
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+			throw new ConfigError(`cannot read ${file}: ${message(error)}`);
+		}
+		config = { ...config, ...parseConfig(text, file) };
+		sources.push(file);
+	}
+	return { config, sources };
+}

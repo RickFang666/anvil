@@ -4,8 +4,8 @@
 
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
 一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
-prompt 缓存断点、运行预算、交互式 chat、事件日志，以及记忆、Skills、代码模式、扩展、worktree 委派、
-权限模式与双向 MCP。
+prompt 缓存断点、运行预算、交互式 chat、事件日志、项目配置，以及记忆、Skills、代码模式、扩展、
+worktree 委派、权限模式与双向 MCP。
 
 ## 目前可用的能力
 
@@ -22,6 +22,11 @@ prompt 缓存断点、运行预算、交互式 chat、事件日志，以及记�
   连服务商，base URL、线协议与密钥环境变量都由预设给出（`anthropic`、`openai`、`openai-chat`、
   `openrouter`、`deepseek`、`moonshot`、`zhipu`、`volcengine-ark`、`volcengine-ark-anthropic`）。
   `anvil providers` 会列出全部预设及其协议与所需的环境变量。
+- **配置**（`packages/config`）—— 两次运行之间不变的设置放在 `.anvil/config.json` 里：先读用户主目录，
+  再读项目目录，项目文件覆盖用户文件，命令行参数覆盖两者。文件在读取时就做校验，未知键或类型错误会
+  指明是哪个文件、哪个键。`anvil config` 打印本次运行会读到的配置，`anvil init` 写出起步用的配置、
+  `.anvil/.gitignore` 与 `AGENTS.md`（已存在的文件一律不动），`anvil doctor` 逐项检查 node、工作区、
+  配置、模型通路、git 与 MCP。
 - **故障转移** —— 某个账户返回可重试状态（429、5xx）时，自动切到服务同一模型的下一个账户；响应头带上
   `x-anvil-account` 与 `x-anvil-route-reason`。
 - **模型切换闸门** —— 会话要切到另一个 provider 时返回 `409` 和 `gateId`，直到客户端用
@@ -124,6 +129,13 @@ pnpm install
 pnpm typecheck
 pnpm test
 
+# 起步用的 .anvil/config.json、.anvil/.gitignore 与 AGENTS.md，再看本次运行会读到什么
+pnpm anvil init --cwd .tmp-m0
+pnpm anvil config --cwd .tmp-m0
+
+# 跑之前先体检：node、配置、模型通路、git、MCP
+pnpm anvil doctor --cwd .tmp-m0
+
 # 终端 1：脚本化的上游（前两次请求对第一个账户限流，随后回放固定脚本）
 pnpm mock-upstream
 
@@ -195,10 +207,11 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |
 | `@anvil/worktrees` | `anvil/*` 分支上的 git worktree：创建、列出、合并、移除。 |
 | `@anvil/policy` | 权限模式、工具效果归类与审批闸门。 |
+| `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
 | `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
-| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil sessions`、`anvil events`、`anvil mcp` 与 `anvil providers`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil sessions`、`anvil events`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 署名
 

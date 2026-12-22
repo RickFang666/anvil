@@ -20,6 +20,7 @@
 		"@anvil/cli": "workspace:*",
 		"@anvil/codemode": "workspace:*",
 		"@anvil/compaction": "workspace:*",
+		"@anvil/config": "workspace:*",
 		"@anvil/deferral": "workspace:*",
 		"@anvil/extensions": "workspace:*",
 		"@anvil/gateway": "workspace:*",

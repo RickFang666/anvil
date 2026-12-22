@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createInterface } from "node:readline";
 import { join, resolve } from "node:path";
+import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor } from "@anvil/config";
 import { defaultAccounts, startGateway } from "@anvil/gateway";
 import { isWireProtocol, PROVIDER_PRESETS, providerPreset } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
@@ -41,6 +42,9 @@ Usage:
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
   anvil mcp [--cwd <dir>] [--permission read-only|approval-required|auto-edit|full-access]
   anvil providers
+  anvil config [--cwd <dir>] [--json]
+  anvil init [--cwd <dir>]
+  anvil doctor [--cwd <dir>] [--json]
 `;
 
 function parseArgs(argv: readonly string[]): {
@@ -122,44 +126,73 @@ async function gateway(flags: Record<string, string>): Promise<void> {
 	console.log(`[gateway] accounts: ${accounts.map((account) => `${account.id} (${account.protocol})`).join(", ")}`);
 }
 
-/** Everything `anvil run` and `anvil chat` share: where to talk, what to load, what may be spent. */
-function runOptionsOf(flags: Record<string, string>): Omit<RunOptions, "prompt"> {
-	const protocol = flags.protocol;
+/** The budget a run may spend: a flag wins over the config file, field by field. */
+function budgetOf(flags: Record<string, string>, config: AnvilConfig): RunBudget | undefined {
+	const fromFlags = budgetFlags(flags);
+	const maxTokens = fromFlags?.maxTokens ?? config.budgetTokens;
+	const maxCostUsd = fromFlags?.maxCostUsd ?? config.budgetCost;
+	if (maxTokens === undefined && maxCostUsd === undefined) return undefined;
+	return {
+		...(maxTokens === undefined ? {} : { maxTokens }),
+		...(maxCostUsd === undefined ? {} : { maxCostUsd }),
+	};
+}
+
+/** The price of the model's tokens: a flag wins over the config file, field by field. */
+function modelCostOf(flags: Record<string, string>, config: AnvilConfig): RunModelCost | undefined {
+	const fromFlags = modelCostFlags(flags);
+	const input = fromFlags?.input ?? config.costInput;
+	const output = fromFlags?.output ?? config.costOutput;
+	if (input === undefined && output === undefined) return undefined;
+	return { input: input ?? 0, output: output ?? 0 };
+}
+
+/**
+ * Everything `anvil run` and `anvil chat` share: where to talk, what to load, what may be spent.
+ * A flag beats the project's `.anvil/config.json`, which beats the user's.
+ */
+async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOptions, "prompt">> {
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	const { config } = await loadConfig(cwd);
+	const protocol = flags.protocol ?? config.protocol;
 	if (protocol !== undefined && !isWireProtocol(protocol)) {
 		throw new Error(`unknown --protocol ${protocol}`);
 	}
-	const provider = flags.provider;
+	const provider = flags.provider ?? config.provider;
 	if (provider !== undefined && providerPreset(provider) === undefined) {
 		throw new Error(`unknown --provider ${provider}`);
 	}
-	const contextWindow = flags["context-window"];
+	const contextWindow = flags["context-window"] ?? config.contextWindow?.toString();
 	if (contextWindow !== undefined && !/^\d+$/.test(contextWindow)) {
 		throw new Error(`invalid --context-window ${contextWindow}`);
 	}
-	const keepRecent = flags["keep-recent"];
+	const keepRecent = flags["keep-recent"] ?? config.keepRecent?.toString();
 	if (keepRecent !== undefined && !/^\d+$/.test(keepRecent)) {
 		throw new Error(`invalid --keep-recent ${keepRecent}`);
 	}
 	const compaction =
-		flags["no-compaction"] === "true"
+		flags["no-compaction"] === "true" || config.compaction === false
 			? false
 			: keepRecent === undefined
 				? undefined
 				: { keepRecentTokens: Number(keepRecent) };
-	const permission = modeFlag(flags, "permission");
-	const ceiling = modeFlag(flags, "permission-ceiling");
-	const cacheTtl = cacheTtlFlag(flags);
+	const permission = modeFlag(flags, "permission") ?? config.permission;
+	const ceiling = modeFlag(flags, "permission-ceiling") ?? config.permissionCeiling;
+	const cacheTtl = cacheTtlFlag(flags) ?? config.cacheTtl;
 	const promptCache =
-		flags["no-prompt-cache"] === "true" ? false : cacheTtl === undefined ? undefined : { retention: cacheTtl };
-	const budget = budgetFlags(flags);
-	const modelCost = modelCostFlags(flags);
+		flags["no-prompt-cache"] === "true" || config.promptCache === false
+			? false
+			: cacheTtl === undefined
+				? undefined
+				: { retention: cacheTtl };
+	const off = (name: string, fromConfig: boolean | undefined): boolean | undefined =>
+		flags[name] === "true" ? false : fromConfig;
+	const gatewayUrl = flags.gateway ?? config.gatewayUrl ?? (provider === undefined ? "http://127.0.0.1:8787" : undefined);
 	return {
-		cwd: resolve(flags.cwd ?? process.cwd()),
-		...(flags.gateway === undefined && provider !== undefined
-			? {}
-			: { gatewayUrl: flags.gateway ?? "http://127.0.0.1:8787" }),
+		cwd,
+		...(gatewayUrl === undefined ? {} : { gatewayUrl }),
 		...(provider === undefined ? {} : { provider }),
-		model: flags.model ?? "mock-anthropic",
+		model: flags.model ?? config.model ?? "mock-anthropic",
 		...(protocol === undefined ? {} : { protocol }),
 		...(permission === undefined ? {} : { permissionMode: permission }),
 		...(ceiling === undefined ? {} : { permissionCeiling: ceiling }),
@@ -169,18 +202,18 @@ function runOptionsOf(flags: Record<string, string>): Omit<RunOptions, "prompt">
 		...(flags.fork === undefined ? {} : { fork: flags.fork }),
 		...(flags["fork-entry"] === undefined ? {} : { forkEntry: flags["fork-entry"] }),
 		...(flags.title === undefined ? {} : { title: flags.title }),
-		...(flags["no-events"] === "true" ? { events: false } : {}),
-		...(flags["no-memory"] === "true" ? { memory: false } : {}),
-		...(flags["no-skills"] === "true" ? { skills: false } : {}),
-		...(flags["no-extensions"] === "true" ? { extensions: false } : {}),
-		...(flags["no-codemode"] === "true" ? { codemode: false } : {}),
+		events: off("no-events", config.events),
+		memory: off("no-memory", config.memory),
+		skills: off("no-skills", config.skills),
+		extensions: off("no-extensions", config.extensions),
+		codemode: off("no-codemode", config.codemode),
 		...(compaction === undefined ? {} : { compaction }),
-		...(flags["no-deferral"] === "true" ? { deferTools: false } : {}),
+		deferTools: off("no-deferral", config.deferTools),
 		...(promptCache === undefined ? {} : { promptCache }),
-		...(budget === undefined ? {} : { budget }),
-		...(modelCost === undefined ? {} : { modelCost }),
-		...(flags["no-delegate"] === "true" ? { delegate: false } : {}),
-		...(flags["no-mcp"] === "true" ? { mcp: false } : {}),
+		...(budgetOf(flags, config) === undefined ? {} : { budget: budgetOf(flags, config) }),
+		...(modelCostOf(flags, config) === undefined ? {} : { modelCost: modelCostOf(flags, config) }),
+		delegate: off("no-delegate", config.delegate),
+		mcp: off("no-mcp", config.mcp),
 	};
 }
 
@@ -188,7 +221,7 @@ async function run(flags: Record<string, string>): Promise<void> {
 	const prompt = flags.prompt;
 	if (prompt === undefined || prompt === "true") throw new Error("--prompt is required");
 	const result = await runPrompt({
-		...runOptionsOf(flags),
+		...(await runOptionsOf(flags)),
 		prompt,
 		onTextDelta: (delta) => process.stdout.write(delta),
 		onEvent: (event) => {
@@ -237,7 +270,7 @@ async function run(flags: Record<string, string>): Promise<void> {
 
 /** One session, one turn per line: the terminal in front of `runPrompt`. */
 async function chatCommand(flags: Record<string, string>): Promise<void> {
-	const { resume, ...options } = runOptionsOf(flags);
+	const { resume, ...options } = await runOptionsOf(flags);
 	const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
 	rl.setPrompt("anvil> ");
 	let controller: AbortController | undefined;
@@ -354,6 +387,32 @@ function providers(): void {
 	}
 }
 
+/** The settings a run reads here: the user file with the project file laid over it. */
+async function configCommand(flags: Record<string, string>): Promise<void> {
+	const { config, sources } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
+	if (flags.json === "true") {
+		console.log(JSON.stringify({ config, sources }, null, 2));
+		return;
+	}
+	if (sources.length === 0) console.log("# no config file; built-in defaults apply");
+	for (const source of sources) console.log(`# ${source}`);
+	console.log(JSON.stringify(config, null, 2));
+}
+
+/** Write the starter files of a project, keeping whatever is already there. */
+async function initCommand(flags: Record<string, string>): Promise<void> {
+	const { created, skipped } = await initProject(resolve(flags.cwd ?? process.cwd()));
+	for (const file of created) console.log(`created ${file}`);
+	for (const file of skipped) console.log(`kept ${file}`);
+}
+
+/** Check what this workspace needs before a run can work. */
+async function doctorCommand(flags: Record<string, string>): Promise<void> {
+	const checks = await runDoctor({ cwd: resolve(flags.cwd ?? process.cwd()) });
+	console.log(flags.json === "true" ? JSON.stringify(checks, null, 2) : formatChecks(checks));
+	if (hasFailure(checks)) process.exitCode = 1;
+}
+
 const { command, positionals, flags } = parseArgs(process.argv.slice(2));
 
 if (command === undefined || command === "help" || flags.help === "true") {
@@ -373,6 +432,12 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await mcp(flags);
 } else if (command === "providers") {
 	providers();
+} else if (command === "config") {
+	await configCommand(flags);
+} else if (command === "init") {
+	await initCommand(flags);
+} else if (command === "doctor") {
+	await doctorCommand(flags);
 } else {
 	console.error(`unknown command: ${command}\n\n${USAGE}`);
 	process.exitCode = 1;
