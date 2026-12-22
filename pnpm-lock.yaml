@@ -181,6 +181,9 @@ importers:
       '@anvil/codemode':
         specifier: workspace:*
         version: link:packages/codemode
+      '@anvil/compaction':
+        specifier: workspace:*
+        version: link:packages/compaction
       '@anvil/extensions':
         specifier: workspace:*
         version: link:packages/extensions
@@ -275,6 +278,12 @@ importers:
         specifier: workspace:*
         version: link:../tools
 
+  packages/compaction:
+    dependencies:
+      '@anvil/llm':
+        specifier: workspace:*
+        version: link:../llm
+
   packages/extensions:
     dependencies:
       '@anvil/agent-core':
@@ -344,6 +353,9 @@ importers:
       '@anvil/codemode':
         specifier: workspace:*
         version: link:../codemode
+      '@anvil/compaction':
+        specifier: workspace:*
+        version: link:../compaction
       '@anvil/extensions':
         specifier: workspace:*
         version: link:../extensions

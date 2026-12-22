@@ -4,8 +4,9 @@ English | [简体中文](README.zh-CN.md)
 
 An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
 vertical slice: a gateway that speaks both client protocols, a self-written agent loop with four
-workspace tools, an append-only session tree you can resume and fork, an event log, memory, skills,
-code mode, extensions, worktree delegation, permission modes and MCP in both directions.
+workspace tools, an append-only session tree you can resume and fork, automatic compaction, an event
+log, memory, skills, code mode, extensions, worktree delegation, permission modes and MCP in both
+directions.
 
 ## What works today
 
@@ -26,6 +27,12 @@ code mode, extensions, worktree delegation, permission modes and MCP in both dir
   ids intact, so a compaction summary keeps pointing at the right entries, and its root records where
   it came from. Replaying a session never re-runs a tool: a tool call the session never answered
   comes back as a synthetic error result, and a turn that never finished is dropped.
+- **Automatic compaction** (`packages/compaction`) — when a turn ends and the transcript no longer
+  fits the model's context window, the oldest whole turns are replaced by one summary entry and the
+  run continues from it. The cut always lands on a user message, so no tool call loses its result,
+  and every original entry stays in the session file. `--context-window <tokens>` sets the window
+  the run plans against, `--keep-recent <tokens>` how much recent conversation survives verbatim,
+  and `--no-compaction` turns the whole thing off.
 - **Event log** — every domain event (`session.entry`, `run.started`, `tool.started`,
   `tool.finished`, `policy.denied`, …) is appended to `<session>.events.jsonl` on one monotonic
   sequence shared with the entries. `anvil events <id>` replays it, and a torn last line left by a
@@ -128,6 +135,9 @@ pnpm anvil run --cwd .tmp-m0 --prompt "now add a test" --resume <session-id>
 pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> --fork-entry <entry-id>
 pnpm anvil sessions --cwd .tmp-m0
 pnpm anvil events <session-id> --cwd .tmp-m0
+
+# a tiny window with no recent tail kept forces a compaction: the old turns become one summary entry
+pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --context-window 4000 --keep-recent 0
 ```
 
 Protocol translation, without the kernel:
@@ -150,6 +160,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/chat/completions \
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, and session listing. |
+| `@anvil/compaction` | When a transcript has to shrink, where to cut it, and the handoff note the summarizer is asked for. |
 | `@anvil/memory` | Project and user instructions, plus the `remember` tool and its notes file. |
 | `@anvil/skills` | Skill discovery, the system-prompt catalog, and the `skill` tool. |
 | `@anvil/codemode` | The `code` tool: a program that calls the run's tools from a worker thread. |

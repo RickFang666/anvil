@@ -18,7 +18,8 @@ Usage:
               [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions]
               [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
               [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
-              [--no-codemode] [--no-delegate] [--no-mcp]
+              [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
+              [--no-delegate] [--no-mcp]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
@@ -91,6 +92,20 @@ async function run(flags: Record<string, string>): Promise<void> {
 	const cwd = resolve(flags.cwd ?? process.cwd());
 	const permission = modeFlag(flags, "permission");
 	const ceiling = modeFlag(flags, "permission-ceiling");
+	const contextWindow = flags["context-window"];
+	if (contextWindow !== undefined && !/^\d+$/.test(contextWindow)) {
+		throw new Error(`invalid --context-window ${contextWindow}`);
+	}
+	const keepRecent = flags["keep-recent"];
+	if (keepRecent !== undefined && !/^\d+$/.test(keepRecent)) {
+		throw new Error(`invalid --keep-recent ${keepRecent}`);
+	}
+	const compaction =
+		flags["no-compaction"] === "true"
+			? false
+			: keepRecent === undefined
+				? undefined
+				: { keepRecentTokens: Number(keepRecent) };
 	const result = await runPrompt({
 		cwd,
 		prompt,
@@ -99,6 +114,7 @@ async function run(flags: Record<string, string>): Promise<void> {
 		...(protocol === undefined ? {} : { protocol }),
 		...(permission === undefined ? {} : { permissionMode: permission }),
 		...(ceiling === undefined ? {} : { permissionCeiling: ceiling }),
+		...(contextWindow === undefined ? {} : { contextWindow: Number(contextWindow) }),
 		...(flags["session-dir"] === undefined ? {} : { sessionDir: resolve(flags["session-dir"]) }),
 		...(flags.resume === undefined ? {} : { resume: flags.resume }),
 		...(flags.fork === undefined ? {} : { fork: flags.fork }),
@@ -109,6 +125,7 @@ async function run(flags: Record<string, string>): Promise<void> {
 		...(flags["no-skills"] === "true" ? { skills: false } : {}),
 		...(flags["no-extensions"] === "true" ? { extensions: false } : {}),
 		...(flags["no-codemode"] === "true" ? { codemode: false } : {}),
+		...(compaction === undefined ? {} : { compaction }),
 		...(flags["no-delegate"] === "true" ? { delegate: false } : {}),
 		...(flags["no-mcp"] === "true" ? { mcp: false } : {}),
 		onTextDelta: (delta) => process.stdout.write(delta),
@@ -133,6 +150,7 @@ async function run(flags: Record<string, string>): Promise<void> {
 	if (result.mcpServers.length > 0) console.error(`[anvil] mcp servers: ${result.mcpServers.join(", ")}`);
 	for (const failure of result.mcpFailures) console.error(`[anvil] mcp problem: ${failure}`);
 	console.error(`[anvil] permission mode: ${result.permissionMode}`);
+	if (result.compactions > 0) console.error(`[anvil] compacted the transcript ${result.compactions} time(s)`);
 	for (const denial of result.permissionDenials) {
 		console.error(`[anvil] denied ${denial.tool} (${denial.effect}): ${denial.reason}`);
 	}
@@ -184,6 +202,8 @@ function describeEvent(event: DomainEvent): string {
 			return `${event.cwd} (${event.model.provider}/${event.model.model})`;
 		case "session.forked":
 			return `from ${event.from} at ${event.entryId ?? "leaf"}`;
+		case "session.compacted":
+			return `dropped ${event.droppedEntries} entries, ${event.tokensBefore} -> ${event.tokensAfter} tokens`;
 		case "session.entry":
 			return `${event.entry.kind} ${event.entry.id}`;
 		case "run.started":

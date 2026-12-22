@@ -302,8 +302,11 @@ export class Session {
 		return this.#append("summary", { summary, firstKeptEntryId, droppedEntryIds } satisfies SummaryPayload);
 	}
 
-	/** The transcript to send to a model: root-to-leaf, with compaction summaries applied. */
-	messages(): Message[] {
+	/**
+	 * The active branch as the model sees it: root-to-leaf with compaction summaries applied, each
+	 * message carrying the id of the entry it came from.
+	 */
+	transcript(): { entryId: string; message: Message }[] {
 		const kept: { entryId: string; message: Message }[] = [];
 		for (const entry of this.branch()) {
 			if (entry.kind === "message") {
@@ -324,7 +327,12 @@ export class Session {
 				});
 			}
 		}
-		return replayable(kept.map((item) => item.message));
+		return kept;
+	}
+
+	/** The transcript to send to a model: root-to-leaf, with compaction summaries applied. */
+	messages(): Message[] {
+		return replayable(this.transcript().map((item) => item.message));
 	}
 
 	subscribe(listener: (event: DomainEvent) => void): () => void {

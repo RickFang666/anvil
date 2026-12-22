@@ -5,6 +5,12 @@
 
 import { join } from "node:path";
 import { Agent, type AgentEvent, type AgentTool, type StreamFn } from "@anvil/agent-core";
+import {
+	planCompaction,
+	renderSummaryRequest,
+	SUMMARY_SYSTEM_PROMPT,
+	type TranscriptEntry,
+} from "@anvil/compaction";
 import { createCodemodeTool } from "@anvil/codemode";
 import {
 	type ExtensionContext,
@@ -72,6 +78,10 @@ export interface RunOptions {
 	extensions?: boolean | Omit<LoadExtensionsOptions, "cwd">;
 	/** The `code` tool, which runs a program against the run's tools. Default: on. */
 	codemode?: boolean;
+	/** Compact the transcript when it approaches the context window. Default: on. */
+	compaction?: boolean | { reserveTokens?: number; keepRecentTokens?: number };
+	/** Context window the model is planned against. Default: 200000. */
+	contextWindow?: number;
 	/** Sub-agents in git worktrees. Default: on when the workspace is inside a git repository. */
 	delegate?: boolean;
 	/** MCP servers whose tools join the run. Default: the user's and the project's `.anvil/mcp.json`. */
@@ -119,6 +129,8 @@ export interface RunResult {
 	permissionDenials: PolicyDenial[];
 	/** Tokens and cost of this run, summed over every assistant message it produced. */
 	usage: Usage;
+	/** How many times the run replaced old turns with a summary. */
+	compactions: number;
 	/** True when the run continued a session that already existed. */
 	resumed: boolean;
 	/** The event log next to the session file, when the run wrote one. */
@@ -145,7 +157,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		input: ["text"],
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		reasoning: false,
-		contextWindow: 200_000,
+		contextWindow: options.contextWindow ?? 200_000,
 		maxTokens: 4096,
 	};
 
@@ -350,6 +362,26 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 
 	let text = "";
 	let usage = emptyUsage();
+	let compactions = 0;
+
+	/** A one-turn agent with no tools: the model writes the handoff note the session keeps. */
+	const summarize = async (dropped: TranscriptEntry[]): Promise<string | undefined> => {
+		if (options.signal?.aborted === true) return undefined;
+		const summarizer = new Agent({
+			initialState: { model, tools: [], systemPrompt: SUMMARY_SYSTEM_PROMPT },
+			streamFn,
+		});
+		await summarizer.prompt(renderSummaryRequest(dropped));
+		const last = summarizer.state.messages.toReversed().find((message) => message.role === "assistant");
+		if (last?.role !== "assistant" || last.errorMessage !== undefined) return undefined;
+		usage = addUsage(usage, last.usage);
+		const summary = last.content
+			.map((part) => (part.type === "text" ? part.text : ""))
+			.join("")
+			.trim();
+		return summary.length === 0 ? undefined : summary;
+	};
+
 	agent.subscribe(async (event) => {
 		options.onEvent?.(event);
 		for (const hook of extensionHooks) {
@@ -381,6 +413,34 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		// The leading system message is rebuilt from the agent's own prompt and tools, so it is not stored.
 		if (event.type === "message_end" && event.message.role !== "system") {
 			await session.appendMessage(event.message as Message);
+		}
+		// Only a turn that ended without a tool call may be compacted: nothing is in flight then.
+		if (
+			options.compaction !== false &&
+			event.type === "message_end" &&
+			event.message.role === "assistant" &&
+			!event.message.content.some((part) => part.type === "toolCall")
+		) {
+			const plan = planCompaction(session.transcript(), {
+				contextWindow: model.contextWindow,
+				...(typeof options.compaction === "object" ? options.compaction : {}),
+			});
+			const firstKept = plan?.kept[0];
+			const summary = plan === undefined ? undefined : await summarize(plan.dropped);
+			if (plan !== undefined && firstKept !== undefined && summary !== undefined) {
+				await session.compact(summary, firstKept.entryId);
+				session.emit({
+					type: "session.compacted",
+					droppedEntries: plan.dropped.length,
+					tokensBefore: plan.tokensBefore,
+					tokensAfter: plan.tokensAfter,
+				});
+				agent.state.messages = [
+					...agent.state.messages.filter((message) => message.role === "system"),
+					...session.messages(),
+				];
+				compactions++;
+			}
 		}
 	});
 
@@ -422,6 +482,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		permissionMode,
 		permissionDenials,
 		usage,
+		compactions,
 		resumed: options.resume !== undefined,
 		...(session.eventsFile === undefined ? {} : { eventsFile: session.eventsFile }),
 		...(meta.forkedFrom === undefined ? {} : { forkedFrom: meta.forkedFrom }),

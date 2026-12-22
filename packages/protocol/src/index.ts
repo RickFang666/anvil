@@ -59,6 +59,12 @@ interface DomainEventBase {
 export type DomainEvent =
 	| (DomainEventBase & { type: "session.created"; cwd: string; model: ModelRef })
 	| (DomainEventBase & { type: "session.forked"; from: string; entryId: string | null })
+	| (DomainEventBase & {
+			type: "session.compacted";
+			droppedEntries: number;
+			tokensBefore: number;
+			tokensAfter: number;
+	  })
 	| (DomainEventBase & { type: "session.entry"; entry: SessionEntry })
 	| (DomainEventBase & { type: "run.started"; prompt: string })
 	| (DomainEventBase & { type: "run.finished"; stopReason: string; error?: string })

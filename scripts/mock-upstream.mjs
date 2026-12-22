@@ -12,6 +12,7 @@ const RATE_LIMITED_KEY = "key-a";
 const RATE_LIMITED_ATTEMPTS = 2;
 
 const TEXT_CHUNKS = ["Created hello.ts ", "and read it back."];
+const SUMMARY_CHUNKS = ["Goal: finish the hello.ts task. ", "State: one turn done. ", "Next: keep going."];
 const WRITE_ARGS = { path: "hello.ts", content: 'export const hello = "world";\n' };
 const READ_ARGS = { path: "hello.ts" };
 
@@ -230,7 +231,9 @@ const server = createServer((req, res) => {
 		}
 
 		const sequence = ++requestCounter;
-		const action = plan(count);
+		// A request without tools is the summarizer asking for a handoff note: it always gets text.
+		const hasTools = Array.isArray(body.tools) && body.tools.length > 0;
+		const action = hasTools ? plan(count) : { kind: "text", chunks: SUMMARY_CHUNKS };
 		const callId = protocol === "anthropic" ? `toolu_mock_${sequence}` : `call_mock_${sequence}`;
 		const id = protocol === "anthropic" ? `msg_mock_${sequence}` : `chatcmpl_mock_${sequence}`;
 		const model = typeof body.model === "string" ? body.model : "mock";
