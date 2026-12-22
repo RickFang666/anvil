@@ -1,0 +1,74 @@
+# 参与贡献 Anvil
+
+[English](CONTRIBUTING.md) | 简体中文
+
+感谢参与。Anvil 是一个 TypeScript 单体仓库：一个 agent 内核、一个做协议转换的模型网关，以及围绕
+它们的若干包。本页覆盖如何跑起来、如何改动、如何让改动被合并。
+
+## 环境要求
+
+- Node.js 22.17 或更新版本
+- pnpm（版本见 `packageManager`，`corepack enable` 会自动选用）
+- git —— worktree 委派与两个测试套件都依赖它
+
+## 开始
+
+```bash
+pnpm install
+pnpm typecheck
+pnpm test
+```
+
+不接真实 provider 也能驱动内核：起一个脚本化的上游，再在它前面起一个网关。
+
+```bash
+pnpm mock-upstream                                          # 终端 1
+pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799   # 终端 2
+pnpm anvil run --cwd .tmp-dev --prompt "create hello.ts then read it back"   # 终端 3
+```
+
+`pnpm anvil doctor --cwd <dir>` 会告诉你一个工作区在跑之前还缺什么。
+
+## 代码放在哪
+
+| 路径 | 放什么 |
+| --- | --- |
+| `packages/protocol`、`packages/schema` | 共享领域类型；JSON Schema 构造与校验。 |
+| `packages/llm` | 规范化的请求/响应/流结构、线格式互转、适配层注册表、provider 预设。 |
+| `packages/agent-core`、`packages/tools` | agent 循环与工作区工具。 |
+| `packages/session`、`packages/compaction` | 会话树、事件日志、自动压缩。 |
+| `packages/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门。 |
+| `packages/server` | 单次运行的组装根。 |
+| `packages/*`（其余） | 一个包一件事：policy、memory、skills、deferral、codemode、extensions、worktrees、mcp、config。 |
+| `apps/cli` | `anvil` 命令：只做参数解析与终端输出。 |
+| `test` | 每个特性一个 Vitest 文件；`fixtures` 与 `scripts` 放测试和演示共用的东西。 |
+| `vendor` | 从 pi 复制来的代码（MIT）。不要在这里改，去上游改或在外面包一层。 |
+
+新能力就是 `packages/` 下的一个新包，接进 `packages/server`，再由 `apps/cli` 暴露。CLI 要保持
+薄：它只解析参数和打印，决定都在包里。
+
+## 约定
+
+- TypeScript 严格模式、ES 模块、相对导入写 `.ts` 后缀、没有构建步骤。
+- 缩进用 Tab，双引号，分号，具名导出。
+- 注释写“为什么”，不写“是什么”；重复代码的注释会在评审里被删掉。
+- 没有先开 issue 就不要新增运行时依赖，内核要保持小。
+- 测试必须离线且确定：用本地 HTTP 服务器与临时目录，绝不连真实 provider，绝不走网络。
+- 任何行为变化都要同时更新 `README.md` 与 `README.zh-CN.md`。
+
+## 提交与 PR
+
+- 一个 commit 只做一件事；标题用祈使句（“Add grep and glob tools”）。
+- 不要给 commit 加“由 AI 生成”或 co-author 之类的尾注。
+- 推送前跑 `pnpm typecheck` 与 `pnpm test`；CI 会在 Linux 与 Windows 上各跑一遍。
+- PR 说明改了什么、为什么改，并勾选模板里的检查项。
+
+## 反馈问题
+
+用 bug 模板开 issue，附上 `anvil doctor --cwd <dir>` 的输出和你运行的完整命令。不要粘贴任何
+API key，附上对话记录前请先脱敏。
+
+## 许可证
+
+Anvil 采用 MIT 许可证。参与贡献即表示你同意你的贡献以同样的条款授权；见 `LICENSE`，`NOTICE`
+里列出了来自 pi 的部分。

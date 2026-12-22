@@ -1,0 +1,39 @@
+name: Bug report / 问题反馈
+description: Something in Anvil does not work the way it should. / Anvil 的某个行为不符合预期。
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened? / 发生了什么
+      description: What you ran, what you expected, and what you got instead. / 你运行了什么、期望什么、实际得到什么。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: The exact command and, if it matters, the relevant part of `.anvil/config.json`. / 完整命令，以及（如果相关）`.anvil/config.json` 的相关部分。
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Anvil version and commit / 版本与 commit
+      placeholder: "0.1.0, abc1234"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system / 操作系统
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or output / 日志或输出
+      description: `anvil doctor` output and the error text. Never paste API keys. / `anvil doctor` 的输出与报错文本，请不要粘贴任何密钥。
+      render: shell

@@ -2,6 +2,8 @@
 
 [English](README.md) | 简体中文
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
 一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
 prompt 缓存断点、运行预算、交互式 chat、事件日志、项目配置，以及记忆、Skills、代码模式、扩展、
@@ -212,6 +214,11 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil sessions`、`anvil events`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+
+## 参与贡献
+
+[CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md) 覆盖环境搭建、包结构、代码约定，以及每次 push 与 PR 上
+CI 会跑什么；[CONTRIBUTING.md](CONTRIBUTING.md) 是同一页的英文版。issue 与 PR 模板在 `.github` 下。
 
 ## 署名
 

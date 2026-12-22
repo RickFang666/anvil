@@ -2,6 +2,8 @@
 
 English | [简体中文](README.zh-CN.md)
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
 vertical slice: a gateway that speaks all three client protocols, a self-written agent loop with six
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
@@ -241,6 +243,12 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts, routing, failover, protocol translation, and the model-switch gate. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil sessions`, `anvil events`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the setup, the package layout, the conventions and what CI
+runs on every push and pull request; [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md) is the same page
+in Chinese. Issues and pull requests have templates under `.github`.
 
 ## Attribution
 
