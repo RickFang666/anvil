@@ -52,6 +52,8 @@ export interface Policy {
 
 const BUILT_IN_EFFECTS: Record<string, ToolEffect> = {
 	read: "read",
+	glob: "read",
+	grep: "read",
 	skill: "read",
 	remember: "write",
 	write: "write",

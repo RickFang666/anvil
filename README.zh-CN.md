@@ -3,7 +3,7 @@
 [English](README.md) | 简体中文
 
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
-一个自研的 agent 循环加四个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
+一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
 prompt 缓存断点、运行预算、交互式 chat、事件日志，以及记忆、Skills、代码模式、扩展、worktree 委派、
 权限模式与双向 MCP。
 
@@ -26,8 +26,10 @@ prompt 缓存断点、运行预算、交互式 chat、事件日志，以及记�
   `x-anvil-account` 与 `x-anvil-route-reason`。
 - **模型切换闸门** —— 会话要切到另一个 provider 时返回 `409` 和 `gateId`，直到客户端用
   `x-anvil-gate-approval` 批准。拒绝体只包含限长的 diff 与限长的失败测试输出，绝不包含完整对话记录。
-- **内核**（`packages/agent-core`、`packages/tools`）—— agent 循环与 `read`、`write`、`edit`、`bash`
-  四个工具，全部限制在工作区根目录内。
+- **内核**（`packages/agent-core`、`packages/tools`）—— agent 循环与 `read`、`write`、`edit`、`bash`、
+  `glob`、`grep` 六个工具，全部限制在工作区根目录内。`glob` 按模式找文件（`**/*.ts`、
+  `src/**/test_*.py`、`*.json`、`{a,b}`、`[abc]`），`grep` 用正则搜内容并返回 `路径:行号: 文本`；
+  两者都会跳过 `.git`、`node_modules`、构建产物、二进制文件与超过 2 MB 的文件，在权限模式里都算“读”。
 - **会话**（`packages/session`）—— 每个条目都指向父条目的 JSONL 树；压缩只追加一条摘要，从不改写历史。
   一次运行可以续跑某个会话（`--resume`），也可以从某个会话分叉（`--fork`，可用 `--fork-entry` 指定分叉点）：
   分叉会连同条目 id 一起复制这一支，压缩摘要仍然指向正确的条目，新根条目记录它从哪里来。回放会话绝不
@@ -183,7 +185,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/schema` | JSON Schema 构造与校验。 |
 | `@anvil/llm` | 规范化的请求/响应/流结构、三种协议的线格式互转、适配层注册表、provider 预设、SSE，以及内核调用的流函数。 |
 | `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
-| `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`。 |
+| `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`。 |
 | `@anvil/session` | 会话树、它的 JSONL 文件、事件日志与会话列表。 |
 | `@anvil/compaction` | 会话何时必须收缩、从哪里切，以及交给摘要模型的手记请求。 |
 | `@anvil/deferral` | `tool_search` 与 `tool_call`：把庞大的工具目录挡在请求之外；以及 provider 合法的工具名。 |

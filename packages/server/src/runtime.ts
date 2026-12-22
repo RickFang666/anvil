@@ -59,8 +59,9 @@ import { repoRoot } from "@anvil/worktrees";
 import { createOrchestrationTools } from "./orchestration.ts";
 
 const SYSTEM_PROMPT = `You are Anvil, a coding agent working inside a workspace directory.
-Use the read, write, edit, and bash tools to inspect and change files. Read before you edit, keep
-changes minimal, and answer with a short summary of what you did once the work is done.`;
+Use the read, write, edit, and bash tools to inspect and change files, and glob and grep to find them.
+Read before you edit, keep changes minimal, and answer with a short summary of what you did once the
+work is done.`;
 
 /** What a run may spend before it stops. Either limit may be left out. */
 export interface RunBudget {

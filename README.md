@@ -3,7 +3,7 @@
 English | [简体中文](README.zh-CN.md)
 
 An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
-vertical slice: a gateway that speaks all three client protocols, a self-written agent loop with four
+vertical slice: a gateway that speaks all three client protocols, a self-written agent loop with six
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
 tool exposure, prompt cache breakpoints, a run budget, an interactive chat, an event log, memory,
 skills, code mode, extensions, worktree delegation, permission modes and MCP in both directions.
@@ -31,8 +31,11 @@ skills, code mode, extensions, worktree delegation, permission modes and MCP in 
 - **Model-switch gate** — a session that switches to another provider is refused with `409` and a
   `gateId` until the client approves it with `x-anvil-gate-approval`. The refusal carries only a
   bounded diff and bounded failing-test output, never the transcript.
-- **Kernel** (`packages/agent-core`, `packages/tools`) — an agent loop with `read`, `write`, `edit`
-  and `bash`, all confined to the workspace root.
+- **Kernel** (`packages/agent-core`, `packages/tools`) — an agent loop with `read`, `write`, `edit`,
+  `bash`, `glob` and `grep`, all confined to the workspace root. `glob` finds files by pattern
+  (`**/*.ts`, `src/**/test_*.py`, `*.json`, `{a,b}`, `[abc]`) and `grep` searches their contents with
+  a regular expression, answering `path:line: text`; both skip `.git`, `node_modules`, build output,
+  binary files and anything over 2 MB, and both count as reads for the permission mode.
 - **Session** (`packages/session`) — a JSONL tree where every entry names its parent. Compaction
   appends a summary entry and never rewrites history. A run can continue a session (`--resume`) or
   branch from one (`--fork`, optionally at `--fork-entry`): the fork copies the branch with its entry
@@ -208,7 +211,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/schema` | JSON Schema builders and validation. |
 | `@anvil/llm` | Canonical request/response/stream shapes, wire translators for all three protocols, the adapter registry, provider presets, SSE, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
-| `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`. |
+| `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, and session listing. |
 | `@anvil/compaction` | When a transcript has to shrink, where to cut it, and the handoff note the summarizer is asked for. |
 | `@anvil/deferral` | `tool_search` and `tool_call`, which keep a large tool catalog out of the request, plus provider-legal tool names. |
