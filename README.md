@@ -14,10 +14,13 @@ in both directions.
 ## What works today
 
 - **Chat** (`apps/cli`) — `anvil chat` keeps one session open and runs one turn per submitted line,
-  with the same tools, memory, skills, compaction and budget as `anvil run`. `/help`, `/session`,
-  `/new`, `/resume <id>` and `/exit` are handled locally, a tool call the permission mode does not
-  allow is asked about inline (`allow write (write)? [y/N]`), and the first Ctrl+C cancels the turn
-  in flight while the next one leaves. Piped input works too, so a script can drive a whole session.
+  with the same tools, memory, skills, compaction and budget as `anvil run`. `/help`, `/status`,
+  `/usage`, `/session`, `/new`, `/resume <id>`, `/model <id>`, `/permission <mode>` and `/exit` are
+  handled locally (Tab completes a slash command), a tool call the permission mode does not allow is
+  asked about inline (`allow write (write)? [y/N]`), and the first Ctrl+C cancels the turn in flight
+  while the next one leaves. A line that ends in `\` continues on the next line, and every turn ends
+  with a status line: stop reason, tokens, cost, model, permission mode and session. Piped input
+  works too, so a script can drive a whole session.
 - **Gateway** (`packages/gateway`) — one HTTP surface that accepts Anthropic Messages
   (`POST /v1/messages`), OpenAI Chat Completions (`POST /v1/chat/completions`) and OpenAI Responses
   (`POST /v1/responses`) requests, translates each to the upstream account's own protocol, streams

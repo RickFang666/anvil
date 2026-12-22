@@ -8,7 +8,7 @@ import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
-import { chat } from "../src/chat.ts";
+import { CHAT_COMMANDS, chat } from "../src/chat.ts";
 import { eventFileFor, listSessions, readEvents, resolveSessionFile } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
 
@@ -271,7 +271,16 @@ async function run(flags: Record<string, string>): Promise<void> {
 /** One session, one turn per line: the terminal in front of `runPrompt`. */
 async function chatCommand(flags: Record<string, string>): Promise<void> {
 	const { resume, ...options } = await runOptionsOf(flags);
-	const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+	const rl = createInterface({
+		input: process.stdin,
+		crlfDelay: Infinity,
+		completer: (line: string): [string[], string] => {
+			if (!line.startsWith("/")) return [[], line];
+			const names = CHAT_COMMANDS.map((command) => command.name.split(" ")[0] ?? command.name);
+			const hits = names.filter((name) => name.startsWith(line));
+			return [hits.length > 0 ? hits : names, line];
+		},
+	});
 	rl.setPrompt("anvil> ");
 	let controller: AbortController | undefined;
 	rl.on("SIGINT", () => {

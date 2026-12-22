@@ -12,9 +12,11 @@ worktree 委派、权限模式与双向 MCP。
 ## 目前可用的能力
 
 - **交互式会话**（`apps/cli`）—— `anvil chat` 让一个会话保持打开，每提交一行就跑一轮，工具、记忆、Skills、
-  压缩与预算都与 `anvil run` 完全一致。`/help`、`/session`、`/new`、`/resume <id>`、`/exit` 在本地处理；
+  压缩与预算都与 `anvil run` 完全一致。`/help`、`/status`、`/usage`、`/session`、`/new`、
+  `/resume <id>`、`/model <id>`、`/permission <mode>`、`/exit` 在本地处理（Tab 可补全斜杠命令）；
   权限模式不允许的工具调用会就地询问（`allow write (write)? [y/N]`）；第一次 Ctrl+C 取消正在进行的一轮，
-  再按一次退出。管道输入同样可用，脚本可以驱动整个会话。
+  再按一次退出。以 `\` 结尾的行会在下一行继续；每一轮结束都会打印状态行：停止原因、token、成本、模型、
+  权限模式与会话。管道输入同样可用，脚本可以驱动整个会话。
 - **网关**（`packages/gateway`）—— 单一 HTTP 入口，同时接受 Anthropic Messages（`POST /v1/messages`）、
   OpenAI Chat Completions（`POST /v1/chat/completions`）与 OpenAI Responses（`POST /v1/responses`）请求，
   把每个请求翻译成上游账户自己的协议，再按客户端协议把回答流式送回；`GET /v1/models` 列出模型。

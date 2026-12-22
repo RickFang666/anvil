@@ -4,7 +4,7 @@
  * text leaves through `write` — so the same loop serves a TTY, a pipe and a test.
  */
 
-import type { Approver } from "@anvil/policy";
+import { type Approver, isPermissionMode } from "@anvil/policy";
 import { runPrompt, type RunOptions, type RunResult } from "@anvil/server";
 
 export interface ChatIO {
@@ -37,18 +37,26 @@ export interface ChatCommand {
 
 export const CHAT_COMMANDS: readonly ChatCommand[] = [
 	{ name: "/help", description: "list these commands" },
+	{ name: "/status", description: "print the model, the permission mode and the session" },
+	{ name: "/usage", description: "print the tokens and the cost this chat has spent" },
 	{ name: "/session", description: "print the session id and its file" },
 	{ name: "/new", description: "start a new session on the next message" },
 	{ name: "/resume <id>", description: "continue another session" },
+	{ name: "/model <id>", description: "use another model from the next turn on" },
+	{ name: "/permission <mode>", description: "use another permission mode from the next turn on" },
 	{ name: "/exit", description: "leave the chat" },
 ];
 
-function statusLine(result: RunResult): string {
+const PERMISSION_MODES = "read-only|approval-required|auto-edit|full-access";
+
+function statusLine(result: RunResult, model: string): string {
 	const { usage } = result;
 	const parts = [
 		result.stopReason,
 		`${usage.totalTokens} tokens`,
 		`$${usage.cost.total.toFixed(4)}`,
+		`model ${model}`,
+		result.permissionMode,
 		`session ${result.sessionId.slice(0, 8)}`,
 	];
 	if (result.compactions > 0) parts.push(`compacted x${result.compactions}`);
@@ -59,13 +67,32 @@ function statusLine(result: RunResult): string {
 /** One session, one turn per line. Returns when the user leaves or the lines run out. */
 export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 	const { approve: approver, resume, ...runOptions } = options;
+	// What a turn runs with; `/model` and `/permission` change it for the turns that follow.
+	const current = { ...runOptions };
 	const iterator = io.lines[Symbol.asyncIterator]();
 	let sessionId = resume;
 	let sessionFile: string | undefined;
+	let turns = 0;
+	let tokens = 0;
+	let cost = 0;
 
 	const readLine = async (): Promise<string | undefined> => {
 		const next = await iterator.next();
 		return next.done === true ? undefined : next.value;
+	};
+
+	/** One submitted message: a line that ends in a backslash continues on the next line. */
+	const readMessage = async (): Promise<string | undefined> => {
+		let text = await readLine();
+		while (text !== undefined && text.endsWith("\\")) {
+			const next = await readLine();
+			if (next === undefined) {
+				text = text.slice(0, -1);
+				break;
+			}
+			text = `${text.slice(0, -1)}\n${next}`;
+		}
+		return text;
 	};
 
 	// An approval question takes the next submitted line, so nothing else can consume the answer.
@@ -81,7 +108,7 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 	try {
 		for (;;) {
 			io.beforeInput?.();
-			const raw = await readLine();
+			const raw = await readMessage();
 			if (raw === undefined) break;
 			const line = raw.trim();
 			if (line.length === 0) continue;
@@ -92,8 +119,19 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 				if (name === "/help") {
 					io.write("[anvil] commands:\n");
 					for (const command of CHAT_COMMANDS) {
-						io.write(`  ${command.name.padEnd(14, " ")}${command.description}\n`);
+						io.write(`  ${command.name.padEnd(18, " ")}${command.description}\n`);
 					}
+					continue;
+				}
+				if (name === "/status") {
+					const session = sessionId === undefined ? "no session yet" : `session ${sessionId.slice(0, 8)}`;
+					io.write(
+						`[anvil] model ${current.model} · permission ${current.permissionMode ?? "full-access"} · ${session}\n`,
+					);
+					continue;
+				}
+				if (name === "/usage") {
+					io.write(`[anvil] ${turns} turn(s) · ${tokens} tokens · $${cost.toFixed(4)}\n`);
 					continue;
 				}
 				if (name === "/session") {
@@ -104,7 +142,7 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 					);
 					continue;
 				}
-				if (name === "/new") {
+				if (name === "/new" || name === "/clear") {
 					sessionId = undefined;
 					sessionFile = undefined;
 					io.write("[anvil] the next message starts a new session\n");
@@ -121,6 +159,26 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 					io.write(`[anvil] continuing ${target}\n`);
 					continue;
 				}
+				if (name === "/model") {
+					const target = rest[0];
+					if (target === undefined) {
+						io.write("[anvil] usage: /model <model-id>\n");
+						continue;
+					}
+					current.model = target;
+					io.write(`[anvil] model is now ${target}\n`);
+					continue;
+				}
+				if (name === "/permission") {
+					const target = rest[0];
+					if (target === undefined || !isPermissionMode(target)) {
+						io.write(`[anvil] usage: /permission ${PERMISSION_MODES}\n`);
+						continue;
+					}
+					current.permissionMode = target;
+					io.write(`[anvil] permission mode is now ${target}\n`);
+					continue;
+				}
 				io.write(`[anvil] unknown command ${name}: try /help\n`);
 				continue;
 			}
@@ -129,7 +187,7 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 			let result: RunResult;
 			try {
 				result = await runPrompt({
-					...runOptions,
+					...current,
 					prompt: line,
 					...(sessionId === undefined ? {} : { resume: sessionId }),
 					onApproval: approve,
@@ -150,11 +208,14 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 			}
 			sessionId = result.sessionId;
 			sessionFile = result.sessionFile;
+			turns++;
+			tokens += result.usage.totalTokens;
+			cost += result.usage.cost.total;
 			if (result.error !== undefined) io.write(`\n[anvil] error: ${result.error}\n`);
 			for (const denial of result.permissionDenials) {
 				io.write(`[anvil] denied ${denial.tool} (${denial.effect}): ${denial.reason}\n`);
 			}
-			io.write(`\n${statusLine(result)}\n`);
+			io.write(`\n${statusLine(result, current.model)}\n`);
 		}
 	} finally {
 		await iterator.return?.();

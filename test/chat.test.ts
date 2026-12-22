@@ -45,6 +45,7 @@ function writeStream(): Response {
 interface UpstreamRequest {
 	messages: { role: string }[];
 	tools: string[];
+	raw: string;
 }
 
 /** Answers a tool call while the request still has tools and no tool result, plain text after that. */
@@ -54,7 +55,11 @@ async function startTestGateway(requests: UpstreamRequest[]): Promise<string> {
 			messages?: { role: string }[];
 			tools?: { name: string }[];
 		};
-		requests.push({ messages: body.messages ?? [], tools: (body.tools ?? []).map((tool) => tool.name) });
+		requests.push({
+			messages: body.messages ?? [],
+			tools: (body.tools ?? []).map((tool) => tool.name),
+			raw: JSON.stringify(body),
+		});
 		const answered = (body.messages ?? []).some((message) => message.role === "user" && message !== body.messages?.[0]);
 		return answered ? textStream("done") : writeStream();
 	};
@@ -137,5 +142,38 @@ describe("anvil chat", () => {
 
 		expect(output).toContain("denied write (write): approval_denied");
 		await expect(readFile(join(cwd, "hello.ts"), "utf8")).rejects.toThrow();
+	});
+
+	it("switches the model for the next turn", async () => {
+		const { output } = await chatWith(["/status", "/model other-model", "hello"]);
+
+		expect(output).toContain("model mock-anthropic · permission full-access · no session yet");
+		expect(output).toContain("model is now other-model");
+		expect(output).toContain("model other-model is not served by this gateway");
+	});
+
+	it("sets the permission mode for the next turn and reports status and usage", async () => {
+		const { output } = await chatWith([
+			"/permission sudo",
+			"/permission read-only",
+			"/usage",
+			"write hello.ts",
+			"/status",
+			"/usage",
+		]);
+
+		expect(output).toContain("usage: /permission read-only|approval-required|auto-edit|full-access");
+		expect(output).toContain("permission mode is now read-only");
+		expect(output).toContain("[anvil] 0 turn(s) · 0 tokens · $0.0000");
+		expect(output).toContain("denied write (write): mode_read_only");
+		expect(output).toContain("[anvil] 1 turn(s)");
+		expect(output).toContain("model mock-anthropic · permission read-only · session ");
+	});
+
+	it("joins a line that ends in a backslash with the next one", async () => {
+		const { requests } = await chatWith(["first line\\", "second line", "/exit"]);
+
+		expect(requests).toHaveLength(2);
+		expect(requests[0]?.raw).toContain("first line\\nsecond line");
 	});
 });
