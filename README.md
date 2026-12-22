@@ -251,7 +251,9 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers the setup, the package layout, the conventions and what CI
 runs on every push and pull request; [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md) is the same page
-in Chinese. Issues and pull requests have templates under `.github`.
+in Chinese. [ROADMAP.md](ROADMAP.md) lists what comes next, and
+[ROADMAP.zh-CN.md](ROADMAP.zh-CN.md) is the same page in Chinese. Issues and pull requests have
+templates under `.github`.
 
 ## Attribution
 

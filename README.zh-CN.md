@@ -220,7 +220,8 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 ## 参与贡献
 
 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md) 覆盖环境搭建、包结构、代码约定，以及每次 push 与 PR 上
-CI 会跑什么；[CONTRIBUTING.md](CONTRIBUTING.md) 是同一页的英文版。issue 与 PR 模板在 `.github` 下。
+CI 会跑什么；[CONTRIBUTING.md](CONTRIBUTING.md) 是同一页的英文版。[ROADMAP.zh-CN.md](ROADMAP.zh-CN.md)
+列出接下来要做什么，[ROADMAP.md](ROADMAP.md) 是同一页的英文版。issue 与 PR 模板在 `.github` 下。
 
 ## 署名
 
