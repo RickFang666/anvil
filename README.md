@@ -54,6 +54,12 @@ delegation, permission modes and MCP in both directions.
   crash is repaired when the session is opened again.
 - **Usage** — a run reports the tokens and the cost it spent, summed over the assistant messages it
   produced, and every assistant message keeps its own usage in the session file.
+- **Budget** — `--budget-tokens <tokens>` and `--budget-cost <usd>` give a run a hard stop: once a
+  turn and its tool results are complete and the budget is spent, no further provider request is
+  made. The stop is recorded as `run.budget_exceeded` and the run reports `stop reason: budget`.
+  Because the check happens after the tool results, the transcript never ends on an unanswered tool
+  call. `--cost-input` and `--cost-output` (USD per million tokens) price the model, without which
+  a run reports no cost at all.
 - **Memory** (`packages/memory`) — project and user instructions (`AGENTS.override.md` or
   `AGENTS.md`, one per directory from the project root down to the working directory, plus
   `~/.anvil/AGENTS.md`) are replayed into the system prompt under a byte budget that the most
@@ -157,6 +163,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --conte
 # keep the whole prefix cached for an hour, or send no breakpoints at all
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --cache-ttl long
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-prompt-cache
+
+# stop the run once it has spent 50k tokens, or a dollar at the model's price
+pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-tokens 50000
+pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-cost 1 --cost-input 3 --cost-output 15
 ```
 
 Protocol translation, without the kernel:

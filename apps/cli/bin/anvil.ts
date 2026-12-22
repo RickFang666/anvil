@@ -4,7 +4,7 @@ import { defaultAccounts, startGateway } from "@anvil/gateway";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
-import { runPrompt } from "@anvil/server";
+import { runPrompt, type RunBudget, type RunModelCost } from "@anvil/server";
 import { eventFileFor, listSessions, readEvents, resolveSessionFile } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
 
@@ -20,6 +20,8 @@ Usage:
               [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
               [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
               [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp]
+              [--budget-tokens <tokens>] [--budget-cost <usd>]
+              [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
@@ -70,6 +72,27 @@ function cacheTtlFlag(flags: Record<string, string>): "short" | "long" | undefin
 	return value;
 }
 
+function budgetFlags(flags: Record<string, string>): RunBudget | undefined {
+	const tokens = flags["budget-tokens"];
+	if (tokens !== undefined && !/^\d+$/.test(tokens)) throw new Error(`invalid --budget-tokens ${tokens}`);
+	const cost = flags["budget-cost"];
+	if (cost !== undefined && !/^\d+(\.\d+)?$/.test(cost)) throw new Error(`invalid --budget-cost ${cost}`);
+	if (tokens === undefined && cost === undefined) return undefined;
+	return {
+		...(tokens === undefined ? {} : { maxTokens: Number(tokens) }),
+		...(cost === undefined ? {} : { maxCostUsd: Number(cost) }),
+	};
+}
+
+function modelCostFlags(flags: Record<string, string>): RunModelCost | undefined {
+	const input = flags["cost-input"];
+	if (input !== undefined && !/^\d+(\.\d+)?$/.test(input)) throw new Error(`invalid --cost-input ${input}`);
+	const output = flags["cost-output"];
+	if (output !== undefined && !/^\d+(\.\d+)?$/.test(output)) throw new Error(`invalid --cost-output ${output}`);
+	if (input === undefined && output === undefined) return undefined;
+	return { input: Number(input ?? 0), output: Number(output ?? 0) };
+}
+
 async function gateway(flags: Record<string, string>): Promise<void> {
 	const port = Number(flags.port ?? "8787");
 	if (!Number.isInteger(port) || port < 0) throw new Error(`invalid --port ${flags.port}`);
@@ -116,6 +139,8 @@ async function run(flags: Record<string, string>): Promise<void> {
 	const cacheTtl = cacheTtlFlag(flags);
 	const promptCache =
 		flags["no-prompt-cache"] === "true" ? false : cacheTtl === undefined ? undefined : { retention: cacheTtl };
+	const budget = budgetFlags(flags);
+	const modelCost = modelCostFlags(flags);
 	const result = await runPrompt({
 		cwd,
 		prompt,
@@ -138,6 +163,8 @@ async function run(flags: Record<string, string>): Promise<void> {
 		...(compaction === undefined ? {} : { compaction }),
 		...(flags["no-deferral"] === "true" ? { deferTools: false } : {}),
 		...(promptCache === undefined ? {} : { promptCache }),
+		...(budget === undefined ? {} : { budget }),
+		...(modelCost === undefined ? {} : { modelCost }),
 		...(flags["no-delegate"] === "true" ? { delegate: false } : {}),
 		...(flags["no-mcp"] === "true" ? { mcp: false } : {}),
 		onTextDelta: (delta) => process.stdout.write(delta),
@@ -166,6 +193,11 @@ async function run(flags: Record<string, string>): Promise<void> {
 	}
 	console.error(`[anvil] permission mode: ${result.permissionMode}`);
 	if (result.compactions > 0) console.error(`[anvil] compacted the transcript ${result.compactions} time(s)`);
+	if (result.budgetStop !== undefined) {
+		const { limit, spent, limitValue } = result.budgetStop;
+		const unit = limit === "tokens" ? "tokens" : "USD";
+		console.error(`[anvil] budget reached: spent ${spent} ${unit} of ${limitValue} ${unit}`);
+	}
 	for (const denial of result.permissionDenials) {
 		console.error(`[anvil] denied ${denial.tool} (${denial.effect}): ${denial.reason}`);
 	}
@@ -223,6 +255,8 @@ function describeEvent(event: DomainEvent): string {
 			return `${event.entry.kind} ${event.entry.id}`;
 		case "run.started":
 			return event.prompt.replaceAll(/\s+/g, " ").slice(0, 80);
+		case "run.budget_exceeded":
+			return `${event.limit} ${event.spent} of ${event.limitValue}`;
 		case "run.finished":
 			return event.error === undefined ? event.stopReason : `${event.stopReason}: ${event.error}`;
 		case "tool.started":

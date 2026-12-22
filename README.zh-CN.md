@@ -40,6 +40,10 @@ prompt 缓存断点、事件日志，以及记忆、Skills、代码模式、扩�
   可以回放，崩溃留下的撕裂末行会在下次打开会话时修复。
 - **用量** —— 每次运行都会汇报自己花掉的 token 与成本（按本次产生的 assistant 消息累加），每条 assistant
   消息的用量也留在会话文件里。
+- **预算** —— `--budget-tokens <tokens>` 与 `--budget-cost <usd>` 给一次运行加上硬停：某一轮及其工具结果
+  全部完成、预算也已花掉时，不再发起下一次 provider 请求。停下的原因会记成 `run.budget_exceeded` 事件，
+  运行汇报 `stop reason: budget`。因为检查发生在工具结果之后，会话记录永远不会停在没有回答的工具调用上。
+  `--cost-input` 与 `--cost-output`（每百万 token 的美元单价）给模型定价，不给的话运行不会汇报任何成本。
 - **记忆**（`packages/memory`）—— 项目与用户指令（从项目根到当前目录，每层取 `AGENTS.override.md`
   或 `AGENTS.md`，再加上 `~/.anvil/AGENTS.md`）按字节预算回放进 system prompt，越具体的文档越优先；
   `remember` 工具把长期有效的结论追加到 `.anvil/memory.md`。
@@ -135,6 +139,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --conte
 # 让整个前缀缓存一小时，或者完全不打断点
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --cache-ttl long
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-prompt-cache
+
+# 花掉 5 万 token 就停，或者按模型单价花掉一美元就停
+pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-tokens 50000
+pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-cost 1 --cost-input 3 --cost-output 15
 ```
 
 只验证协议转换，不启动内核：

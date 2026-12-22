@@ -54,6 +54,29 @@ const SYSTEM_PROMPT = `You are Anvil, a coding agent working inside a workspace 
 Use the read, write, edit, and bash tools to inspect and change files. Read before you edit, keep
 changes minimal, and answer with a short summary of what you did once the work is done.`;
 
+/** What a run may spend before it stops. Either limit may be left out. */
+export interface RunBudget {
+	/** Stop once the run has spent this many tokens. */
+	maxTokens?: number;
+	/** Stop once the run has spent this many US dollars. */
+	maxCostUsd?: number;
+}
+
+/** Which limit stopped the run, and what it had spent when it did. */
+export interface BudgetStop {
+	limit: "tokens" | "cost";
+	spent: number;
+	limitValue: number;
+}
+
+/** USD per million tokens. Without it a run reports no cost and a cost budget never triggers. */
+export interface RunModelCost {
+	input: number;
+	output: number;
+	cacheRead?: number;
+	cacheWrite?: number;
+}
+
 export interface RunOptions {
 	cwd: string;
 	prompt: string;
@@ -91,6 +114,10 @@ export interface RunOptions {
 	compaction?: boolean | { reserveTokens?: number; keepRecentTokens?: number };
 	/** Mark prompt cache breakpoints on the request. Default: on, with the 5 minute TTL. */
 	promptCache?: boolean | { retention?: "short" | "long" };
+	/** Hard stop for this run: no further provider request once it is spent. */
+	budget?: RunBudget;
+	/** Price of the model's tokens, so usage carries a cost and a cost budget can trigger. */
+	modelCost?: RunModelCost;
 	/** Context window the model is planned against. Default: 200000. */
 	contextWindow?: number;
 	/** Sub-agents in git worktrees. Default: on when the workspace is inside a git repository. */
@@ -144,6 +171,8 @@ export interface RunResult {
 	usage: Usage;
 	/** How many times the run replaced old turns with a summary. */
 	compactions: number;
+	/** Set when the run stopped because it reached its budget. */
+	budgetStop?: BudgetStop;
 	/** True when the run continued a session that already existed. */
 	resumed: boolean;
 	/** The event log next to the session file, when the run wrote one. */
@@ -168,7 +197,12 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		provider: "anvil-gateway",
 		baseUrl: options.gatewayUrl,
 		input: ["text"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		cost: {
+			input: options.modelCost?.input ?? 0,
+			output: options.modelCost?.output ?? 0,
+			cacheRead: options.modelCost?.cacheRead ?? 0,
+			cacheWrite: options.modelCost?.cacheWrite ?? 0,
+		},
 		reasoning: false,
 		contextWindow: options.contextWindow ?? 200_000,
 		maxTokens: 4096,
@@ -380,6 +414,22 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	if (options.codemode !== false) exposed.push(applyPolicy(createCodemodeTool({ tools: [...exposed] }), policy));
 
 	const history = session.messages();
+	let text = "";
+	let usage = emptyUsage();
+	let compactions = 0;
+	let budgetStop: BudgetStop | undefined;
+
+	const exceededBudget = (): BudgetStop | undefined => {
+		const { maxTokens, maxCostUsd } = options.budget ?? {};
+		if (maxTokens !== undefined && usage.totalTokens >= maxTokens) {
+			return { limit: "tokens", spent: usage.totalTokens, limitValue: maxTokens };
+		}
+		if (maxCostUsd !== undefined && usage.cost.total >= maxCostUsd) {
+			return { limit: "cost", spent: usage.cost.total, limitValue: maxCostUsd };
+		}
+		return undefined;
+	};
+
 	const agent = new Agent({
 		initialState: {
 			model,
@@ -388,14 +438,19 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 			...(history.length === 0 ? {} : { messages: history }),
 		},
 		streamFn,
+		// The budget is checked once a turn and its tool results are complete, so the transcript
+		// never ends on an unanswered tool call.
+		finishTurn: () => {
+			const stop = budgetStop ?? exceededBudget();
+			if (stop === undefined) return undefined;
+			budgetStop = stop;
+			session.emit({ type: "run.budget_exceeded", ...stop });
+			return { action: "end" };
+		},
 	});
 
 	const abort = (): void => agent.abort();
 	options.signal?.addEventListener("abort", abort, { once: true });
-
-	let text = "";
-	let usage = emptyUsage();
-	let compactions = 0;
 
 	/** A one-turn agent with no tools: the model writes the handoff note the session keeps. */
 	const summarize = async (dropped: TranscriptEntry[]): Promise<string | undefined> => {
@@ -448,8 +503,11 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 			await session.appendMessage(event.message as Message);
 		}
 		// Only a turn that ended without a tool call may be compacted: nothing is in flight then.
+		// A turn that already spent the budget is not summarized either: that would cost more.
 		if (
 			options.compaction !== false &&
+			budgetStop === undefined &&
+			exceededBudget() === undefined &&
 			event.type === "message_end" &&
 			event.message.role === "assistant" &&
 			!event.message.content.some((part) => part.type === "toolCall")
@@ -491,7 +549,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	}
 
 	const last = agent.state.messages.toReversed().find((message) => message.role === "assistant");
-	const stopReason = last?.role === "assistant" ? last.stopReason : "unknown";
+	const stopReason = budgetStop !== undefined ? "budget" : last?.role === "assistant" ? last.stopReason : "unknown";
 	const error = last?.role === "assistant" ? last.errorMessage : undefined;
 	session.emit({
 		type: "run.finished",
@@ -517,6 +575,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		permissionDenials,
 		usage,
 		compactions,
+		...(budgetStop === undefined ? {} : { budgetStop }),
 		resumed: options.resume !== undefined,
 		...(session.eventsFile === undefined ? {} : { eventsFile: session.eventsFile }),
 		...(meta.forkedFrom === undefined ? {} : { forkedFrom: meta.forkedFrom }),

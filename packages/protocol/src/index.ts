@@ -67,6 +67,12 @@ export type DomainEvent =
 	  })
 	| (DomainEventBase & { type: "session.entry"; entry: SessionEntry })
 	| (DomainEventBase & { type: "run.started"; prompt: string })
+	| (DomainEventBase & {
+			type: "run.budget_exceeded";
+			limit: "tokens" | "cost";
+			spent: number;
+			limitValue: number;
+	  })
 	| (DomainEventBase & { type: "run.finished"; stopReason: string; error?: string })
 	| (DomainEventBase & { type: "tool.started"; tool: string; toolCallId: string })
 	| (DomainEventBase & {
