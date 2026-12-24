@@ -49,7 +49,7 @@ function accountOf(
 	if (typeof protocol !== "string" || !isUpstreamProtocol(protocol)) {
 		fail(
 			`account "${id}" has an unknown protocol ${JSON.stringify(protocol)}; expected anthropic-messages, ` +
-				"openai-chat-completions, openai-responses or gemini-generate-content",
+				"openai-chat-completions, openai-responses, gemini-generate-content or bedrock-converse",
 		);
 	}
 	const baseUrl = requiredString(raw.baseUrl, `account "${id}" needs a baseUrl`);

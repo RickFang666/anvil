@@ -14,6 +14,7 @@ import {
 	toAnthropicRequest,
 	toAnthropicResponse,
 } from "./anthropic.ts";
+import { bedrockPath, fromBedrockResponse, parseBedrockStream, toBedrockRequest } from "./bedrock.ts";
 import { fromGeminiResponse, GeminiStreamDecoder, geminiPath, toGeminiRequest } from "./gemini.ts";
 import {
 	fromOpenAIChatRequest,
@@ -31,12 +32,13 @@ import {
 	toOpenAIResponsesRequest,
 	toOpenAIResponsesResponse,
 } from "./openai-responses.ts";
-import type { SSEEvent } from "./sse.ts";
+import { parseSSE, type SSEEvent } from "./sse.ts";
+import { endpointUrl } from "./urls.ts";
 
 export type WireProtocolId = "anthropic-messages" | "openai-chat-completions" | "openai-responses";
 
 /** Every protocol an upstream account can speak, the client protocols included. */
-export type UpstreamProtocolId = WireProtocolId | "gemini-generate-content";
+export type UpstreamProtocolId = WireProtocolId | "gemini-generate-content" | "bedrock-converse";
 
 export type WireEndpoint = "messages" | "chat/completions" | "responses";
 
@@ -57,20 +59,22 @@ export interface UpstreamAdapter {
 	/** How the API key is presented. */
 	readonly auth: WireAuth;
 	/** Headers every request of this protocol needs, beyond content type and auth. */
-	readonly headers: Record<string, string>;
-	/** Path appended to the provider's base URL. Gemini names the model and the streaming mode here. */
-	path(request: CanonicalRequest): string;
+	headers(request: CanonicalRequest): Record<string, string>;
+	/** The URL a request goes to. Gemini and Bedrock name the model and the streaming mode in it. */
+	url(baseUrl: string, request: CanonicalRequest): string;
 	/** A canonical request into the body this protocol sends. */
 	buildBody(request: CanonicalRequest): unknown;
 	/** This protocol's response body into a canonical response. */
 	parseResponse(body: unknown): CanonicalResponse;
-	createDecoder(): WireStreamDecoder;
+	/** Canonical events of a streaming response, however the protocol frames it. */
+	stream(body: ReadableStream<Uint8Array>): AsyncGenerator<CanonicalStreamEvent>;
 }
 
 export interface WireAdapter extends UpstreamAdapter {
 	readonly id: WireProtocolId;
 	/** Path appended to the provider's base URL. */
 	readonly endpoint: WireEndpoint;
+	createDecoder(): WireStreamDecoder;
 	/** This protocol's request body into a canonical request. Throws `WireFormatError` when malformed. */
 	parseRequest(body: unknown): CanonicalRequest;
 	/** A canonical response into the body this protocol answers with. */
@@ -84,9 +88,31 @@ function errorType(status: number): string {
 	return status === 400 ? "invalid_request_error" : "api_error";
 }
 
-/** A wire adapter answers at a fixed path, so its `path` is its endpoint. */
-function atEndpoint(adapter: Omit<WireAdapter, "path">): WireAdapter {
-	return { ...adapter, path: () => adapter.endpoint };
+/** Server-Sent Events into canonical events, through a fresh decoder per response. */
+function sseStream(
+	create: () => WireStreamDecoder,
+): (body: ReadableStream<Uint8Array>) => AsyncGenerator<CanonicalStreamEvent> {
+	return async function* (body) {
+		const decoder = create();
+		for await (const frame of parseSSE(body)) {
+			for (const event of decoder.push(frame)) yield event;
+		}
+		for (const event of decoder.flush()) yield event;
+	};
+}
+
+interface WireAdapterSpec extends Omit<WireAdapter, "url" | "headers" | "stream"> {
+	headers: Record<string, string>;
+}
+
+/** A wire adapter answers at a fixed path over SSE, so its URL, headers and stream follow from that. */
+function atEndpoint(spec: WireAdapterSpec): WireAdapter {
+	return {
+		...spec,
+		headers: () => spec.headers,
+		url: (baseUrl) => endpointUrl(baseUrl, spec.endpoint),
+		stream: sseStream(spec.createDecoder),
+	};
 }
 
 const ADAPTERS: Record<WireProtocolId, WireAdapter> = {
@@ -136,11 +162,23 @@ const UPSTREAM_ADAPTERS: Record<UpstreamProtocolId, UpstreamAdapter> = {
 	"gemini-generate-content": {
 		id: "gemini-generate-content",
 		auth: "x-goog-api-key",
-		headers: {},
-		path: (request) => geminiPath(request.model, request.stream),
+		headers: () => ({}),
+		url: (baseUrl, request) => endpointUrl(baseUrl, geminiPath(request.model, request.stream)),
 		buildBody: toGeminiRequest,
 		parseResponse: fromGeminiResponse,
-		createDecoder: () => new GeminiStreamDecoder(),
+		stream: sseStream(() => new GeminiStreamDecoder()),
+	},
+	"bedrock-converse": {
+		id: "bedrock-converse",
+		auth: "bearer",
+		headers: (request) => ({
+			accept: request.stream ? "application/vnd.amazon.eventstream" : "application/json",
+		}),
+		url: (baseUrl, request) =>
+			`${baseUrl.replace(/\/+$/, "")}/${bedrockPath(request.model, request.stream)}`,
+		buildBody: toBedrockRequest,
+		parseResponse: fromBedrockResponse,
+		stream: parseBedrockStream,
 	},
 };
 

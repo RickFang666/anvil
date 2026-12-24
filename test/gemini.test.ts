@@ -274,8 +274,8 @@ describe("upstream adapters", () => {
 
 		const adapter = upstreamAdapter("gemini-generate-content");
 		expect(adapter.auth).toBe("x-goog-api-key");
-		expect(adapter.path({ ...request, stream: true })).toBe(
-			"models/gemini-2.5-pro:streamGenerateContent?alt=sse",
+		expect(adapter.url("https://generativelanguage.googleapis.com/v1beta", { ...request, stream: true })).toBe(
+			"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse",
 		);
 	});
 

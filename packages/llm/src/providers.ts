@@ -81,6 +81,13 @@ export const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
 		baseUrl: "https://generativelanguage.googleapis.com/v1beta",
 		apiKeyEnv: "GEMINI_API_KEY",
 	},
+	bedrock: {
+		id: "bedrock",
+		protocol: "bedrock-converse",
+		// Bedrock is regional: point the base URL at the region the models are enabled in.
+		baseUrl: "https://bedrock-runtime.us-east-1.amazonaws.com",
+		apiKeyEnv: "AWS_BEARER_TOKEN_BEDROCK",
+	},
 };
 
 /** The preset for a provider id, or undefined when no preset carries that name. */

@@ -13,6 +13,7 @@ export * from "./vendor/transform-messages.ts";
 export * from "./vendor/validation.ts";
 export * from "./wire/access.ts";
 export * from "./wire/anthropic.ts";
+export * from "./wire/bedrock.ts";
 export * from "./wire/gemini.ts";
 export * from "./wire/openai-chat.ts";
 export * from "./wire/openai-responses.ts";

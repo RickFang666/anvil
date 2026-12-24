@@ -21,29 +21,24 @@ presets, the interactive `anvil chat`, the local web UI (`anvil ui`), `anvil exp
 and `anvil diff` (every path a session
 changed, as a unified diff). The ACP agent (`anvil acp`, protocol version 1) lets an editor open
 sessions, stream every message and tool call, ask for permission and replay a stored session. An
-upstream account can also speak Gemini `generateContent`, through the gateway or through
-`--provider gemini`.
+upstream account can also speak Gemini `generateContent` or Bedrock Converse, through the gateway or
+through `--provider gemini` and `--provider bedrock`.
 [README.md](README.md) describes each of them.
 
 ## Next
 
-### 1. More wire protocols
-
-Gemini `generateContent` now works on the upstream side. The adapter registry gains Bedrock Converse
-the same way, so that endpoint works without a translation proxy in between.
-
-### 2. A published package on npm
+### 1. A published package on npm
 
 Turn the workspace into packages that can be installed on their own: `@anvil/gateway`, `@anvil/server`,
 `@anvil/llm` and `@anvil/session` as libraries, with the CLI on top of them, so the gateway and the
 kernel can be used outside this repository.
 
-### 3. A full web UI
+### 2. A full web UI
 
 React and Vite in place of the single page `anvil ui` serves today: a file tree, a diff view, a
 terminal and cost charts, on the same JSON API and the same run stream.
 
-### 4. ACP file and terminal delegation
+### 3. ACP file and terminal delegation
 
 `anvil acp` reads, writes and runs in the workspace itself and reports each tool call with its
 locations and text. The next step hands those to a client that advertises `fs` and `terminal`, so an

@@ -7,8 +7,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import {
 	authHeaders,
-	endpointUrl,
-	parseSSE,
 	upstreamAdapter,
 	WireFormatError,
 	wireAdapter,
@@ -95,15 +93,15 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 }
 
 function upstreamUrl(account: GatewayAccount, request: CanonicalRequest): string {
-	return endpointUrl(account.baseUrl, upstreamAdapter(account.protocol).path(request));
+	return upstreamAdapter(account.protocol).url(account.baseUrl, request);
 }
 
-function upstreamHeaders(account: GatewayAccount, stream: boolean): Record<string, string> {
+function upstreamHeaders(account: GatewayAccount, request: CanonicalRequest): Record<string, string> {
 	const adapter = upstreamAdapter(account.protocol);
 	return {
 		"content-type": "application/json",
-		accept: stream ? "text/event-stream" : "application/json",
-		...adapter.headers,
+		accept: request.stream ? "text/event-stream" : "application/json",
+		...adapter.headers(request),
 		...account.headers,
 		...authHeaders(account.auth ?? adapter.auth, account.apiKey),
 	};
@@ -125,7 +123,6 @@ async function pipeStream(
 		res.end();
 		return;
 	}
-	const decoder = upstreamAdapter(upstreamProtocol).createDecoder();
 	const encoder = wireAdapter(clientProtocol).createEncoder();
 	const write = (event: CanonicalStreamEvent): void => {
 		if (event.type === "usage") onUsage?.(event.usage);
@@ -133,10 +130,7 @@ async function pipeStream(
 		const frame = encoder.encode(event);
 		if (frame.length > 0) res.write(frame);
 	};
-	for await (const frame of parseSSE(upstream.body)) {
-		for (const event of decoder.push(frame)) write(event);
-	}
-	for (const event of decoder.flush()) write(event);
+	for await (const event of upstreamAdapter(upstreamProtocol).stream(upstream.body)) write(event);
 	res.end();
 }
 
@@ -264,7 +258,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				try {
 					upstream = await fetchFn(upstreamUrl(account, canonical), {
 						method: "POST",
-						headers: upstreamHeaders(account, canonical.stream),
+						headers: upstreamHeaders(account, canonical),
 						body: JSON.stringify(upstreamAdapter(account.protocol).buildBody(canonical)),
 					});
 				} catch (error) {

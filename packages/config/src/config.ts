@@ -114,7 +114,9 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 		case "protocol":
 			return typeof value === "string" && isUpstreamProtocol(value)
 				? value
-				: fail("anthropic-messages, openai-chat-completions, openai-responses, or gemini-generate-content");
+				: fail(
+						"anthropic-messages, openai-chat-completions, openai-responses, gemini-generate-content, or bedrock-converse",
+					);
 		case "provider":
 			return typeof value === "string" && providerPreset(value) !== undefined
 				? value

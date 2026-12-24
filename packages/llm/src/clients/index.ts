@@ -18,7 +18,7 @@ import type {
 import { mergeClientIdentity, ANVIL_ATTRIBUTION, getIdentityHeaders } from "../identity.ts";
 import { AssistantMessageEventStream as EventStream } from "../vendor/event-stream.ts";
 import { ToolCallArgumentsStream } from "../vendor/streaming-json.ts";
-import { transcriptToCanonical, type CanonicalStreamEvent, type CanonicalUsage } from "../canonical.ts";
+import { transcriptToCanonical, type CanonicalRequest, type CanonicalStreamEvent, type CanonicalUsage } from "../canonical.ts";
 import {
 	DEFAULT_MAX_RETRIES,
 	isRetryableError,
@@ -27,8 +27,6 @@ import {
 	waitFor,
 	type RetryOptions,
 } from "../retry.ts";
-import { endpointUrl } from "../wire/urls.ts";
-import { parseSSE } from "../wire/sse.ts";
 import {
 	authHeaders,
 	upstreamAdapter,
@@ -89,10 +87,10 @@ async function run(
 		const fetchFn = streamOptions?.fetch ?? globalThis.fetch;
 		const sent = await send(
 			fetchFn,
-			endpointUrl(model.baseUrl, adapter.path(request)),
+			adapter.url(model.baseUrl, request),
 			{
 				method: "POST",
-				headers: buildHeaders(adapter, options, model, streamOptions),
+				headers: buildHeaders(adapter, options, model, streamOptions, request),
 				body: JSON.stringify(adapter.buildBody(request)),
 				...(streamOptions?.signal === undefined ? {} : { signal: streamOptions.signal }),
 			},
@@ -104,11 +102,9 @@ async function run(
 			return;
 		}
 		const response = sent.response;
-		const decoder = adapter.createDecoder();
-		for await (const frame of parseSSE(response.body as ReadableStream<Uint8Array>)) {
-			for (const event of decoder.push(frame)) writer.handle(event);
+		for await (const event of adapter.stream(response.body as ReadableStream<Uint8Array>)) {
+			writer.handle(event);
 		}
-		for (const event of decoder.flush()) writer.handle(event);
 		writer.finishIfPending();
 	} catch (error) {
 		writer.fail(error instanceof Error ? error.message : String(error), streamOptions?.signal?.aborted === true);
@@ -171,11 +167,12 @@ function buildHeaders(
 	options: StreamFnOptions,
 	model: Model<Api>,
 	streamOptions: SimpleStreamOptions | undefined,
+	request: CanonicalRequest,
 ): Record<string, string> {
 	const headers: Record<string, string> = {
 		"content-type": "application/json",
 		accept: "text/event-stream",
-		...adapter.headers,
+		...adapter.headers(request),
 		...options.headers,
 	};
 	if (streamOptions?.apiKey !== undefined) {
