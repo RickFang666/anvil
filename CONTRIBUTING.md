@@ -50,7 +50,8 @@ A new capability is a new package under `packages/`, wired into `packages/server
 
 ## Conventions
 
-- TypeScript in strict mode, ES modules, `.ts` extensions in relative imports, no build step.
+- TypeScript in strict mode, ES modules, `.ts` extensions in relative imports, no build step for
+  development: `pnpm build` only emits the `dist` a published package ships.
 - Tabs for indentation, double quotes, semicolons, named exports.
 - Comments explain why, not what. A comment that repeats the code is deleted in review.
 - No new runtime dependency without an issue first; the kernel stays small.

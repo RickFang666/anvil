@@ -376,6 +376,21 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
 | `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
+## 构建与发布
+
+每个包在开发时都直接用 TypeScript 源码，发布时则用 `pnpm build` 输出的 JavaScript 与类型声明，
+它们落在各自的 `dist` 里：
+
+```bash
+pnpm build                                  # 每个包生成 dist/src/*.js 与 *.d.ts，以及随代码一起发布的文件
+pnpm -r pack --pack-destination .tmp-pack   # 每个包一个 tarball，里面是它的 dist 与清单
+pnpm -r publish                             # 维护者的步骤，需要 npm 账号
+```
+
+每个清单里的 `publishConfig` 把 `exports` 与 `bin` 指向 `dist` 并把包标成公开，所以 tarball 里装的是
+构建产物而不是源码，而工作区内部仍然导入 `src`。每个包都会对照它依赖的包的声明来做类型检查，所以
+构建顺序跟随工作区依赖。漏掉这份清单的新包会让 `test/packaging.test.ts` 失败。
+
 ## 参与贡献
 
 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md) 覆盖环境搭建、包结构、代码约定，以及每次 push 与 PR 上

@@ -49,7 +49,7 @@ pnpm anvil run --cwd .tmp-dev --prompt "create hello.ts then read it back"   # �
 
 ## 约定
 
-- TypeScript 严格模式、ES 模块、相对导入写 `.ts` 后缀、没有构建步骤。
+- TypeScript 严格模式、ES 模块、相对导入写 `.ts` 后缀、开发时没有构建步骤：`pnpm build` 只产出发布用的 `dist`。
 - 缩进用 Tab，双引号，分号，具名导出。
 - 注释写“为什么”，不写“是什么”；重复代码的注释会在评审里被删掉。
 - 没有先开 issue 就不要新增运行时依赖，内核要保持小。

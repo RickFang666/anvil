@@ -427,6 +427,23 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
 | `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
+## Build and publish
+
+Every package develops against its TypeScript sources and publishes the JavaScript and the type
+declarations that `pnpm build` emits into its own `dist`:
+
+```bash
+pnpm build                                  # dist/src/*.js and *.d.ts per package, plus the files a package ships beside its code
+pnpm -r pack --pack-destination .tmp-pack   # one tarball per package, each with its dist and its manifest
+pnpm -r publish                             # the maintainer's step, with an npm account
+```
+
+The `publishConfig` of each manifest points `exports` and `bin` at `dist` and marks the package
+public, so a tarball carries the build and not the sources while the workspace keeps importing
+`src`. Each package is built against the declarations of the packages it depends on, so the build
+order follows the workspace dependencies. `test/packaging.test.ts` fails when a package is added
+without that manifest.
+
 ## Contributing
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers the setup, the package layout, the conventions and what CI

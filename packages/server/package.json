@@ -1,7 +1,6 @@
 {
 	"name": "@anvil/server",
 	"version": "0.1.0",
-	"private": true,
 	"type": "module",
 	"license": "MIT",
 	"exports": {
@@ -29,5 +28,17 @@
 		"@anvil/skills": "workspace:*",
 		"@anvil/tools": "workspace:*",
 		"@anvil/worktrees": "workspace:*"
+	},
+	"files": [
+		"dist"
+	],
+	"publishConfig": {
+		"access": "public",
+		"exports": {
+			".": {
+				"types": "./dist/src/index.d.ts",
+				"default": "./dist/src/index.js"
+			}
+		}
 	}
 }

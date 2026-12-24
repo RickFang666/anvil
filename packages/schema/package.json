@@ -1,7 +1,6 @@
 {
 	"name": "@anvil/schema",
 	"version": "0.1.0",
-	"private": true,
 	"type": "module",
 	"license": "MIT",
 	"sideEffects": false,
@@ -13,6 +12,22 @@
 		"./formats": {
 			"types": "./src/formats/index.ts",
 			"default": "./src/formats/index.ts"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"publishConfig": {
+		"access": "public",
+		"exports": {
+			".": {
+				"types": "./dist/src/index.d.ts",
+				"default": "./dist/src/index.js"
+			},
+			"./formats": {
+				"types": "./dist/src/formats/index.d.ts",
+				"default": "./dist/src/formats/index.js"
+			}
 		}
 	}
 }

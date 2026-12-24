@@ -1,7 +1,6 @@
 {
 	"name": "@anvil/gateway",
 	"version": "0.1.0",
-	"private": true,
 	"type": "module",
 	"license": "MIT",
 	"exports": {
@@ -13,5 +12,17 @@
 	"dependencies": {
 		"@anvil/llm": "workspace:*",
 		"@anvil/protocol": "workspace:*"
+	},
+	"files": [
+		"dist"
+	],
+	"publishConfig": {
+		"access": "public",
+		"exports": {
+			".": {
+				"types": "./dist/src/index.d.ts",
+				"default": "./dist/src/index.js"
+			}
+		}
 	}
 }

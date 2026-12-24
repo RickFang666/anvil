@@ -20,17 +20,14 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 工具调用、发起权限询问并回放已保存的会话；声明了 `fs.readTextFile`、`fs.writeTextFile` 或 `terminal`
 的客户端还会用自己的缓冲区、自己的文件历史与自己的终端来支撑这次运行。上游账户现在也可以说 Gemini
 `generateContent` 或 Bedrock
-Converse，走网关或 `--provider gemini`、`--provider bedrock` 都能直连。每一项的说明见
+Converse，走网关或 `--provider gemini`、`--provider bedrock` 都能直连。每个包还会构建出自己的 `dist`，
+并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
+每一项的说明见
 [README.zh-CN.md](README.zh-CN.md)。
 
 ## 下一步
 
-### 1. 发布到 npm
-
-把工作区拆成可以单独安装的包：`@anvil/gateway`、`@anvil/server`、`@anvil/llm` 与 `@anvil/session`
-作为库，CLI 架在它们之上，这样网关与内核可以脱离本仓库使用。
-
-### 2. 完整 Web UI
+### 1. 完整 Web UI
 
 用 React + Vite 取代现在 `anvil ui` 的单页：文件树、diff 视图、终端与成本图表，沿用同一套 JSON API
 与同一条运行流。
@@ -46,6 +43,7 @@ Converse，走网关或 `--provider gemini`、`--provider bedrock` 都能直连�
 ## 首次公开推送之前
 
 - 创建 GitHub 仓库（`anvil`，名字被占用则用 `anvil-agent`）并推送 `main`。
+- 用 `pnpm -r publish` 发布各个包，这样就能从 npm 安装 `anvil`。
 - 给两份 README 补上 CI badge。
 - 检查没有任何提交带有署名 trailer。
 

@@ -24,18 +24,14 @@ sessions, stream every message and tool call, ask for permission and replay a st
 client that advertises `fs.readTextFile`, `fs.writeTextFile` or `terminal` backs the run with its own
 buffers, its own file history and its own terminal. An
 upstream account can also speak Gemini `generateContent` or Bedrock Converse, through the gateway or
-through `--provider gemini` and `--provider bedrock`.
+through `--provider gemini` and `--provider bedrock`. Every package also builds to its own `dist` and
+packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
+libraries and the CLI can be used outside this repository.
 [README.md](README.md) describes each of them.
 
 ## Next
 
-### 1. A published package on npm
-
-Turn the workspace into packages that can be installed on their own: `@anvil/gateway`, `@anvil/server`,
-`@anvil/llm` and `@anvil/session` as libraries, with the CLI on top of them, so the gateway and the
-kernel can be used outside this repository.
-
-### 2. A full web UI
+### 1. A full web UI
 
 React and Vite in place of the single page `anvil ui` serves today: a file tree, a diff view, a
 terminal and cost charts, on the same JSON API and the same run stream.
@@ -53,6 +49,7 @@ terminal and cost charts, on the same JSON API and the same run stream.
 ## Before the first public push
 
 - Create the GitHub repository (`anvil`, or `anvil-agent` when the name is taken) and push `main`.
+- Publish the packages with `pnpm -r publish`, so `anvil` can be installed from npm.
 - Add the CI badge to both READMEs.
 - Check that no commit carries an attribution trailer.
 
