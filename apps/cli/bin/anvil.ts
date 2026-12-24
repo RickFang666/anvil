@@ -35,6 +35,7 @@ import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from
 import type { DomainEvent } from "@anvil/protocol";
 import { SandboxUnavailableError } from "@anvil/sandbox";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
+import { loadSubagents, subagentsDir } from "@anvil/subagents";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
 import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, transcriptUsage, watchDelegations, createSessionTools, type DelegationRecord, type TranscriptUsage } from "@anvil/session";
@@ -81,6 +82,7 @@ Usage:
               [--thinking enabled|disabled] [--thinking-budget <tokens>] [--safe-prompt true|false]
               [--random-seed <n>] [--parallel-tool-calls true|false] [--cached-content <name>]
   anvil commands [--cwd <dir>] [--json]
+  anvil subagents [--cwd <dir>] [--json]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
   anvil search <text> [--cwd <dir>] [--session-dir <dir>] [--limit <n>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
@@ -536,6 +538,26 @@ async function commandsCommand(flags: Record<string, string>): Promise<void> {
 		const usage = command.argumentHint === undefined ? `/${command.name}` : `/${command.name} ${command.argumentHint}`;
 		const description = command.description === "" ? "(no description)" : command.description;
 		console.log(`${usage.padEnd(20, " ")} ${(command.model ?? "-").padEnd(16, " ")} ${description}`);
+	}
+}
+
+/** The subagent profiles a project defines in `.anvil/subagents`, and what each one is for. */
+async function subagentsCommand(flags: Record<string, string>): Promise<void> {
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	const profiles = await loadSubagents(cwd);
+	if (flags.json === "true") {
+		console.log(JSON.stringify(profiles, null, 2));
+		return;
+	}
+	if (profiles.length === 0) {
+		console.log(`no subagents in ${subagentsDir(cwd)}: add one Markdown file per subagent`);
+		return;
+	}
+	console.log(`${"subagent".padEnd(20, " ")} ${"model".padEnd(16, " ")} ${"tools".padEnd(24, " ")} description`);
+	for (const profile of profiles) {
+		const description = profile.description === "" ? "(no description)" : profile.description;
+		const tools = profile.tools === undefined ? "all" : profile.tools.join(",");
+		console.log(`${profile.name.padEnd(20, " ")} ${(profile.model ?? "-").padEnd(16, " ")} ${tools.padEnd(24, " ")} ${description}`);
 	}
 }
 
@@ -1375,6 +1397,8 @@ async function main(): Promise<void> {
 		await chatCommand(flags);
 	} else if (command === "commands") {
 		await commandsCommand(flags);
+	} else if (command === "subagents") {
+		await subagentsCommand(flags);
 	} else if (command === "sessions") {
 		await sessions(flags);
 	} else if (command === "search") {

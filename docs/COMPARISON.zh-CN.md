@@ -211,6 +211,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | 双向 MCP，加上会话工具 | Claude Code 与 Codex 作为客户端，Goose 与 Crush 作为服务器 | `anvil mcp` 还会暴露 `session_list`、`session_read` 与 `session_search`，别的 agent 能读到某个会话做过什么 |
 | 记忆文件、Skills、钩子、扩展 | Claude Code、Codex、Gemini CLI、OpenCode | 同样四种形态，写在一个配置文件里，钩子只观察不拦截 |
 | 项目自定义斜杠命令 | Claude Code 的 `.claude/commands` | `.anvil/commands` 下每个命令一个 Markdown 文件：正文就是 prompt，`$ARGUMENTS` 与 `$1` 到 `$9` 取命令名后面敲的内容，front matter 可以指定模型，正文没点名的参数会追加在末尾，与内置命令重名的会被忽略并说明，`anvil commands` 列出项目定义了哪些命令 |
+| 项目自定义子代理档案 | Claude Code 的 `.claude/agents`、Codex 的自定义 agent | `.anvil/subagents` 下每份档案一个 Markdown 文件：正文会追加到子代理的 system prompt，front matter 可以指定模型与 `tools` 白名单，`delegate` 用 `subagent` 点名并在报告里写明用的是哪一份，`anvil subagents` 列出项目定义了哪些档案 |
 
 ## Anvil 还落后在哪里
 

@@ -68,6 +68,10 @@ provider 的切换按目标账户提供的模型过闸门。
 这一轮要跑的 prompt，正文里的 `$ARGUMENTS` 与 `$1` 到 `$9` 会换成命令名后面敲的内容。front matter 可以
 写 `description`、`argument-hint` 与 `model`；`/help` 与 Tab 把它们和内置命令列在一起，与内置命令重名的
 会被忽略并说明，`anvil commands [--json]` 打印项目定义了哪些命令。
+项目现在可以定义自己的子代理：`.anvil/subagents` 下每个 `.md` 文件就是一份档案，`delegate` 工具可以在
+`subagent` 里点名，文件名是档案名，正文会追加到子代理的 system prompt。front matter 可以写
+`description`、`model` 与 `tools` 白名单，所以一个 reviewer 可以只拿到 `read, grep`；委派报告会写明用的是
+哪份档案，`anvil subagents [--json]` 打印项目定义了哪些档案，点了不存在的名字会报错并列出已有的名字。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

@@ -236,6 +236,7 @@ gateway.
 | MCP in both directions, plus session tools | Claude Code and Codex as clients, Goose and Crush as servers | `anvil mcp` also serves `session_list`, `session_read` and `session_search`, so another agent can read what a session did |
 | Memory files, skills, hooks, extensions | Claude Code, Codex, Gemini CLI, OpenCode | The same four shapes, in one config file, with hooks that observe and never block |
 | Project slash commands | Claude Code's `.claude/commands` | One Markdown file per command under `.anvil/commands`: the body is the prompt, `$ARGUMENTS` and `$1` to `$9` take what was typed, front matter may name a model, arguments the body never names are appended, a name that collides with a built-in is ignored and said so, and `anvil commands` lists what a project defines |
+| Project subagent profiles | Claude Code's `.claude/agents`, Codex's custom agents | One Markdown file per profile under `.anvil/subagents`: the body is added to the sub-agent's system prompt, front matter may name a model and a `tools` allowlist, `delegate` takes the profile in `subagent` and says in its report which one ran, and `anvil subagents` lists what a project defines |
 
 ## Where Anvil is behind
 

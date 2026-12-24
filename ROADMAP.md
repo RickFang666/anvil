@@ -88,6 +88,12 @@ the file name is the name and the body is the prompt the turn runs, with `$ARGUM
 `argument-hint` and a `model`; `/help` and Tab list them beside the built-in commands, a name that
 collides with a built-in is ignored and said so, and `anvil commands [--json]` prints what a project
 defines.
+A project may now define subagents of its own: every `.md` file under `.anvil/subagents` is a
+profile the `delegate` tool may name in `subagent`, the file name is the name and the body is added
+to the sub-agent's system prompt. Front matter may carry a `description`, a `model` and a `tools`
+allowlist, so a reviewer can be given `read, grep` and nothing else; the report names the profile it
+ran, `anvil subagents [--json]` prints what a project defines, and a name nobody defined is refused
+with the names that exist.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

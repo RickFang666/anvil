@@ -235,6 +235,13 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   Tab list them beside the built-in ones, a name that collides with a built-in is ignored and said
   so, `anvil commands [--json]` prints what a project defines, and a file that cannot be read is
   refused by name.
+- **Subagents** (`packages/subagents`) — every `.md` file under a project's `.anvil/subagents` is a
+  profile the `delegate` tool may name in `subagent`: the file name is the name, the body is added to
+  the sub-agent's system prompt, and front matter may set `description`, `model` and `tools` (a
+  comma-separated allowlist, so a reviewer can be given `read, grep` and nothing else). The
+  delegation's report names the profile it ran, `anvil subagents [--json]` prints what a project
+  defines, and a file that cannot be read is refused by name. A profile shapes Anvil's own sub-agent
+  only, so it cannot be named next to an outside `agent`.
 - **Code mode** (`packages/codemode`) — the `code` tool runs a short program against the run's own
   tools (`await anvil.read(...)`, `console.log`, `return`), so a multi-step job costs one tool call
   instead of one per step. The program runs in a worker thread that is terminated when it runs out
@@ -386,6 +393,29 @@ What the person who asked for it said: $ARGUMENTS
 `/review feature/login` in a chat runs that prompt with `$1` and `$ARGUMENTS` filled in, on the
 model the file names. A command needs no front matter — the body alone is the prompt — and
 `anvil commands` lists every command a project defines.
+
+## Write a subagent
+
+```md
+<!-- .anvil/subagents/reviewer.md -->
+---
+description: Review a branch and say what is wrong
+model: claude-sonnet-4-5
+tools: read, grep
+---
+Only report what is wrong. Do not change a file.
+```
+
+The `delegate` tool can then name the profile, and the sub-agent runs with that model, those tools
+and those instructions:
+
+```json
+{ "task": "Review the branch against main", "subagent": "reviewer" }
+```
+
+A profile needs no front matter — the body alone is the instructions — and a profile without `tools`
+gets the run's whole tool set. `anvil subagents` lists what a project defines, and a name nobody
+defined is refused with the names that exist.
 
 ## Connect an MCP server
 
@@ -616,6 +646,10 @@ pnpm anvil chat --cwd .tmp-m0
 pnpm anvil commands --cwd .tmp-m0
 pnpm anvil commands --cwd .tmp-m0 --json
 
+# the subagent profiles the project defines in .anvil/subagents, and the same list as data
+pnpm anvil subagents --cwd .tmp-m0
+pnpm anvil subagents --cwd .tmp-m0 --json
+
 # a browser UI on http://127.0.0.1:8788: sessions, transcript, events and inline approvals
 pnpm anvil ui --cwd .tmp-m0
 
@@ -705,6 +739,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/deferral` | `tool_search` and `tool_call`, which keep a large tool catalog out of the request, plus provider-legal tool names. |
 | `@anvil/memory` | Project and user instructions, plus the `remember` tool and its notes file. |
 | `@anvil/skills` | Skill discovery, the system-prompt catalog, and the `skill` tool. |
+| `@anvil/subagents` | The subagent profiles a project defines: their front matter, their instructions, and the directory they live in. |
 | `@anvil/codemode` | The `code` tool: a program that calls the run's tools from a worker thread. |
 | `@anvil/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |
 | `@anvil/worktrees` | Git worktrees on `anvil/*` branches: create, list, merge, remove. |
@@ -718,7 +753,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil commands`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil commands`, `anvil subagents`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

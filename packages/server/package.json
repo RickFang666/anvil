@@ -28,6 +28,7 @@
 		"@anvil/schema": "workspace:*",
 		"@anvil/session": "workspace:*",
 		"@anvil/skills": "workspace:*",
+		"@anvil/subagents": "workspace:*",
 		"@anvil/tools": "workspace:*",
 		"@anvil/worktrees": "workspace:*"
 	},

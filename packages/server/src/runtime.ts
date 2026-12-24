@@ -75,6 +75,7 @@ import {
 	type DiscoverSkillsOptions,
 	renderSkillCatalog,
 } from "@anvil/skills";
+import { loadSubagents, type SubagentProfile } from "@anvil/subagents";
 import { createWorkspace, createWorkspaceTools, errorMessage, type WorkspaceHost } from "@anvil/tools";
 import { gitCommonDir, repoRoot } from "@anvil/worktrees";
 import { createOrchestrationTools } from "./orchestration.ts";
@@ -161,6 +162,8 @@ export interface RunOptions {
 	delegate?: boolean;
 	/** Outside agents the delegate tool may hand a worktree to, by name. */
 	agents?: Record<string, OutsideAgentConfig>;
+	/** The subagent profiles the delegate tool may name. Default: the project's `.anvil/subagents`. */
+	subagents?: boolean | readonly SubagentProfile[];
 	/** Record a checkpoint before every write and edit, so the run can be undone. Default: on. */
 	checkpoints?: boolean;
 	/** Who owns the workspace's files and shell, when it is not this process. */
@@ -181,6 +184,8 @@ export interface RunOptions {
 	onApproval?: Approver;
 	/** Effects of tools this run adds, for tools that do not declare one. */
 	toolEffects?: Record<string, ToolEffect>;
+	/** The only tools this run offers. A name no tool of the run carries is an error. */
+	tools?: readonly string[];
 	/** Replaces the built-in system prompt; memory and the skill catalog are still appended. */
 	systemPrompt?: string;
 	apiKey?: string;
@@ -487,24 +492,38 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	const worktrees: string[] = [];
 	const agents = options.agents ?? {};
 	if (options.delegate !== false && (await insideRepository(options.cwd))) {
+		const profiles: readonly SubagentProfile[] =
+			options.subagents === false
+				? []
+				: Array.isArray(options.subagents)
+					? (options.subagents as readonly SubagentProfile[])
+					: await loadSubagents(options.cwd);
 		tools.push(
 			...createOrchestrationTools({
 				cwd: options.cwd,
+				subagents: profiles,
 				run: async (input) => {
+					const profile = input.profile;
+					const systemPrompt =
+						profile === undefined
+							? options.systemPrompt
+							: `${options.systemPrompt ?? SYSTEM_PROMPT}\n\n${profile.instructions}`;
 					const result = await runPrompt({
 						cwd: input.cwd,
 						prompt: input.prompt,
 						...(options.gatewayUrl === undefined ? {} : { gatewayUrl: options.gatewayUrl }),
 						...(options.provider === undefined ? {} : { provider: options.provider }),
-						model: options.model,
+						model: profile?.model ?? options.model,
 						delegate: false,
+						subagents: false,
 						permissionMode,
 						permissionCeiling: permissionMode,
 						...(approve === undefined ? {} : { onApproval: approve }),
 						...(options.toolEffects === undefined ? {} : { toolEffects: options.toolEffects }),
 						...(options.protocol === undefined ? {} : { protocol: options.protocol }),
 						...(options.apiKey === undefined ? {} : { apiKey: options.apiKey }),
-						...(options.systemPrompt === undefined ? {} : { systemPrompt: options.systemPrompt }),
+						...(systemPrompt === undefined ? {} : { systemPrompt }),
+						...(profile?.tools === undefined ? {} : { tools: profile.tools }),
 						...(options.memory === undefined ? {} : { memory: options.memory }),
 						...(options.skills === undefined ? {} : { skills: options.skills }),
 						...(options.extensions === undefined ? {} : { extensions: options.extensions }),
@@ -567,6 +586,18 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		);
 	}
 
+	if (options.tools !== undefined) {
+		const offered = new Set(tools.map((tool) => tool.name));
+		const unknown = options.tools.filter((name) => !offered.has(name));
+		if (unknown.length > 0) {
+			throw new Error(
+				`unknown tool${unknown.length === 1 ? "" : "s"} ${unknown.map((name) => `"${name}"`).join(", ")}: this run offers ${[...offered].join(", ")}`,
+			);
+		}
+		const allowed = new Set(options.tools);
+		tools.splice(0, tools.length, ...tools.filter((tool) => allowed.has(tool.name)));
+	}
+
 	// Checkpointing wraps the tools before the policy gate, so a call the policy refuses leaves no
 	// checkpoint behind. A host that owns the files keeps its own history, and a local copy would
 	// not match what it wrote.
@@ -593,7 +624,8 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	if (hidden.length > 0) promptSections.push(renderDeferredPrompt(hidden));
 	const deferredTools = hidden.map((tool) => tool.name);
 	// The `code` tool is built from the exposed tools, so a program cannot reach past the policy.
-	if (options.codemode !== false) exposed.push(applyPolicy(createCodemodeTool({ tools: [...exposed] }), policy));
+	const wantsCode = options.tools === undefined || options.tools.includes("code");
+	if (options.codemode !== false && wantsCode) exposed.push(applyPolicy(createCodemodeTool({ tools: [...exposed] }), policy));
 
 	const history = session.messages();
 	let text = "";

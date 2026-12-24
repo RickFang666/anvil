@@ -2,12 +2,15 @@
  * Orchestration tools: a parent run hands a self-contained task to a sub-agent that works in its
  * own git worktree, then merges the result or throws it away. The sub-agent is Anvil's own kernel,
  * or an outside agent that speaks ACP, and in both cases it inherits no more authority than the
- * run that delegated. Several delegations asked for in one message run side by side.
+ * run that delegated. A subagent profile the project defines may fix the model, the tools and the
+ * instructions Anvil's own sub-agent works with. Several delegations asked for in one message run
+ * side by side.
  */
 
 import type { OutsideAgentConfig } from "@anvil/acp-client";
 import type { AgentTool } from "@anvil/agent-core";
 import { obj, opt, str } from "@anvil/schema";
+import type { SubagentProfile } from "@anvil/subagents";
 import { errorMessage, errorResult, textResult } from "@anvil/tools";
 import {
 	branchExists,
@@ -22,6 +25,8 @@ import {
 export interface SubRunInput {
 	cwd: string;
 	prompt: string;
+	/** The profile the delegation named: the model, the tools and the instructions the sub-agent works with. */
+	profile?: SubagentProfile;
 	signal?: AbortSignal;
 	onTextDelta?: (delta: string) => void;
 }
@@ -59,6 +64,8 @@ export interface OrchestrationOptions {
 	run: SubRun;
 	/** Outside agents the delegate tool may hand a worktree to, by name. */
 	agents?: Record<string, OutsideAgentConfig>;
+	/** The subagent profiles the delegate tool may name. */
+	subagents?: readonly SubagentProfile[];
 	/** Starts an outside agent. Without it, asking for one is refused. */
 	outside?: OutsideRun;
 	/** Called for every worktree a delegation creates. */
@@ -75,6 +82,12 @@ const delegateParameters = obj({
 		str({
 			description:
 				"Name of an outside agent to run instead of Anvil's own sub-agent. Omit it to use the built-in kernel.",
+		}),
+	),
+	subagent: opt(
+		str({
+			description:
+				"Name of a subagent profile this project defines: it fixes the model, the tools and the instructions Anvil's own sub-agent works with. Omit it to use the run's own.",
 		}),
 	),
 });
@@ -102,6 +115,7 @@ export interface DelegateDetails {
 	sessionId?: string;
 	stopReason?: string;
 	agent?: string;
+	subagent?: string;
 }
 
 export interface WorktreeDetails {
@@ -151,27 +165,37 @@ function createWorktreeQueue(): (repo: string, task: string, requested: string |
 	};
 }
 
-/** The delegate tool's own description, ending with the outside agents this run may start. */
-function delegateDescription(agents: Record<string, OutsideAgentConfig>): string {
+/** The delegate tool's own description, ending with what this run may hand a worktree to. */
+function delegateDescription(agents: Record<string, OutsideAgentConfig>, profiles: readonly SubagentProfile[]): string {
 	const base =
 		"Hand a self-contained task to a sub-agent that works in its own git worktree on its own branch, and get its final answer back. " +
 		"Use it for work that can proceed in parallel with yours or that would otherwise flood this context; the sub-agent cannot delegate further. " +
 		"Several delegate calls in one message run side by side, each in a worktree of its own. " +
 		"The worktree stays on disk: merge it with worktree_merge or throw it away with worktree_discard.";
-	const names = Object.entries(agents);
-	if (names.length === 0) return base;
-	const list = names.map(([name, agent]) => `  ${name}: ${agent.description ?? agent.command}`).join("\n");
-	return `${base}\nWith "agent" the task goes to an outside agent instead of Anvil's own kernel:\n${list}`;
+	const outside = Object.entries(agents);
+	const parts = [base];
+	if (outside.length > 0) {
+		const list = outside.map(([name, agent]) => `  ${name}: ${agent.description ?? agent.command}`).join("\n");
+		parts.push(`With "agent" the task goes to an outside agent instead of Anvil's own kernel:\n${list}`);
+	}
+	if (profiles.length > 0) {
+		const list = profiles
+			.map((profile) => `  ${profile.name}: ${profile.description === "" ? "(no description)" : profile.description}`)
+			.join("\n");
+		parts.push(`With "subagent" Anvil's own sub-agent takes the model, the tools and the instructions of a profile this project defines:\n${list}`);
+	}
+	return parts.join("\n");
 }
 
 function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof delegateParameters, DelegateDetails> {
 	const agents = options.agents ?? {};
+	const profiles = options.subagents ?? [];
 	const runOutside = options.outside;
 	const reserveWorktree = createWorktreeQueue();
 	return {
 		name: "delegate",
 		label: "Delegate",
-		description: delegateDescription(agents),
+		description: delegateDescription(agents, profiles),
 		parameters: delegateParameters,
 		executionMode: "parallel",
 		async execute(_toolCallId, params, signal, onUpdate) {
@@ -197,6 +221,27 @@ function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof del
 					return errorResult("This run cannot start outside agents.", { agent: agentName });
 				}
 			}
+			const profileName = params.subagent;
+			const profile = profileName === undefined ? undefined : profiles.find((entry) => entry.name === profileName);
+			if (profileName !== undefined) {
+				if (profile === undefined) {
+					const known = profiles.map((entry) => entry.name);
+					return errorResult(
+						`Unknown subagent "${profileName}". ${
+							known.length === 0
+								? "This project defines no subagents in .anvil/subagents."
+								: `Known subagents: ${known.join(", ")}.`
+						}`,
+						{ subagent: profileName },
+					);
+				}
+				if (agentName !== undefined) {
+					return errorResult(
+						`"agent" and "subagent" cannot both be named: a subagent profile only shapes Anvil's own sub-agent.`,
+						{ agent: agentName, subagent: profileName },
+					);
+				}
+			}
 			let worktree: Worktree;
 			try {
 				worktree = await reserveWorktree(options.cwd, params.task, params.name);
@@ -209,6 +254,7 @@ function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof del
 			const input: SubRunInput = {
 				cwd: worktree.path,
 				prompt: params.task,
+				...(profile === undefined ? {} : { profile }),
 				...(signal === undefined ? {} : { signal }),
 				onTextDelta: (delta) => {
 					streamed += delta;
@@ -227,12 +273,14 @@ function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof del
 				sessionId: result.sessionId,
 				stopReason: result.stopReason,
 				...(agentName === undefined ? {} : { agent: agentName }),
+				...(profileName === undefined ? {} : { subagent: profileName }),
 			};
 			const report = [
 				result.text.trim(),
 				`worktree: ${worktree.path}`,
 				`branch: ${worktree.branch}`,
 				...(agentName === undefined ? [] : [`agent: ${agentName}`]),
+				...(profileName === undefined ? [] : [`subagent: ${profileName}`]),
 				...(result.sessionFile === undefined ? [] : [`session: ${result.sessionFile}`]),
 				...(result.toolCalls === undefined || result.toolCalls.length === 0
 					? []

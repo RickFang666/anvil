@@ -179,6 +179,11 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `argument-hint` 与 `model`，命令指定了模型就用它跑这一轮。`/help` 与 Tab 会把它们和内置命令列在一起，
   与内置命令重名的会被忽略并说明，`anvil commands [--json]` 打印项目定义了哪些命令，读不出来的文件会
   指名报错。
+- **自定义子代理**（`packages/subagents`）—— 项目 `.anvil/subagents` 下每个 `.md` 文件就是一份子代理档案，
+  `delegate` 工具可以在 `subagent` 里点名：文件名就是档案名，正文会追加到子代理的 system prompt，front
+  matter 可以写 `description`、`model` 与 `tools`（逗号分隔的白名单，所以一个 reviewer 可以只拿到 `read,
+  grep`）。委派报告里会写明用的是哪份档案，`anvil subagents [--json]` 打印项目定义了哪些档案，读不出来
+  的文件会指名报错。档案只塑造 Anvil 自己的子代理，所以不能和外部 `agent` 同时点名。
 - **代码模式**（`packages/codemode`）—— `code` 工具让模型写一小段程序直接调用本次运行的工具
   （`await anvil.read(...)`、`console.log`、`return`），多步任务只花一次工具调用而不是每步一次。程序跑在
   worker 线程里，超时即被终止；它与 `bash` 权限相同，不是沙箱。
@@ -303,6 +308,27 @@ What the person who asked for it said: $ARGUMENTS
 
 在 chat 里敲 `/review feature/login`，就会用文件指定的模型跑这段 prompt，其中 `$1` 与 `$ARGUMENTS` 已经
 填好。命令不需要 front matter，只有正文就是 prompt；`anvil commands` 列出项目定义的全部命令。
+
+## 写一个子代理
+
+```md
+<!-- .anvil/subagents/reviewer.md -->
+---
+description: Review a branch and say what is wrong
+model: claude-sonnet-4-5
+tools: read, grep
+---
+Only report what is wrong. Do not change a file.
+```
+
+`delegate` 工具随后可以点名这份档案，子代理就按这个模型、这组工具、这段指令来干活：
+
+```json
+{ "task": "Review the branch against main", "subagent": "reviewer" }
+```
+
+档案不需要 front matter，只有正文就是指令；没写 `tools` 的档案拿到本次运行的全部工具。`anvil subagents`
+列出项目定义了哪些档案；点了不存在的名字，会报错并列出已有的名字。
 
 ## 接入一个 MCP 服务器
 
@@ -514,6 +540,10 @@ pnpm anvil chat --cwd .tmp-m0
 pnpm anvil commands --cwd .tmp-m0
 pnpm anvil commands --cwd .tmp-m0 --json
 
+# 项目在 .anvil/subagents 里定义的子代理档案，以及同一份清单的数据形式
+pnpm anvil subagents --cwd .tmp-m0
+pnpm anvil subagents --cwd .tmp-m0 --json
+
 # 浏览器界面 http://127.0.0.1:8788：会话、对话记录、事件与就地审批
 pnpm anvil ui --cwd .tmp-m0
 
@@ -603,6 +633,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/deferral` | `tool_search` 与 `tool_call`：把庞大的工具目录挡在请求之外；以及 provider 合法的工具名。 |
 | `@anvil/memory` | 项目与用户指令，以及 `remember` 工具和它的笔记文件。 |
 | `@anvil/skills` | skill 发现、system prompt 目录、`skill` 工具。 |
+| `@anvil/subagents` | 项目定义的子代理档案：front matter、指令正文，以及它们所在的目录。 |
 | `@anvil/codemode` | `code` 工具：在 worker 线程里调用本次运行工具的程序。 |
 | `@anvil/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |
 | `@anvil/worktrees` | `anvil/*` 分支上的 git worktree：创建、列出、合并、移除。 |
@@ -616,7 +647,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil commands`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil commands`、`anvil subagents`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 

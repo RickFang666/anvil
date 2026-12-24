@@ -238,6 +238,9 @@ importers:
       '@anvil/skills':
         specifier: workspace:*
         version: link:packages/skills
+      '@anvil/subagents':
+        specifier: workspace:*
+        version: link:packages/subagents
       '@anvil/tools':
         specifier: workspace:*
         version: link:packages/tools
@@ -298,6 +301,9 @@ importers:
       '@anvil/session':
         specifier: workspace:*
         version: link:../../packages/session
+      '@anvil/subagents':
+        specifier: workspace:*
+        version: link:../../packages/subagents
       '@anvil/tools':
         specifier: workspace:*
         version: link:../../packages/tools
@@ -562,6 +568,9 @@ importers:
       '@anvil/skills':
         specifier: workspace:*
         version: link:../skills
+      '@anvil/subagents':
+        specifier: workspace:*
+        version: link:../subagents
       '@anvil/tools':
         specifier: workspace:*
         version: link:../tools
@@ -598,6 +607,8 @@ importers:
       '@anvil/tools':
         specifier: workspace:*
         version: link:../tools
+
+  packages/subagents: {}
 
   packages/tools:
     dependencies:

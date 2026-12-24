@@ -25,6 +25,7 @@
 		"@anvil/sandbox": "workspace:*",
 		"@anvil/server": "workspace:*",
 		"@anvil/session": "workspace:*",
+		"@anvil/subagents": "workspace:*",
 		"@anvil/tools": "workspace:*",
 		"@anvil/ui": "workspace:*"
 	},
