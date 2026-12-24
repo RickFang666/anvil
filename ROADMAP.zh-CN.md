@@ -10,20 +10,25 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 网关（三种客户端协议、故障转移、模型切换闸门）、内核与六个工作区工具、可续跑可分叉并带事件日志的
 会话树、工作区检查点与撤销、自动压缩、延迟暴露工具、prompt 缓存断点、运行预算、客户端有界重试、
 记忆、Skills、代码模式、扩展、生命周期钩子、worktree 委派、权限模式、双向 MCP、带 `anvil init` 与
-`anvil doctor` 的项目配置、provider 预设、交互式 `anvil chat`，以及本地 Web UI（`anvil ui`）。每一项的
-说明见 [README.zh-CN.md](README.zh-CN.md)。
+`anvil doctor` 的项目配置、provider 预设、交互式 `anvil chat`、本地 Web UI（`anvil ui`），以及
+`anvil export`（Markdown 对话记录，或条目与事件的 JSON 导出）。每一项的说明见
+[README.zh-CN.md](README.zh-CN.md)。
 
 ## 下一步
 
-### 1. `anvil export`
+### 1. 发布到 npm
 
-把会话变成 Anvil 之外也能读的东西：一份 Markdown 对话记录，以及条目与事件的 JSON 导出。
+把工作区拆成可以单独安装的包：`@anvil/gateway`、`@anvil/server`、`@anvil/llm` 与 `@anvil/session`
+作为库，CLI 架在它们之上，这样网关与内核可以脱离本仓库使用。
+
+### 2. 完整 Web UI
+
+用 React + Vite 取代现在 `anvil ui` 的单页：文件树、diff 视图、终端与成本图表，沿用同一套 JSON API
+与同一条运行流。
 
 ## 更远
 
-- 完整 Web UI（React + Vite）：文件树、diff 视图、终端与成本图表。
 - 桌面与移动外壳（Electron、Expo），以及它们之间的端到端加密同步。
-- 发布到 npm，让网关与内核可以当作库使用。
 
 ## 首次公开推送之前
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { createInterface } from "node:readline";
+import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor } from "@anvil/config";
 import { type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
@@ -11,7 +12,7 @@ import type { DomainEvent } from "@anvil/protocol";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
-import { eventFileFor, listSessions, readEvents, resolveSessionFile } from "@anvil/session";
+import { eventFileFor, listSessions, loadExport, readEvents, renderJson, renderMarkdown, resolveSessionFile } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
 
 const VERSION = "0.1.0";
@@ -44,6 +45,8 @@ Usage:
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
+  anvil export <id|file> [--cwd <dir>] [--session-dir <dir>] [--format markdown|json] [--json]
+              [--entry <id>] [--no-events] [--out <file>]
   anvil checkpoints [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--json]
   anvil undo [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--id <n>]
   anvil ui [--cwd <dir>] [--port 8788] [--host 127.0.0.1] [--gateway http://127.0.0.1:8787]
@@ -472,6 +475,27 @@ async function events(flags: Record<string, string>, positionals: readonly strin
 	}
 }
 
+/** One session as something that can be read outside Anvil: a Markdown transcript, or JSON. */
+async function exportCommand(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
+	const target = positionals[1];
+	if (target === undefined) throw new Error("anvil export needs a session id or file");
+	const format = flags.json === "true" ? "json" : (flags.format ?? "markdown");
+	if (format !== "markdown" && format !== "json") throw new Error(`unknown --format ${format}`);
+	const file = await resolveSessionFile(sessionDirOf(flags), target);
+	const exported = await loadExport(file, {
+		...(flags.entry === undefined ? {} : { entryId: flags.entry }),
+		events: flags["no-events"] !== "true",
+	});
+	const text = format === "json" ? renderJson(exported) : renderMarkdown(exported);
+	if (flags.out === undefined) {
+		console.log(text);
+		return;
+	}
+	const out = resolve(flags.out);
+	await writeFile(out, `${text}\n`, "utf-8");
+	console.error(`[anvil] wrote ${out}`);
+}
+
 /** Every provider a run can talk to directly, with the protocol and key variable it needs. */
 function providers(): void {
 	for (const preset of Object.values(PROVIDER_PRESETS)) {
@@ -522,6 +546,8 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await sessions(flags);
 } else if (command === "events") {
 	await events(flags, positionals);
+} else if (command === "export") {
+	await exportCommand(flags, positionals);
 } else if (command === "checkpoints") {
 	await checkpointsCommand(flags);
 } else if (command === "undo") {

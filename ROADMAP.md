@@ -12,21 +12,25 @@ workspace tools, the session tree with resume, fork and an event log, workspace 
 undo, automatic compaction, deferred tool exposure, prompt cache breakpoints, a run budget, bounded
 client retries, memory, skills, code mode, extensions, lifecycle hooks, worktree delegation, permission
 modes, MCP in both directions, project configuration with `anvil init` and `anvil doctor`, provider
-presets, the interactive `anvil chat`, and the local web UI (`anvil ui`). [README.md](README.md)
-describes each of them.
+presets, the interactive `anvil chat`, the local web UI (`anvil ui`), and `anvil export`
+(Markdown transcript, or entries and events as JSON). [README.md](README.md) describes each of them.
 
 ## Next
 
-### 1. `anvil export`
+### 1. A published package on npm
 
-Turn a session into something that can be read outside Anvil: a Markdown transcript, and a JSON dump
-of its entries and events.
+Turn the workspace into packages that can be installed on their own: `@anvil/gateway`, `@anvil/server`,
+`@anvil/llm` and `@anvil/session` as libraries, with the CLI on top of them, so the gateway and the
+kernel can be used outside this repository.
+
+### 2. A full web UI
+
+React and Vite in place of the single page `anvil ui` serves today: a file tree, a diff view, a
+terminal and cost charts, on the same JSON API and the same run stream.
 
 ## Later
 
-- A full web UI (React and Vite) with a file tree, a diff view, a terminal and cost charts.
 - Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.
-- A published package on npm, so the gateway and the kernel can be used as libraries.
 
 ## Before the first public push
 

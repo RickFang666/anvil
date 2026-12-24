@@ -303,12 +303,12 @@ export class Session {
 	}
 
 	/**
-	 * The active branch as the model sees it: root-to-leaf with compaction summaries applied, each
-	 * message carrying the id of the entry it came from.
+	 * The branch as the model sees it: root-to-leaf with compaction summaries applied, each message
+	 * carrying the id of the entry it came from. `entryId` names another leaf than the active one.
 	 */
-	transcript(): { entryId: string; message: Message }[] {
+	transcript(entryId?: string): { entryId: string; message: Message }[] {
 		const kept: { entryId: string; message: Message }[] = [];
-		for (const entry of this.branch()) {
+		for (const entry of this.branch(entryId)) {
 			if (entry.kind === "message") {
 				kept.push({ entryId: entry.id, message: entry.payload as Message });
 				continue;
@@ -331,8 +331,8 @@ export class Session {
 	}
 
 	/** The transcript to send to a model: root-to-leaf, with compaction summaries applied. */
-	messages(): Message[] {
-		return replayable(this.transcript().map((item) => item.message));
+	messages(entryId?: string): Message[] {
+		return replayable(this.transcript(entryId).map((item) => item.message));
 	}
 
 	subscribe(listener: (event: DomainEvent) => void): () => void {
