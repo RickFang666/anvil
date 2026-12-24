@@ -20,7 +20,10 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 工具调用、发起权限询问并回放已保存的会话；声明了 `fs.readTextFile`、`fs.writeTextFile` 或 `terminal`
 的客户端还会用自己的缓冲区、自己的文件历史与自己的终端来支撑这次运行。上游账户现在也可以说 Gemini
 `generateContent` 或 Bedrock
-Converse，走网关或 `--provider gemini`、`--provider bedrock` 都能直连。每个包还会构建出自己的 `dist`，
+Converse，走网关或 `--provider gemini`、`--provider bedrock` 都能直连。同一个协议也能反过来用：写在
+`.anvil/config.json` 的 `agents` 里的 agent 会被当作子进程启动，由 `delegate` 通过 ACP 驱动，各自独占一个
+worktree，读写都经由 Anvil，能做什么由本次运行的权限模式决定（`anvil agents` 会列出它们）。每个包还会
+构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见
 [README.zh-CN.md](README.zh-CN.md)。
@@ -36,6 +39,8 @@ Converse，走网关或 `--provider gemini`、`--provider bedrock` 都能直连�
 
 - 给工作区工具加 OS 级沙箱：macOS 上用 Seatbelt、Linux 上用 bubblewrap、Windows 上用 Windows 沙箱，
   由权限模式决定哪些命令可以离开沙箱。
+- 一个外部 agent 注册表，知道怎么安装并登录每一个 agent，以及一个把多次委派并排展示的视图，而不是
+  一次只给一份报告。
 - 跨账户的密钥与订阅池化，做法与路由型网关一致，架在已有的用量账本之上。
 - 桌面与移动外壳（Electron、Expo），以及它们之间的端到端加密同步。
 - 内置价格表，等有 provider 以可读、可核对的形式公布价格，而不是靠手工抄写。

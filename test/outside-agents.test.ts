@@ -1,0 +1,342 @@
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { parseOutsideAgents, promptOutsideAgent, type OutsideAgentConfig } from "@anvil/acp-client";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
+import type { ApprovalRequest, PermissionMode } from "@anvil/policy";
+import { runPrompt } from "@anvil/server";
+import { listWorktrees, removeWorktree } from "@anvil/worktrees";
+
+const AGENT = fileURLToPath(new URL("../fixtures/fake-acp-agent.mjs", import.meta.url));
+const IDENTITY = ["-c", "user.name=Anvil Test", "-c", "user.email=test@anvil.invalid", "-c", "commit.gpgsign=false"];
+
+// A throwaway fixture repository must not inherit the developer's injected git configuration.
+for (const key of ["GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_PARAMETERS"]) {
+	delete process.env[key];
+}
+
+const servers: Server[] = [];
+
+afterEach(async () => {
+	await Promise.all(
+		servers.splice(0).map((server) => new Promise<void>((closed) => server.close(() => closed()))),
+	);
+});
+
+function fakeAgent(env: Record<string, string> = {}): OutsideAgentConfig {
+	return { command: process.execPath, args: [AGENT], env };
+}
+
+async function workspace(): Promise<string> {
+	return await mkdtemp(join(tmpdir(), "anvil-outside-"));
+}
+
+function prompt(cwd: string, mode: PermissionMode, env: Record<string, string> = {}) {
+	return promptOutsideAgent({ agent: fakeAgent(env), cwd, prompt: "edit outside.txt", mode });
+}
+
+describe("outside agents over ACP", () => {
+	it("streams the agent's words, reports its tool calls and lets it write through the client", async () => {
+		const cwd = await workspace();
+		const deltas: string[] = [];
+		const result = await promptOutsideAgent({
+			agent: fakeAgent(),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "full-access",
+			onTextDelta: (delta) => deltas.push(delta),
+		});
+
+		expect(result.error).toBeUndefined();
+		expect(result.stopReason).toBe("end_turn");
+		expect(result.sessionId).toBe("outside-1");
+		expect(result.text).toBe("hello world");
+		expect(deltas).toEqual(["hello ", "world"]);
+		expect(result.toolCalls).toEqual([
+			{ id: "call-1", title: "Edit outside.txt", kind: "edit", status: "completed" },
+		]);
+		expect(result.permissions).toEqual([{ title: "Edit outside.txt", effect: "write", decision: "allow" }]);
+		expect(await readFile(join(cwd, "outside.txt"), "utf8")).toBe("written by the outside agent");
+	}, 30_000);
+
+	it("refuses a write in read-only mode, even when the agent asks for no permission", async () => {
+		const cwd = await workspace();
+		const result = await prompt(cwd, "read-only", { FAKE_ACP_SKIP_PERMISSION: "1" });
+
+		expect(result.error).toBeUndefined();
+		expect(result.text).toBe("hello no write");
+		expect(result.permissions).toEqual([]);
+		expect(result.toolCalls[0]?.status).toBe("failed");
+		expect(existsSync(join(cwd, "outside.txt"))).toBe(false);
+	}, 30_000);
+
+	it("asks the delegating run's approver when the mode does not allow a call on its own", async () => {
+		const cwd = await workspace();
+		const asked: ApprovalRequest[] = [];
+		const denied = await promptOutsideAgent({
+			agent: fakeAgent(),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "approval-required",
+			approve: (request) => {
+				asked.push(request);
+				return "deny";
+			},
+		});
+		expect(denied.permissions).toEqual([{ title: "Edit outside.txt", effect: "write", decision: "deny" }]);
+		expect(denied.text).toBe("hello no write");
+		expect(existsSync(join(cwd, "outside.txt"))).toBe(false);
+		expect(asked).toEqual([
+			{ tool: "edit", effect: "write", mode: "approval-required", params: { path: "outside.txt" } },
+		]);
+
+		const allowedAsks: ApprovalRequest[] = [];
+		const allowed = await promptOutsideAgent({
+			agent: fakeAgent(),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "approval-required",
+			approve: (request) => {
+				allowedAsks.push(request);
+				return "allow";
+			},
+		});
+		expect(allowed.permissions[0]?.decision).toBe("allow");
+		expect(await readFile(join(cwd, "outside.txt"), "utf8")).toBe("written by the outside agent");
+		// The agent asked once and was allowed; the write through the client is asked about as well.
+		expect(allowedAsks).toEqual([
+			{ tool: "edit", effect: "write", mode: "approval-required", params: { path: "outside.txt" } },
+			{
+				tool: "write",
+				effect: "write",
+				mode: "approval-required",
+				params: { path: join(cwd, "outside.txt"), content: "written by the outside agent" },
+			},
+		]);
+	}, 30_000);
+
+	it("refuses a write in approval-required mode when the run has no approver", async () => {
+		const cwd = await workspace();
+		const result = await prompt(cwd, "approval-required", { FAKE_ACP_SKIP_PERMISSION: "1" });
+
+		expect(result.text).toBe("hello no write");
+		expect(result.permissions).toEqual([
+			{ title: `Write ${join(cwd, "outside.txt")}`, effect: "write", decision: "deny" },
+		]);
+		expect(existsSync(join(cwd, "outside.txt"))).toBe(false);
+	}, 30_000);
+
+	it("allows reads and refuses commands in auto-edit mode", async () => {
+		const cwd = await workspace();
+		const read = await prompt(cwd, "auto-edit", { FAKE_ACP_KIND: "read" });
+		expect(read.permissions).toEqual([{ title: "Edit outside.txt", effect: "read", decision: "allow" }]);
+
+		const execute = await prompt(cwd, "auto-edit", { FAKE_ACP_KIND: "execute" });
+		expect(execute.permissions).toEqual([{ title: "Edit outside.txt", effect: "execute", decision: "deny" }]);
+	}, 30_000);
+
+	it("reads files the agent asks for, whole and as a line range", async () => {
+		const cwd = await workspace();
+		await writeFile(join(cwd, "readme.txt"), "one\ntwo\nthree", "utf8");
+		const result = await prompt(cwd, "read-only", { FAKE_ACP_READ: "readme.txt" });
+
+		expect(result.error).toBeUndefined();
+		expect(result.text).toBe("hello one\ntwo\nthree|two|no write");
+	}, 30_000);
+
+	it("refuses an agent that speaks another version of the protocol", async () => {
+		const cwd = await workspace();
+		const result = await prompt(cwd, "full-access", { FAKE_ACP_VERSION: "2" });
+
+		expect(result.stopReason).toBe("error");
+		expect(result.error).toContain("the agent speaks ACP version 2");
+		expect(existsSync(join(cwd, "outside.txt"))).toBe(false);
+	}, 30_000);
+
+	it("reports an agent that cannot be started", async () => {
+		const cwd = await workspace();
+		const result = await promptOutsideAgent({
+			agent: { command: "anvil-no-such-agent" },
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "full-access",
+		});
+
+		expect(result.stopReason).toBe("error");
+		expect(result.error).toContain("anvil-no-such-agent");
+	}, 30_000);
+
+	it("reports an agent that dies in the middle of the turn, with what it said on stderr", async () => {
+		const cwd = await workspace();
+		const result = await prompt(cwd, "full-access", { FAKE_ACP_CRASH: "1" });
+
+		expect(result.stopReason).toBe("error");
+		expect(result.error).toContain("closed the connection");
+		expect(result.error).toContain("fake agent crashed");
+	}, 30_000);
+
+	it("cancels a turn the run abandons", async () => {
+		const cwd = await workspace();
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), 200);
+		const result = await promptOutsideAgent({
+			agent: fakeAgent({ FAKE_ACP_HANG: "1" }),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "full-access",
+			signal: controller.signal,
+		});
+
+		expect(result.stopReason).toBe("cancelled");
+		expect(result.error).toBeUndefined();
+	}, 30_000);
+
+	it("stops an agent that ignores the cancellation", async () => {
+		const cwd = await workspace();
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), 200);
+		const result = await promptOutsideAgent({
+			agent: fakeAgent({ FAKE_ACP_HANG: "1", FAKE_ACP_IGNORE_CANCEL: "1" }),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "full-access",
+			signal: controller.signal,
+		});
+
+		expect(result.stopReason).toBe("cancelled");
+		expect(result.error).toContain("closed the connection");
+	}, 30_000);
+});
+
+function git(cwd: string, ...args: string[]): void {
+	const result = spawnSync("git", args, { cwd, encoding: "utf-8", windowsHide: true });
+	if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
+}
+
+/** A repository with one commit; the identity is local so the package's own `git merge` works. */
+async function repository(): Promise<string> {
+	const repo = await mkdtemp(join(tmpdir(), "anvil-outside-repo-"));
+	git(repo, "init", "-q");
+	git(repo, ...IDENTITY, "config", "user.name", "Anvil Test");
+	git(repo, ...IDENTITY, "config", "user.email", "test@anvil.invalid");
+	git(repo, ...IDENTITY, "config", "commit.gpgsign", "false");
+	await writeFile(join(repo, "a.txt"), "one", "utf8");
+	git(repo, "add", "-A");
+	git(repo, "commit", "-m", "init");
+	return repo;
+}
+
+function sse(frames: string[]): Response {
+	return new Response(frames.join(""), { status: 200, headers: { "content-type": "text/event-stream" } });
+}
+
+function textStream(text: string): Response {
+	return sse([
+		'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_up","type":"message","role":"assistant","model":"mock-anthropic","content":[],"usage":{"input_tokens":10,"output_tokens":0}}}\n\n',
+		'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n',
+		`event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"${text}"}}\n\n`,
+		'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+		'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":20}}\n\n',
+		'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+	]);
+}
+
+/** One turn that delegates to the outside agent; every later turn answers with text. */
+function delegateStream(): Response {
+	return sse([
+		'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_up","type":"message","role":"assistant","model":"mock-anthropic","content":[],"usage":{"input_tokens":10,"output_tokens":0}}}\n\n',
+		'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_up","name":"delegate","input":{}}}\n\n',
+		'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\\"task\\":\\"write outside.txt\\",\\"agent\\":\\"fake\\"}"}}\n\n',
+		'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+		'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":20}}\n\n',
+		'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+	]);
+}
+
+async function startGateway(reply: (turns: number) => Response): Promise<string> {
+	const fetchFn: typeof globalThis.fetch = async (_input, init) => {
+		const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { role: string }[] };
+		const turns = (body.messages ?? []).filter((message) => message.role === "user").length;
+		return reply(turns);
+	};
+	const handler = createGatewayHandler({
+		accounts: defaultAccounts("http://upstream.test"),
+		fetch: fetchFn,
+		state: new GatewayState(),
+	});
+	const server = createServer((req, res) => {
+		void handler(req, res);
+	});
+	servers.push(server);
+	await new Promise<void>((listening) => server.listen(0, "127.0.0.1", () => listening()));
+	return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+describe("a run that delegates to an outside agent", () => {
+	it("hands it a worktree of its own and reports what it did", async () => {
+		const repo = await repository();
+		const gatewayUrl = await startGateway((turns) => (turns > 1 ? textStream("done") : delegateStream()));
+
+		const result = await runPrompt({
+			cwd: repo,
+			prompt: "let the outside agent write a file",
+			gatewayUrl,
+			model: "mock-anthropic",
+			memory: false,
+			skills: false,
+			extensions: false,
+			codemode: false,
+			deferTools: false,
+			mcp: false,
+			checkpoints: false,
+			agents: { fake: { command: process.execPath, args: [AGENT], description: "a stand-in agent" } },
+		});
+
+		expect(result.error).toBeUndefined();
+		expect(result.text).toBe("done");
+		expect(result.worktrees).toHaveLength(1);
+		const [worktree] = await listWorktrees(repo);
+		expect(worktree?.name).toBe(result.worktrees[0]);
+		expect(await readFile(join(worktree?.path ?? "", "outside.txt"), "utf8")).toBe("written by the outside agent");
+		expect(existsSync(join(repo, "outside.txt"))).toBe(false);
+		expect(await readFile(result.sessionFile, "utf8")).toContain("agent: fake");
+		expect(await readFile(result.sessionFile, "utf8")).toContain("tool calls: Edit outside.txt (completed)");
+		await removeWorktree(repo, worktree?.name ?? "", { discard: true });
+	}, 60_000);
+});
+
+describe("outside agent configuration", () => {
+	it("reads the command, its arguments, its environment and what it is good at", () => {
+		expect(
+			parseOutsideAgents({
+				codex: { command: "codex", args: ["acp"], env: { CODEX_HOME: "/tmp/codex" }, description: "reviews diffs" },
+				bare: { command: "gemini" },
+			}),
+		).toEqual({
+			codex: { command: "codex", args: ["acp"], env: { CODEX_HOME: "/tmp/codex" }, description: "reviews diffs" },
+			bare: { command: "gemini" },
+		});
+	});
+
+	it("says what is wrong with an agent that cannot be started", () => {
+		const broken: [unknown, RegExp][] = [
+			[[], /an object that maps an agent name/],
+			[{ "": { command: "codex" } }, /agent names must not be blank/],
+			[{ codex: "codex acp" }, /agent "codex" must be an object/],
+			[{ codex: { command: "" } }, /agent "codex": "command" must be a program to start/],
+			[{ codex: { command: "codex", argv: [] } }, /agent "codex" has an unknown field "argv"/],
+			[{ codex: { command: "codex", args: [1] } }, /agent "codex": "args" must be a list of strings/],
+			[{ codex: { command: "codex", env: { A: 1 } } }, /agent "codex": "env.A" must be a string/],
+			[{ codex: { command: "codex", description: 1 } }, /agent "codex": "description" must be a string/],
+		];
+		for (const [value, expected] of broken) {
+			expect(() => parseOutsideAgents(value), JSON.stringify(value)).toThrow(expected);
+		}
+	});
+});

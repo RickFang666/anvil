@@ -31,7 +31,7 @@ import {
 	METHOD_NOT_FOUND,
 	RESOURCE_NOT_FOUND,
 	TURN_IN_FLIGHT,
-} from "./connection.ts";
+} from "@anvil/acp-client";
 import { createClientHost } from "./host.ts";
 import {
 	ACP_PROTOCOL_VERSION,

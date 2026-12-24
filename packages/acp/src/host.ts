@@ -5,7 +5,7 @@
  */
 
 import type { WorkspaceHost } from "@anvil/tools";
-import type { AcpConnection } from "./connection.ts";
+import type { AcpConnection } from "@anvil/acp-client";
 import type { AcpClientCapabilities } from "./protocol.ts";
 
 /** ACP takes a program and its arguments, so a shell command line goes through the platform shell. */

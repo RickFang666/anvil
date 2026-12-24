@@ -5,9 +5,9 @@
  */
 
 import { PERMISSION_MODES, type PermissionMode } from "@anvil/policy";
-import { AcpError, INVALID_PARAMS } from "./connection.ts";
+import { AcpError, INVALID_PARAMS } from "@anvil/acp-client";
 
-export const ACP_PROTOCOL_VERSION = 1;
+export { ACP_PROTOCOL_VERSION } from "@anvil/acp-client";
 
 export type AcpStopReason = "end_turn" | "max_tokens" | "max_turn_requests" | "refusal" | "cancelled";
 

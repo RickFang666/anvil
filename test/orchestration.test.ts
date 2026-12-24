@@ -117,4 +117,82 @@ describe("orchestration", () => {
 		expect(missing.isError).toBe(true);
 		expect(textOf(missing)).toContain("No worktree named");
 	});
+
+	it("hands a worktree to an outside agent, and refuses one it does not know", { timeout: 60_000 }, async () => {
+		const repo = await repository();
+		const seen: { name: string; command: string; cwd: string; prompt: string }[] = [];
+		const [delegate, , discard] = createOrchestrationTools({
+			cwd: repo,
+			run: async () => {
+				throw new Error("the built-in kernel must not run");
+			},
+			agents: { fake: { command: "fake-agent", description: "A stand-in for another vendor's agent" } },
+			outside: async (input) => {
+				seen.push({ name: input.name, command: input.agent.command, cwd: input.cwd, prompt: input.prompt });
+				await writeFile(join(input.cwd, "outside.txt"), "done", "utf8");
+				return {
+					text: "the outside agent finished",
+					stopReason: "stop",
+					sessionId: "o1",
+					toolCalls: [
+						{ title: "Edit outside.txt", status: "completed" },
+						{ title: "Run the tests", status: "failed" },
+					],
+					permissions: [
+						{ title: "Edit outside.txt", effect: "write", decision: "allow" },
+						{ title: "Run the tests", effect: "execute", decision: "deny" },
+					],
+				};
+			},
+		});
+
+		expect(delegate.description).toContain("fake: A stand-in for another vendor's agent");
+
+		const unknown = await delegate.execute("call-1", { task: "x", agent: "nope" });
+		expect(unknown.isError).toBe(true);
+		expect(textOf(unknown)).toContain('Unknown outside agent "nope". Configured agents: fake.');
+		expect(unknown.details.agent).toBe("nope");
+		expect(await listWorktrees(repo)).toEqual([]);
+
+		const result = await delegate.execute("call-2", { task: "Add an outside file", agent: "fake" });
+		expect(result.isError).toBeUndefined();
+		expect(result.details.agent).toBe("fake");
+		expect(textOf(result)).toContain("the outside agent finished");
+		expect(textOf(result)).toContain("agent: fake");
+		expect(textOf(result)).not.toContain("session:");
+		expect(textOf(result)).toContain("tool calls: Edit outside.txt (completed), Run the tests (failed)");
+		expect(textOf(result)).toContain("refused: Run the tests (execute)");
+		expect(textOf(result)).not.toContain("refused: Edit outside.txt");
+		expect(result.details.name).toBe("add-an-outside-file");
+		const worktreePath = seen[0]?.cwd ?? "";
+		expect(seen).toEqual([{ name: "fake", command: "fake-agent", cwd: worktreePath, prompt: "Add an outside file" }]);
+		expect(await readFile(join(worktreePath, "outside.txt"), "utf8")).toBe("done");
+
+		await discard.execute("call-3", { name: "add-an-outside-file" });
+		expect(await listWorktrees(repo)).toEqual([]);
+	});
+
+	it("refuses an outside agent when the run cannot start one", { timeout: 60_000 }, async () => {
+		const repo = await repository();
+		const [delegate] = createOrchestrationTools({
+			cwd: repo,
+			run: async () => ({ text: "", stopReason: "stop", sessionId: "s1" }),
+			agents: { fake: { command: "fake-agent" } },
+		});
+
+		const refused = await delegate.execute("call-1", { task: "x", agent: "fake" });
+		expect(refused.isError).toBe(true);
+		expect(textOf(refused)).toContain("This run cannot start outside agents.");
+		expect(refused.details.agent).toBe("fake");
+		expect(await listWorktrees(repo)).toEqual([]);
+
+		const [bare] = createOrchestrationTools({
+			cwd: repo,
+			run: async () => ({ text: "", stopReason: "stop", sessionId: "s1" }),
+		});
+		const none = await bare.execute("call-2", { task: "x", agent: "fake" });
+		expect(none.isError).toBe(true);
+		expect(textOf(none)).toContain('Unknown outside agent "fake". No outside agents are configured.');
+		expect(bare.description).not.toContain("outside agent");
+	});
 });

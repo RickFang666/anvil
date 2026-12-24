@@ -1,9 +1,14 @@
 /**
  * The ACP transport: newline-delimited JSON-RPC 2.0 over a stream pair. One message per line, no
- * Content-Length framing, and nothing but protocol messages on the output stream.
+ * Content-Length framing, and nothing but protocol messages on the output stream. Both sides of a
+ * conversation use it: an agent answers the requests a client sends, a client answers the requests
+ * an agent sends.
  */
 
 import type { Readable, Writable } from "node:stream";
+
+/** The protocol version this wire speaks. */
+export const ACP_PROTOCOL_VERSION = 1;
 
 /** ACP request ids are `null | integer | string`, and the value is echoed with its type. */
 export type AcpId = string | number | null;
@@ -33,7 +38,7 @@ export class AcpError extends Error {
 export interface AcpConnection {
 	/** A notification: no id, never answered. */
 	notify(method: string, params?: unknown): void;
-	/** A request to the client. Rejects with an AcpError when the client answers with an error. */
+	/** A request to the other side. Rejects with an AcpError when it answers with an error. */
 	request<T = unknown>(method: string, params?: unknown): Promise<T>;
 }
 
@@ -47,7 +52,7 @@ export interface AcpHandlers {
 export interface AcpServeOptions {
 	input?: Readable;
 	output?: Writable;
-	/** The handlers, built once the agent can talk back to the client. */
+	/** The handlers, built once the connection can talk back. */
 	create: (connection: AcpConnection) => AcpHandlers;
 	/** Where transport problems go. Default: stderr. */
 	logger?: (message: string) => void;
@@ -120,7 +125,7 @@ export function serveAcp(options: AcpServeOptions): AcpServer {
 		entry.reject(
 			new AcpError(
 				typeof error.code === "number" ? error.code : INTERNAL_ERROR,
-				typeof error.message === "string" ? error.message : "the client answered with an error",
+				typeof error.message === "string" ? error.message : "the other side answered with an error",
 				error.data,
 			),
 		);
@@ -179,11 +184,11 @@ export function serveAcp(options: AcpServeOptions): AcpServer {
 				if (line !== "") handleLine(line);
 			}
 		}
-		// A client that closes without a final newline still sent its last message.
+		// A peer that closes without a final newline still sent its last message.
 		const rest = buffer.trim();
 		if (rest !== "") handleLine(rest);
 
-		const closed = new AcpError(INTERNAL_ERROR, "the client closed the connection");
+		const closed = new AcpError(INTERNAL_ERROR, "the other side closed the connection");
 		for (const entry of pending.values()) entry.reject(closed);
 		pending.clear();
 	})();

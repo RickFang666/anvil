@@ -7,6 +7,7 @@ stdio, so an editor that drives agents over ACP can run Anvil next to its own di
 permission prompts. The transport, the methods and the shapes come from
 [the v1 schema](https://raw.githubusercontent.com/agentclientprotocol/agent-client-protocol/main/schema/v1/schema.json);
 this page says what Anvil answers, what it does not, and how a session maps onto an Anvil session.
+The last section turns the table around: Anvil as the client that drives another vendor's agent.
 
 ## Start it
 
@@ -141,6 +142,49 @@ cancelled turn is never answered with a JSON-RPC error.
 | `-32603` | the run itself failed |
 | `-32002` | an unknown session, with `data.sessionId` |
 | `-31000` | a second prompt for a session that is still working |
+
+## Anvil as an ACP client
+
+The same transport runs the other way. A run's `delegate` tool can hand a worktree to an agent that
+speaks ACP on stdio, and Anvil is then the client: it starts the program, sends `initialize`,
+`session/new` with the worktree as `cwd` and no MCP servers, then `session/prompt` with the task as
+one text block, and collects the answer. The agents come from the `agents` section of
+`.anvil/config.json`; `anvil agents` lists them.
+
+```json
+{
+  "agents": {
+    "codex": { "command": "codex", "args": ["acp"], "description": "another vendor's agent" }
+  }
+}
+```
+
+As a client Anvil advertises `fs.readTextFile`, `fs.writeTextFile` — unless the run is `read-only` —
+and no terminal, so an outside agent runs no commands through Anvil.
+
+| The agent asks | Anvil answers |
+| --- | --- |
+| `fs/read_text_file` | the file from the worktree; `line` and `limit` are honoured and a relative path resolves against the worktree |
+| `fs/write_text_file` | writes into the worktree; in `approval-required` the delegating run's approver is asked first, even when the agent already asked for permission itself |
+| `session/request_permission` | the tool call's kind decides the effect, and the run's policy decides the answer |
+| `session/update` | `agent_message_chunk` text is collected and streamed to the parent run; `tool_call` and `tool_call_update` are recorded |
+
+A permission request is classified by the tool call's kind: `read`, `search`, `fetch` and `think`
+are reads, `edit`, `delete` and `move` are writes, anything else is an execute. Reads are allowed,
+`full-access` allows everything, `read-only` refuses every change, `auto-edit` allows a write, and
+whatever the mode leaves undecided is put to the run's approver; without an approver it is refused.
+An allow answers with `allow_once`, a refusal with `reject_once`, and an agent that offers no way to
+refuse gets `cancelled` rather than a yes it did not ask for.
+
+A refused write fails the delegation with `the run that delegated refused this write`; in
+`read-only` the agent is not offered writing at all and the request is `-32601`. Cancelling the run
+sends `session/cancel` and stops the process two seconds later if it has not ended. An agent that
+answers with another protocol version, cannot be started or dies mid-turn fails the delegation, with
+the last lines it printed on stderr.
+
+The delegation's report names the agent, the tool calls it reported and every permission that was
+refused, and the worktree it worked in stays on disk for `worktree_merge` or `worktree_discard`. An
+outside agent keeps no Anvil session file and cannot delegate further.
 
 ## Not implemented
 

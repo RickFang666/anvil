@@ -1,8 +1,11 @@
 /**
  * Orchestration tools: a parent run hands a self-contained task to a sub-agent that works in its
- * own git worktree, then merges the result or throws it away.
+ * own git worktree, then merges the result or throws it away. The sub-agent is Anvil's own kernel,
+ * or an outside agent that speaks ACP, and in both cases it inherits no more authority than the
+ * run that delegated.
  */
 
+import type { OutsideAgentConfig } from "@anvil/acp-client";
 import type { AgentTool } from "@anvil/agent-core";
 import { obj, opt, str } from "@anvil/schema";
 import { errorMessage, errorResult, textResult } from "@anvil/tools";
@@ -27,17 +30,36 @@ export interface SubRunResult {
 	text: string;
 	stopReason: string;
 	sessionId: string;
-	sessionFile: string;
+	/** Where the sub-agent's transcript is. An outside agent keeps none here. */
+	sessionFile?: string;
+	/** What an outside agent reported doing; the built-in kernel's work is in its session file. */
+	toolCalls?: { title: string; status: string }[];
+	/** The permissions an outside agent asked for, and how they were answered. */
+	permissions?: { title: string; effect: string; decision: "allow" | "deny" }[];
 	error?: string;
 }
 
 /** Runs one sub-agent; the composition root decides which model and gateway it uses. */
 export type SubRun = (input: SubRunInput) => Promise<SubRunResult>;
 
+export interface OutsideRunInput extends SubRunInput {
+	/** The agent to start, as configured. */
+	agent: OutsideAgentConfig;
+	/** The name the model asked for it by. */
+	name: string;
+}
+
+/** Runs one outside agent in a worktree. */
+export type OutsideRun = (input: OutsideRunInput) => Promise<SubRunResult>;
+
 export interface OrchestrationOptions {
 	/** Any directory inside the repository the worktrees branch off. */
 	cwd: string;
 	run: SubRun;
+	/** Outside agents the delegate tool may hand a worktree to, by name. */
+	agents?: Record<string, OutsideAgentConfig>;
+	/** Starts an outside agent. Without it, asking for one is refused. */
+	outside?: OutsideRun;
 	/** Called for every worktree a delegation creates. */
 	onWorktree?: (worktree: Worktree) => void;
 }
@@ -48,11 +70,29 @@ const delegateParameters = obj({
 			"What the sub-agent must do. It starts with an empty context, so spell out the goal, the files it touches and the definition of done.",
 	}),
 	name: opt(str({ description: "Worktree name: letters, digits, dot, dash and underscore. Default: a slug of the task." })),
+	agent: opt(
+		str({
+			description:
+				"Name of an outside agent to run instead of Anvil's own sub-agent. Omit it to use the built-in kernel.",
+		}),
+	),
 });
 
 const nameParameters = obj({
 	name: str({ description: "Name of the worktree, as reported by the delegate tool." }),
 });
+
+/** A report names this many tool calls; the rest are only counted. */
+const REPORTED_TOOL_CALLS = 20;
+
+function toolCallLine(calls: { title: string; status: string }[]): string {
+	const named = calls
+		.slice(0, REPORTED_TOOL_CALLS)
+		.map((call) => `${call.title} (${call.status})`)
+		.join(", ");
+	const rest = calls.length - REPORTED_TOOL_CALLS;
+	return rest > 0 ? `tool calls: ${named}, and ${rest} more` : `tool calls: ${named}`;
+}
 
 export interface DelegateDetails {
 	name?: string;
@@ -60,6 +100,7 @@ export interface DelegateDetails {
 	branch?: string;
 	sessionId?: string;
 	stopReason?: string;
+	agent?: string;
 }
 
 export interface WorktreeDetails {
@@ -91,14 +132,25 @@ async function uniqueName(repo: string, task: string, requested: string | undefi
 	return candidate;
 }
 
+/** The delegate tool's own description, ending with the outside agents this run may start. */
+function delegateDescription(agents: Record<string, OutsideAgentConfig>): string {
+	const base =
+		"Hand a self-contained task to a sub-agent that works in its own git worktree on its own branch, and get its final answer back. " +
+		"Use it for work that can proceed in parallel with yours or that would otherwise flood this context; the sub-agent cannot delegate further. " +
+		"The worktree stays on disk: merge it with worktree_merge or throw it away with worktree_discard.";
+	const names = Object.entries(agents);
+	if (names.length === 0) return base;
+	const list = names.map(([name, agent]) => `  ${name}: ${agent.description ?? agent.command}`).join("\n");
+	return `${base}\nWith "agent" the task goes to an outside agent instead of Anvil's own kernel:\n${list}`;
+}
+
 function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof delegateParameters, DelegateDetails> {
+	const agents = options.agents ?? {};
+	const runOutside = options.outside;
 	return {
 		name: "delegate",
 		label: "Delegate",
-		description:
-			"Hand a self-contained task to a sub-agent that works in its own git worktree on its own branch, and get its final answer back. " +
-			"Use it for work that can proceed in parallel with yours or that would otherwise flood this context; the sub-agent cannot delegate further. " +
-			"The worktree stays on disk: merge it with worktree_merge or throw it away with worktree_discard.",
+		description: delegateDescription(agents),
 		parameters: delegateParameters,
 		executionMode: "sequential",
 		async execute(_toolCallId, params, signal, onUpdate) {
@@ -107,6 +159,22 @@ function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof del
 					`Invalid worktree name "${params.name}": use letters, digits, dot, dash and underscore, starting with a letter or a digit.`,
 					{ name: params.name },
 				);
+			}
+			const agentName = params.agent;
+			const outsideAgent = agentName === undefined ? undefined : agents[agentName];
+			if (agentName !== undefined) {
+				if (outsideAgent === undefined) {
+					const known = Object.keys(agents);
+					return errorResult(
+						`Unknown outside agent "${agentName}". ${
+							known.length === 0 ? "No outside agents are configured." : `Configured agents: ${known.join(", ")}.`
+						}`,
+						{ agent: agentName },
+					);
+				}
+				if (runOutside === undefined) {
+					return errorResult("This run cannot start outside agents.", { agent: agentName });
+				}
 			}
 			let worktree: Worktree;
 			try {
@@ -117,7 +185,7 @@ function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof del
 			options.onWorktree?.(worktree);
 
 			let streamed = "";
-			const result = await options.run({
+			const input: SubRunInput = {
 				cwd: worktree.path,
 				prompt: params.task,
 				...(signal === undefined ? {} : { signal }),
@@ -125,7 +193,11 @@ function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof del
 					streamed += delta;
 					onUpdate?.(textResult(streamed, { name: worktree.name, path: worktree.path, branch: worktree.branch }));
 				},
-			});
+			};
+			const result =
+				agentName !== undefined && outsideAgent !== undefined && runOutside !== undefined
+					? await runOutside({ ...input, name: agentName, agent: outsideAgent })
+					: await options.run(input);
 
 			const details: DelegateDetails = {
 				name: worktree.name,
@@ -133,15 +205,26 @@ function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof del
 				branch: worktree.branch,
 				sessionId: result.sessionId,
 				stopReason: result.stopReason,
+				...(agentName === undefined ? {} : { agent: agentName }),
 			};
 			const report = [
 				result.text.trim(),
 				`worktree: ${worktree.path}`,
 				`branch: ${worktree.branch}`,
-				`session: ${result.sessionFile}`,
+				...(agentName === undefined ? [] : [`agent: ${agentName}`]),
+				...(result.sessionFile === undefined ? [] : [`session: ${result.sessionFile}`]),
+				...(result.toolCalls === undefined || result.toolCalls.length === 0
+					? []
+					: [toolCallLine(result.toolCalls)]),
+				...(result.permissions === undefined
+					? []
+					: result.permissions
+							.filter((permission) => permission.decision === "deny")
+							.map((permission) => `refused: ${permission.title} (${permission.effect})`)),
 			].join("\n");
 			if (result.error !== undefined) {
-				return errorResult(`${report}\n\nThe sub-agent failed: ${result.error}`, details);
+				const who = agentName === undefined ? "The sub-agent" : `The outside agent "${agentName}"`;
+				return errorResult(`${report}\n\n${who} failed: ${result.error}`, details);
 			}
 			return textResult(`${report}\n\nMerge it with worktree_merge or throw it away with worktree_discard.`, details);
 		},

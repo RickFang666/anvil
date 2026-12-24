@@ -127,7 +127,13 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   prompt 和一个 `onEvent` 钩子；加载失败的扩展只会被报告并跳过。
 - **Worktree 委派**（`packages/worktrees`）—— `delegate` 把一个自包含的任务交给子代理，子代理在自己的 git
   worktree 与 `anvil/<name>` 分支上工作，并行任务不会碰同一批文件，结果可以先当 diff 审阅；
-  `worktree_merge` 合并结果，`worktree_discard` 丢弃它，子代理不能再继续委派。
+  `worktree_merge` 合并结果，`worktree_discard` 丢弃它，子代理不能再继续委派。带上 `agent` 时，这个
+  worktree 交给的是外部 agent，而不是 Anvil 自己的内核。
+- **外部 agent**（`packages/acp-client`）—— `.anvil/config.json` 的 `agents` 里列出的 agent 会被当作子进程
+  启动，用 Agent Client Protocol 的第 1 版驱动，各自独占一个 worktree。外部 agent 通过 Anvil 读写，所以
+  它的权限永远不会超过发起委派的那次运行：`read-only` 下根本不向它提供写的能力，`approval-required` 下它
+  的每次写入都由发起委派的运行来审批，它发来的权限询问由管辖 Anvil 自己工具的同一套策略裁决。取消运行会
+  取消它，无视取消的 agent 会被强制停掉。`anvil agents` 打印当前配置（`--json` 输出同样的数据）。
 - **权限模式**（`packages/policy`）—— 每次工具调用都被归类为读、写或执行，由运行所处的模式决定结果：
   `read-only` 拒绝一切改动，`approval-required` 每次改动前都要审批，`auto-edit` 放行写入、命令仍需审批，
   `full-access` 全部放行。被拒绝的调用不会进入工具，而是作为模型可读的错误返回。子代理继承父运行的模式且
@@ -144,7 +150,8 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   与用量报告都在 prompt 的响应之前送达客户端，工具调用带着它碰过的路径，权限询问给出本次允许、始终允许、
   拒绝与始终拒绝四种会话级选择，`session/cancel` 用 `cancelled` 而不是错误结束这一轮，`session/load`
   会回放已保存会话的消息与工具调用。声明了 `fs.readTextFile`、`fs.writeTextFile` 或 `terminal` 的客户端
-  接管这些调用：读能看到编辑器未保存的缓冲区，写会落进它的历史，命令在它的终端里跑。
+  接管这些调用：读能看到编辑器未保存的缓冲区，写会落进它的历史，命令在它的终端里跑。Anvil 同时也是
+  同一个协议的客户端，上面那些外部 agent 就是这样被驱动的。
   线上的细节与 Zed 的配置项见 [docs/ACP.zh-CN.md](docs/ACP.zh-CN.md)。
 - **钩子**（`packages/hooks`）—— 围绕一次运行的生命周期执行的命令，写在 `.anvil/config.json` 的 `hooks` 里：
   `beforeTool` 与 `afterTool` 包住每次工具调用，`runFinished` 在运行结束（无论结果如何）时执行一次。
@@ -207,6 +214,35 @@ export default {
 
 先读用户的 `~/.anvil/mcp.json`，再读项目的，同名条目以项目的为准。启动失败的服务器只会被报告，
 本次运行照常继续。
+
+## 把任务交给另一个 agent
+
+```json
+// .anvil/config.json
+{
+  "agents": {
+    "codex": {
+      "command": "codex",
+      "args": ["acp"],
+      "description": "另一个厂商的 agent，用 ACP 在自己的 worktree 里驱动"
+    }
+  }
+}
+```
+
+每个条目指向一个在 stdio 上讲 Agent Client Protocol 的程序。`anvil agents` 会列出它们，之后
+`delegate` 工具就能在 `agent` 里点名其中一个：
+
+```json
+{ "task": "把解析器迁到新的分词器上，并让测试通过", "agent": "codex" }
+```
+
+这个 agent 在自己的 worktree 与 `anvil/<name>` 分支上工作，所以它的结果是一份 diff，由父运行决定用
+`worktree_merge` 合并还是用 `worktree_discard` 丢弃。它看不到父运行的对话记录，也不能继续委派。本次运行的
+权限模式原样适用于它：`read-only` 的运行不会给它写入的途径，`approval-required` 的运行会逐个审批它请求的
+写入，它发来的权限询问由与 Anvil 自己工具相同的策略裁决。返回的报告会写明用的是哪个 agent、它报告了哪些
+工具调用，以及每一次被拒绝的权限。起不来、讲着别的协议版本或中途退出的 agent，会作为
+一次失败的委派返回，并带上它在 stderr 上打印的内容。
 
 ## 服务真实账户
 
@@ -297,6 +333,9 @@ pnpm anvil mcp --cwd .tmp-m0
 # 让编辑器通过 stdio 上的 Agent Client Protocol 驱动 Anvil
 pnpm anvil acp --cwd .tmp-m0
 
+# 委派时可以交给 worktree 的外部 agent（见 .anvil/config.json）
+pnpm anvil agents --cwd .tmp-m0
+
 # 续跑会话、从会话分叉、列出会话、回放某个会话的事件
 pnpm anvil run --cwd .tmp-m0 --prompt "now add a test" --resume <session-id>
 pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> --fork-entry <entry-id>
@@ -370,11 +409,12 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
 | `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
-| `@anvil/acp` | Agent Client Protocol agent：换行分隔的 JSON-RPC 传输、v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
+| `@anvil/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端，以及 `agents` 配置。 |
+| `@anvil/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 

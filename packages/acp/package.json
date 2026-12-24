@@ -10,6 +10,7 @@
 		}
 	},
 	"dependencies": {
+		"@anvil/acp-client": "workspace:*",
 		"@anvil/agent-core": "workspace:*",
 		"@anvil/llm": "workspace:*",
 		"@anvil/mcp": "workspace:*",

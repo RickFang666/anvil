@@ -52,6 +52,15 @@ describe("config files", () => {
 		}
 	});
 
+	it("reads the outside agents a delegation may hand a worktree to", () => {
+		expect(
+			parseConfig('{"agents":{"codex":{"command":"codex","args":["acp"],"description":"reviews"}}}', "cfg.json"),
+		).toEqual({ agents: { codex: { command: "codex", args: ["acp"], description: "reviews" } } });
+		expect(() => parseConfig('{"agents":{"codex":{"args":["acp"]}}}', "cfg.json")).toThrow(
+			/cfg\.json: "agents" must be agent "codex": "command" must be a program to start/,
+		);
+	});
+
 	it("lays the project file over the user file", async () => {
 		const { cwd, home } = await workspace();
 		await writeFile(join(home, ".anvil", "config.json"), '{"model":"user-model","permission":"read-only","memory":false}');

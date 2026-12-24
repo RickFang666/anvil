@@ -66,6 +66,7 @@ Usage:
           [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil providers
   anvil prices [--cwd <dir>] [--json]
+  anvil agents [--cwd <dir>] [--json]
   anvil config [--cwd <dir>] [--json]
   anvil init [--cwd <dir>]
   anvil doctor [--cwd <dir>] [--json]
@@ -261,6 +262,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 		checkpoints: off("no-checkpoints", undefined),
 		...(retry === undefined ? {} : { retry }),
 		...(hooks === undefined ? {} : { hooks }),
+		...(config.agents === undefined ? {} : { agents: config.agents }),
 	};
 }
 
@@ -696,6 +698,40 @@ async function pricesCommand(flags: Record<string, string>): Promise<void> {
 	}
 }
 
+/** The outside agents a delegation can hand a worktree to. */
+async function agentsCommand(flags: Record<string, string>): Promise<void> {
+	const { config, sources } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
+	const agents = config.agents ?? {};
+	if (flags.json === "true") {
+		console.log(JSON.stringify(agents, null, 2));
+		return;
+	}
+	if (Object.keys(agents).length === 0) {
+		console.log("no outside agents configured; add them to .anvil/config.json:");
+		console.log(
+			JSON.stringify(
+				{
+					agents: {
+						codex: {
+							command: "codex",
+							args: ["acp"],
+							description: "another vendor's agent, driven over ACP in its own worktree",
+						},
+					},
+				},
+				null,
+				2,
+			),
+		);
+		return;
+	}
+	for (const source of sources) console.log(`# ${source}`);
+	for (const [name, agent] of Object.entries(agents)) {
+		const command = [agent.command, ...(agent.args ?? [])].join(" ");
+		console.log(`${name.padEnd(16, " ")} ${command}${agent.description === undefined ? "" : `  - ${agent.description}`}`);
+	}
+}
+
 /** The settings a run reads here: the user file with the project file laid over it. */
 async function configCommand(flags: Record<string, string>): Promise<void> {
 	const { config, sources } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
@@ -761,6 +797,8 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	providers();
 } else if (command === "prices") {
 	await pricesCommand(flags);
+} else if (command === "agents") {
+	await agentsCommand(flags);
 } else if (command === "config") {
 	await configCommand(flags);
 } else if (command === "init") {

@@ -24,7 +24,11 @@ sessions, stream every message and tool call, ask for permission and replay a st
 client that advertises `fs.readTextFile`, `fs.writeTextFile` or `terminal` backs the run with its own
 buffers, its own file history and its own terminal. An
 upstream account can also speak Gemini `generateContent` or Bedrock Converse, through the gateway or
-through `--provider gemini` and `--provider bedrock`. Every package also builds to its own `dist` and
+through `--provider gemini` and `--provider bedrock`. The same protocol runs the other way: the
+agents listed under `agents` in `.anvil/config.json` are started as child processes and driven over
+ACP by `delegate`, each in a worktree of its own, with reads and writes going through Anvil and the
+run's permission mode deciding what they may do (`anvil agents` lists them). Every package also
+builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
 libraries and the CLI can be used outside this repository.
 [README.md](README.md) describes each of them.
@@ -40,6 +44,8 @@ terminal and cost charts, on the same JSON API and the same run stream.
 
 - An OS-level sandbox for the workspace tools: Seatbelt on macOS, bubblewrap on Linux, a Windows
   sandbox, with the permission modes deciding which commands may leave it.
+- A registry of outside agents that knows how to install and sign in to each one, and a view that
+  shows several delegations side by side instead of one report at a time.
 - Pooling of keys and subscriptions across accounts, the way a routing gateway does, on top of the
   usage ledger that already exists.
 - Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.

@@ -5,7 +5,8 @@
 `anvil acp` 通过 stdio 讲 [Agent Client Protocol](https://agentclientprotocol.com) 的第 1 版，这样用 ACP
 驱动 agent 的编辑器就能让 Anvil 跑在它自己的 diff 视图与权限提示旁边。传输方式、方法与报文形状都来自
 [v1 schema](https://raw.githubusercontent.com/agentclientprotocol/agent-client-protocol/main/schema/v1/schema.json)；
-这一页说明 Anvil 会回答什么、不做什么，以及一个 ACP 会话怎样对应到一个 Anvil 会话。
+这一页说明 Anvil 会回答什么、不做什么，以及一个 ACP 会话怎样对应到一个 Anvil 会话。最后一节把方向调过来：
+Anvil 作为客户端去驱动另一个厂商的 agent。
 
 ## 启动
 
@@ -128,6 +129,44 @@ prompt 是内容块列表。文本、`resource_link` 与内嵌的 `resource` 块
 | `-32603` | 运行本身失败 |
 | `-32002` | 未知会话，带 `data.sessionId` |
 | `-31000` | 会话还在干活时又来一次 prompt |
+
+## Anvil 作为 ACP 客户端
+
+同一套传输也可以反过来用：一次运行的 `delegate` 工具可以把一个 worktree 交给在 stdio 上讲 ACP 的
+agent，这时 Anvil 是客户端——它启动那个程序，发 `initialize`，再发 `session/new`（`cwd` 是这个
+worktree，不带 MCP 服务器），然后用 `session/prompt` 把任务作为一个文本块发过去，并收集它的回答。这些
+agent 来自 `.anvil/config.json` 的 `agents` 段，`anvil agents` 会列出它们。
+
+```json
+{
+  "agents": {
+    "codex": { "command": "codex", "args": ["acp"], "description": "另一个厂商的 agent" }
+  }
+}
+```
+
+作为客户端，Anvil 声明 `fs.readTextFile`、`fs.writeTextFile`（本次运行是 `read-only` 时不声明），
+不声明终端，所以外部 agent 不能通过 Anvil 执行命令。
+
+| agent 请求 | Anvil 的回答 |
+| --- | --- |
+| `fs/read_text_file` | 从 worktree 里读出文件；支持 `line` 与 `limit`，相对路径按 worktree 解析 |
+| `fs/write_text_file` | 写进 worktree；`approval-required` 下会先问发起委派的运行的审批方，即使 agent 自己已经问过权限 |
+| `session/request_permission` | 由工具调用的 kind 决定效果，再由本次运行的策略决定答案 |
+| `session/update` | `agent_message_chunk` 的文本会被收集并流式送回父运行；`tool_call` 与 `tool_call_update` 会被记录下来 |
+
+权限询问按工具调用的 kind 归类：`read`、`search`、`fetch` 与 `think` 是读，`edit`、`delete` 与 `move`
+是写，其余都是执行。读一律放行，`full-access` 全部放行，`read-only` 拒绝一切改动，`auto-edit` 放行写入，
+模式没有直接决定的就交给本次运行的审批方；没有审批方时一律拒绝。放行回答 `allow_once`，拒绝回答
+`reject_once`，而不给任何拒绝选项的 agent 拿到的是 `cancelled`，而不是它没要求的“同意”。
+
+被拒绝的写入会让这次委派失败，报 `the run that delegated refused this write`；`read-only` 下根本不向
+agent 提供写入，请求会得到 `-32601`。取消运行会发 `session/cancel`，两秒后进程还没结束就停掉它。
+回答了别的协议版本、起不来或中途退出的 agent 会让委派失败，并带上它在 stderr 上打印的最后几行。
+
+委派的报告会写明用的是哪个 agent、它报告了哪些工具调用，以及每一次被拒绝的权限；它干活的 worktree
+留在磁盘上，等 `worktree_merge` 或 `worktree_discard` 处置。外部 agent 不留 Anvil 会话文件，也不能继续
+委派。
 
 ## 未实现
 

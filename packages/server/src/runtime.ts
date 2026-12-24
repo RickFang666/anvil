@@ -4,6 +4,7 @@
  */
 
 import { join } from "node:path";
+import { promptOutsideAgent, type OutsideAgentConfig } from "@anvil/acp-client";
 import {
 	Agent,
 	type AfterToolCallContext,
@@ -145,6 +146,8 @@ export interface RunOptions {
 	contextWindow?: number;
 	/** Sub-agents in git worktrees. Default: on when the workspace is inside a git repository. */
 	delegate?: boolean;
+	/** Outside agents the delegate tool may hand a worktree to, by name. */
+	agents?: Record<string, OutsideAgentConfig>;
 	/** Record a checkpoint before every write and edit, so the run can be undone. Default: on. */
 	checkpoints?: boolean;
 	/** Who owns the workspace's files and shell, when it is not this process. */
@@ -440,6 +443,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	}
 
 	const worktrees: string[] = [];
+	const agents = options.agents ?? {};
 	if (options.delegate !== false && (await insideRepository(options.cwd))) {
 		tools.push(
 			...createOrchestrationTools({
@@ -479,6 +483,30 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						...(result.error === undefined ? {} : { error: result.error }),
 					};
 				},
+				...(Object.keys(agents).length === 0
+					? {}
+					: {
+							agents,
+							outside: async (input) => {
+								const result = await promptOutsideAgent({
+									agent: input.agent,
+									cwd: input.cwd,
+									prompt: input.prompt,
+									mode: permissionMode,
+									...(options.onApproval === undefined ? {} : { approve: options.onApproval }),
+									...(input.signal === undefined ? {} : { signal: input.signal }),
+									...(input.onTextDelta === undefined ? {} : { onTextDelta: input.onTextDelta }),
+								});
+								return {
+									text: result.text,
+									stopReason: result.stopReason,
+									sessionId: result.sessionId,
+									toolCalls: result.toolCalls,
+									permissions: result.permissions,
+									...(result.error === undefined ? {} : { error: result.error }),
+								};
+							},
+						}),
 				onWorktree: (worktree) => worktrees.push(worktree.name),
 			}),
 		);

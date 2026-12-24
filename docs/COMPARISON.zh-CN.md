@@ -29,7 +29,7 @@ Anvil 目前还落后在哪些地方。写这一页的目的，是让读者能�
 | [pi](https://github.com/earendil-works/pi) | 极简、可扩展的 agent harness 与 CLI，外加一批库；Anvil 的内核就是从它搬来的 | MIT | 否，`pi-ai` 是多 provider 客户端 | CLI/TUI、print 与 JSON 模式、RPC、TypeScript SDK |
 | [Orca](https://github.com/stablyai/orca) | 桌面“agent 开发环境”，把各家 CLI agent 并排跑起来 | MIT | 否，它跑的是你已经在用的 agent | 桌面（Electron）、iOS 与 Android、CLI、终端面板、内置浏览器与编辑器 |
 | [Magpie](https://github.com/yetone/magpie) | 本地模型网关兼 agent 配置宿主，池化密钥与订阅 | MIT | 否，可下载一个本地模型做 PII 脱敏 | 菜单栏应用、窗口、TUI、Web UI、CLI、Docker |
-| Anvil | agent 内核，前面挡一个协议转换的模型网关 | MIT | 否 | CLI、`anvil chat`、本地 Web UI、MCP 服务器 |
+| Anvil | agent 内核，前面挡一个协议转换的模型网关 | MIT | 否 | CLI、`anvil chat`、本地 Web UI、MCP 服务器、ACP agent 与客户端 |
 
 ## 会话与历史
 
@@ -86,7 +86,7 @@ Anvil 目前还落后在哪些地方。写这一页的目的，是让读者能�
 | pi | stdio 与 Streamable HTTP，不支持旧版 SSE | 未确认 | 未确认 | 入站没有；出站可用 OpenAI 或 Anthropic 兼容的 base URL，扩展还能注册虚拟模型 | 支持 |
 | Orca | 设置里按主机配置，带目录与一次登录（`orca mcp list --json`） | 未确认 | 未确认 | 没有；它只配置各 agent 自己的 base URL | 通过它托管的 agent |
 | Magpie | 声称：Claude 那条路径会把你的 agent 工具桥接到 MCP | 有：`/mcp/magpie/hub` 与 `/hub/{agent}`，Streamable HTTP，需开开关 | 不是它自己的；它给 ACP agent 供模型 | 有：OpenAI Chat、SSE 与 WebSocket 上的 OpenAI Responses、带 `count_tokens` 的 Anthropic Messages、Gemini `generateContent`、音频，以及 Ollama 形状的端点 | 支持，而且密钥与订阅一起池化 |
-| Anvil | stdio 与 Streamable HTTP，工具延迟到 `tool_search` 之后才暴露 | 有：`anvil mcp` 暴露工作区工具与三个只读会话工具 | 没有 | 有：三种客户端协议进、三种上游协议出，共用一套适配层注册表 | 支持：`.anvil/gateway.json`，密钥取自环境变量 |
+| Anvil | stdio 与 Streamable HTTP，工具延迟到 `tool_search` 之后才暴露 | 有：`anvil mcp` 暴露工作区工具与三个只读会话工具 | 双向：`anvil acp` 向编辑器提供 v1，`delegate` 用它驱动 `agents` 里配置的 agent | 有：三种客户端协议进、五种上游协议出，共用一套适配层注册表 | 支持：`.anvil/gateway.json`，密钥取自环境变量 |
 
 ## 规模
 
@@ -105,7 +105,7 @@ Anvil 目前还落后在哪些地方。写这一页的目的，是让读者能�
 | pi | 刻意不做：README 明说跳过子代理与 plan mode | 未确认 | 有：三次、2 秒退避；provider 重试默认 0 | 未确认 | 底栏用量与成本，`/session` 按模型拆分 |
 | Orca | 编排运行、任务、受监督的 worker、闸门、`--retry-of` | 核心能力：各 agent 在 worktree 里并排跑 | worker 可重试 | 账户热切换；模型故障转移未确认 | 速率限制、重置倒计时与余额；成本来自本地价格表，“不是实时账单” |
 | Magpie | 未找到 | 未找到 | 按账户与按密钥的故障转移 | 路由组（smart、order、rotate、usage、pace），可嵌套 | token、缓存、推理、按目录价或自定义价、配额窗口、按会话成本、OTLP 导出 |
-| Anvil | `delegate` 进 worktree，且子代理不能再委派 | 创建、合并、丢弃，分支为 `anvil/*` | 有界，遵守 `retry-after` | 在服务同一模型的账户之间转移，再由客户端重试 | 按运行、按每条助手消息，以及重启后仍保留的网关账本 |
+| Anvil | `delegate` 进 worktree，且子代理不能再委派；`agent` 把 worktree 交给通过 ACP 驱动的外部 agent | 创建、合并、丢弃，分支为 `anvil/*` | 有界，遵守 `retry-after` | 在服务同一模型的账户之间转移，再由客户端重试 | 按运行、按每条助手消息，以及重启后仍保留的网关账本 |
 
 ## 维护状况
 
@@ -186,8 +186,8 @@ provider。坑在于商标政策（公开 fork 必须改名并声明非官方）
 
 **Magpie。** 和 Anvil 的网关最接近的一个：在 `127.0.0.1:3425` 上跑一个本地网关，改写每个已安装 agent
 自己的配置让它指向这个网关，并把 API 密钥与订阅放进带故障转移的路由组里池化，另外还有一个 Library，
-把指令、Skills、MCP 服务器与子代理按各 agent 自己的格式写进它们的文件。它转换的形态比 Anvil 多——
-其中包括 Gemini `generateContent`、音频与 Ollama 形状的端点——成本报告带配额窗口与 OTLP 导出。坑在于
+把指令、Skills、MCP 服务器与子代理按各 agent 自己的格式写进它们的文件。它仍然转换了一些 Anvil 没有的
+形态——其中包括音频与 Ollama 形状的端点——成本报告带配额窗口与 OTLP 导出。坑在于
 PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、Keychain 与凭据管理器）默认开启，除非设置
 `MAGPIE_NO_ACCOUNTS=1` 或 `MAGPIE_NO_KEYCHAIN=1`；每天一次“在用”上报，除非设置 `DO_NOT_TRACK=1`；
 仓库不接受 PR；只有一个账户且没有路由组时就没有故障转移；名字还和 Blinue 的 Windows 屏幕放大镜撞车
@@ -198,11 +198,12 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | Anvil 的能力 | 想法来自 | Anvil 的不同之处 |
 | --- | --- | --- |
 | agent 循环、线层、工作区工具、会话树 | 从 pi-mono 搬来的代码（MIT） | 保持成一小批包，不引入框架运行时 |
-| 协议转换网关、故障转移、用量账本 | OpenCode 的线层、Codex 的 `model_providers`、Amp 的路由顺序、Magpie 的路由组 | 三种客户端协议与三种上游协议共用一套适配层注册表，账本按账户落盘，密钥留在环境变量里，跨 provider 切换要过闸门 |
+| 协议转换网关、故障转移、用量账本 | OpenCode 的线层、Codex 的 `model_providers`、Amp 的路由顺序、Magpie 的路由组 | 三种客户端协议与五种上游协议共用一套适配层注册表，账本按账户落盘，密钥留在环境变量里，跨 provider 切换要过闸门 |
 | 会话导出与导入 | OpenCode 的 `session export` 与 `session import` | dump 保留条目 id，压缩摘要来回一趟仍然有效，事件日志一并带过来并改名为新会话 |
 | 带上限的权限模式 | Claude Code 的模式、Codex 的沙箱预设 | 每个工具声明自己的效果，子代理继承来的模式会被收窄到上限而不是被信任 |
 | 检查点、`anvil undo`、`anvil diff` | Claude Code 的 `/rewind`、OpenCode 的快照、Aider 的 git | 不需要 git：每次写入前留一份副本，并按会话给出统一 diff |
 | worktree 委派 | Claude Code 的 `--worktree`、Codex 与 OpenCode 的 worktree 工具 | 委派、合并、丢弃都是模型可调用的工具，且子代理不能再次委派 |
+| 通过 ACP 驱动外部 agent | T3 Code 与 Orca 的 agent 托管、Goose 的 ACP provider | 外部 agent 在自己的 worktree 里干活，权限不超过发起委派的运行：读写都经由 Anvil，它的权限询问由本次运行的策略裁决 |
 | 绝不改写历史的压缩 | 这里每一个工具 | 切点永远落在用户消息上，原条目全部留在文件里 |
 | 延迟暴露的工具目录 | 大型 MCP 目录的代价 | `tool_search` 与 `tool_call` 把 schema 挡在请求之外，直到被问到 |
 | prompt 缓存断点、运行预算 | Claude Code 的成本控制、Codex 的 `/status` | 两种线格式上每次请求三个断点，预算在两轮之间让运行停下 |
@@ -213,14 +214,16 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 
 - **没有系统级沙箱。** 策略闸门拒绝调用，但并不隔离调用。Codex CLI 是这方面的标杆，Anvil 还没开始做。
 - **没有桌面或移动客户端，也没有 IDE 插件。** `anvil ui` 只是一个本地页面。
-- **只有一个 agent，而不是托管一堆 agent。** T3 Code 与 Orca 让各家的 CLI 在 worktree 里并排跑，Anvil 是
-  单个内核。
+- **agent 托管还很薄。** `delegate` 可以把一个 worktree 交给另一个厂商的、通过 ACP 说话的 agent，但
+  这个 agent 要在 `.anvil/config.json` 里手工配置，不能通过 Anvil 执行命令，不留下 Anvil 的对话记录，
+  也不能继续委派。T3 Code 与 Orca 自带 provider 注册表和多个 agent 并排的视图，这两样 Anvil 都还没有。
 - **没有密钥或订阅池化。** 账户来自文件，密钥取自环境变量；Magpie 把 Claude、ChatGPT、Copilot、Gemini
   与 Grok 的订阅池化，并改写每个已安装 agent 的配置让它们指向自己的网关。
-- **不支持 ACP。** Anvil 是 MCP 服务器而不是 ACP agent，说 ACP 的编辑器（Zed、JetBrains）还驱动不了它。
-- **只有三种线协议。** Gemini、Bedrock Converse、Cohere 与 Mistral 都没做转换，OpenCode 覆盖七种。
+- **线协议比 OpenCode 少。** 进来的是三种客户端协议，账户可以说五种上游协议中的任意一种；Cohere 与
+  Mistral 没做转换，OpenCode 覆盖七种。
 - **没有插件市场、没有签名插件、没有遥测。** 扩展就是本地模块。
-- **没有发布到 npm。** 各包目前都是 workspace 私有，见 [ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md)。
+- **还没发到 npm。** 每个包都会构建到 `dist` 并带上发布清单，但目前一个都还没发布，见
+  [ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md)。
 - **没有内置价格目录。** 一次运行按 `.anvil/config.json` 里的 `prices` 映射给所用模型定价，或用
   `--cost-input` 与 `--cost-output`；Anvil 不自带任何标价，目录里没有的模型就不汇报成本。
 

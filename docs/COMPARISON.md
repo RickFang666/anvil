@@ -31,7 +31,7 @@ is not the same as *does not exist*.
 | [pi](https://github.com/earendil-works/pi) | Minimal, extensible agent harness and CLI with libraries; the source of Anvil's vendored kernel | MIT | No — `pi-ai` is a multi-provider client | CLI/TUI, print and JSON modes, RPC, TypeScript SDK |
 | [Orca](https://github.com/stablyai/orca) | Desktop "agent development environment" that runs other vendors' CLI agents side by side | MIT | No — it runs agents you already use | Desktop (Electron), iOS and Android, CLI, terminal panes, built-in browser and editor |
 | [Magpie](https://github.com/yetone/magpie) | Local model gateway and agent-config host that pools keys and subscriptions | MIT | No — it can download a local model for PII masking | Menu-bar app, window, TUI, web UI, CLI, Docker |
-| Anvil | Agent kernel with a protocol-translating model gateway in front of it | MIT | No | CLI, `anvil chat`, local web UI, MCP server |
+| Anvil | Agent kernel with a protocol-translating model gateway in front of it | MIT | No | CLI, `anvil chat`, local web UI, MCP server, ACP agent and client |
 
 ## Sessions and history
 
@@ -88,7 +88,7 @@ is not the same as *does not exist*.
 | pi | stdio and Streamable HTTP, no legacy SSE | Not confirmed | Not confirmed | None inbound; outbound custom providers with OpenAI- or Anthropic-compatible base URLs, plus extension-registered virtual models | Yes |
 | Orca | Settings, per host, with a catalog and one sign-in (`orca mcp list --json`) | Not confirmed | Not confirmed | None; it configures each agent's own base URL | Through the agents it hosts |
 | Magpie | Claimed: the Claude path bridges your agent's tools over MCP | Yes: `/mcp/magpie/hub` and `/hub/{agent}` over Streamable HTTP, behind a toggle | Not its own; it supplies models to ACP agents | Yes: OpenAI Chat, OpenAI Responses over SSE and WebSocket, Anthropic Messages with `count_tokens`, Gemini `generateContent`, audio, and Ollama-shaped endpoints | Yes, and it pools subscriptions as well as keys |
-| Anvil | stdio and Streamable HTTP, tools deferred behind `tool_search` | Yes: `anvil mcp` serves the workspace tools and three read-only session tools | No | Yes: three client protocols in, three upstream protocols out, from one adapter registry | Yes: `.anvil/gateway.json`, keys from the environment |
+| Anvil | stdio and Streamable HTTP, tools deferred behind `tool_search` | Yes: `anvil mcp` serves the workspace tools and three read-only session tools | Both ways: `anvil acp` serves v1 to an editor, and `delegate` drives the agents configured under `agents` over it | Yes: three client protocols in, five upstream protocols out, from one adapter registry | Yes: `.anvil/gateway.json`, keys from the environment |
 
 ## Scale
 
@@ -107,7 +107,7 @@ is not the same as *does not exist*.
 | pi | Deliberately none: the README skips sub-agents and plan mode | Not confirmed | Yes: three attempts, 2 s backoff; provider retries default to 0 | Not confirmed | Footer usage and cost, `/session` per model |
 | Orca | Orchestration runs, tasks, supervised workers, gates, `--retry-of` | Core: agents run side by side in worktrees | Retries for workers | Account hot-swap; model failover not confirmed | Rate limits, reset timers and balances; cost from a local price table, "not a live bill" |
 | Magpie | None found | None found | Per-account and per-key failover | Routing groups (smart, order, rotate, usage, pace), nested | Tokens, cache, reasoning, list or custom price, quota windows, per-session cost, OTLP export |
-| Anvil | `delegate` into a worktree, which a sub-agent cannot delegate further | Create, merge, discard, on `anvil/*` branches | Bounded, honours `retry-after` | Across accounts that serve the same model, then a client retry | Per run, per assistant message, and a gateway ledger that survives a restart |
+| Anvil | `delegate` into a worktree, which a sub-agent cannot delegate further; `agent` hands the worktree to an outside agent over ACP | Create, merge, discard, on `anvil/*` branches | Bounded, honours `retry-after` | Across accounts that serve the same model, then a client retry | Per run, per assistant message, and a gateway ledger that survives a restart |
 
 ## Maintenance
 
@@ -208,8 +208,8 @@ that PostHog telemetry is on unless `DO_NOT_TRACK=1` or `ORCA_TELEMETRY_DISABLED
 **Magpie.** The closest thing to Anvil's gateway: a local gateway on `127.0.0.1:3425` that rewrites
 each installed agent's own config to point at it and pools API keys and subscriptions behind
 routing groups with failover, plus a Library that writes instructions, skills, MCP servers and
-subagents into each agent's files. It translates more shapes than Anvil does — Gemini
-`generateContent`, audio and Ollama-shaped endpoints among them — and reports cost with quota windows
+subagents into each agent's files. It still translates shapes Anvil does not — audio and
+Ollama-shaped endpoints among them — and reports cost with quota windows
 and OTLP export. The traps are that PII masking is off by default, that subscription discovery
 (reading Claude and Codex sign-ins, the Keychain and Credential Manager) is on by default unless
 `MAGPIE_NO_ACCOUNTS=1` or `MAGPIE_NO_KEYCHAIN=1` is set, a daily "in use" ping unless
@@ -223,11 +223,12 @@ gateway.
 | Anvil capability | Where the idea comes from | What Anvil does differently |
 | --- | --- | --- |
 | Agent loop, wire layer, workspace tools, session tree | Vendored from pi-mono (MIT) | Kept as a small set of packages, with no framework runtime |
-| Protocol-translating gateway, failover, usage ledger | OpenCode's wire layer, Codex's `model_providers`, Amp's routing order, Magpie's routing groups | Three client protocols and three upstream protocols in one adapter registry, a per-account ledger on disk, keys that stay in the environment, and a gate for cross-provider switches |
+| Protocol-translating gateway, failover, usage ledger | OpenCode's wire layer, Codex's `model_providers`, Amp's routing order, Magpie's routing groups | Three client protocols and five upstream protocols in one adapter registry, a per-account ledger on disk, keys that stay in the environment, and a gate for cross-provider switches |
 | Session export and import | OpenCode's `session export` and `session import` | A dump keeps its entry ids, so compaction summaries survive the round trip, and the event log comes along renamed for the new session |
 | Permission modes with a ceiling | Claude Code's modes, Codex's sandbox presets | Every tool declares an effect, and a sub-agent's inherited mode is narrowed to the ceiling instead of trusted |
 | Checkpoints, `anvil undo`, `anvil diff` | Claude Code's `/rewind`, OpenCode's snapshots, Aider's git | No git required: a copy before every write, and a unified diff per session |
 | Worktree delegation | Claude Code's `--worktree`, Codex's and OpenCode's worktree tools | Delegation, merge and discard are tools the model calls, and a sub-agent cannot delegate again |
+| Outside agents over ACP | T3 Code's and Orca's host of agents, Goose's ACP providers | An outside agent works in a worktree of its own and gets no more authority than the run that delegated: its reads and writes go through Anvil, and its permission requests are answered by the run's policy |
 | Compaction that never rewrites history | Every tool here | The cut always lands on a user message, and every original entry stays in the file |
 | Deferred tool catalog | The cost of large MCP catalogs | `tool_search` and `tool_call` keep schemas out of the request until they are asked for |
 | Prompt cache breakpoints, run budget | Claude Code's cost controls, Codex's `/status` | Three breakpoints per request on both wire formats, and a budget that stops the run between turns |
@@ -239,17 +240,18 @@ gateway.
 - **No OS sandbox.** The policy gate refuses calls; it does not contain them. Codex CLI is the model
   here, and Anvil has not started.
 - **No desktop or mobile client, and no IDE extension.** `anvil ui` is one local page.
-- **One agent, not a host of agents.** T3 Code and Orca run several vendors' CLIs side by side in
-  worktrees; Anvil is a single kernel.
+- **A thin host of agents.** `delegate` can hand a worktree to another vendor's agent over ACP, but
+  that agent is configured by hand in `.anvil/config.json`, runs no commands through Anvil, leaves no
+  Anvil transcript, and cannot delegate further. T3 Code and Orca ship a provider registry and a view
+  of several agents side by side; Anvil has neither yet.
 - **No key or subscription pooling.** Accounts come from a file with their keys in the environment;
   Magpie pools Claude, ChatGPT, Copilot, Gemini and Grok subscriptions and rewrites each installed
   agent's config to point at its gateway.
-- **No ACP.** Anvil is an MCP server, not an ACP agent, so editors that speak ACP (Zed, JetBrains)
-  cannot drive it yet.
-- **Three wire protocols.** Gemini, Bedrock Converse, Cohere and Mistral are not translated; OpenCode
-  covers seven.
+- **Fewer wire protocols than OpenCode.** Three client protocols come in and an account may speak
+  any of five; Cohere and Mistral are not translated, and OpenCode covers seven.
 - **No plugin marketplace, no signed plugins, no telemetry.** Extensions are local modules.
-- **Not published to npm.** The packages are workspace-private; see [ROADMAP.md](../ROADMAP.md).
+- **Not on npm yet.** Every package builds to `dist` and carries a publish manifest, but nothing has
+  been published; see [ROADMAP.md](../ROADMAP.md).
 - **No built-in price catalog.** A run prices the model it uses from the `prices` map in
   `.anvil/config.json`, or from `--cost-input` and `--cost-output`; Anvil ships no list prices, so a
   model nobody priced reports no cost.

@@ -168,7 +168,16 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
 - **Worktree delegation** (`packages/worktrees`) — `delegate` hands a self-contained task to a
   sub-agent that works in its own git worktree on an `anvil/<name>` branch, so parallel work never
   touches the same files and a result can be reviewed as a diff. `worktree_merge` merges it,
-  `worktree_discard` throws it away, and a sub-agent cannot delegate further.
+  `worktree_discard` throws it away, and a sub-agent cannot delegate further. With `agent` the
+  worktree goes to an outside agent instead of Anvil's own kernel.
+- **Outside agents** (`packages/acp-client`) — the agents listed under `agents` in
+  `.anvil/config.json` are started as child processes and driven over version 1 of the Agent Client
+  Protocol, each in a worktree of its own. An outside agent reads and writes through Anvil, so it
+  never gets more authority than the run that delegated: in `read-only` it is not offered writing at
+  all, in `approval-required` every write is asked about by the delegating run, and a permission
+  request it sends is answered by the same policy that governs Anvil's own tools. Cancelling the run
+  cancels the agent, and one that ignores the cancellation is stopped. `anvil agents` prints what is
+  configured (`--json` for the same thing as data).
 - **Permission modes** (`packages/policy`) — every tool call is classified as a read, a write or an
   execute, and the run's mode decides what happens: `read-only` refuses changes, `approval-required`
   asks before every change, `auto-edit` lets writes through and asks before commands, `full-access`
@@ -191,8 +200,8 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   turn with `cancelled` instead of an error, and `session/load` replays a stored session's messages
   and tool calls. A client that advertises `fs.readTextFile`, `fs.writeTextFile` or `terminal` owns
   those calls: reads see the editor's unsaved buffers, writes land in its history and commands run in
-  its terminal. [docs/ACP.md](docs/ACP.md) covers the wire details and the Zed
-  settings entry.
+  its terminal. Anvil is a client of the same protocol too, which is how it drives the outside agents
+  above. [docs/ACP.md](docs/ACP.md) covers the wire details and the Zed settings entry.
 - **Hooks** (`packages/hooks`) — commands that run around a run's lifecycle, listed under `hooks` in
   `.anvil/config.json`: `beforeTool` and `afterTool` around every tool call, `runFinished` once the
   run is over, whatever its outcome. A hook reads its payload as JSON on stdin (`event`, `sessionId`,
@@ -256,6 +265,37 @@ code 1`) and the run carries on.
 
 The user's `~/.anvil/mcp.json` is read first, then the project's, and a project entry wins by name.
 A server that fails to start is reported and the run continues without it.
+
+## Hand a task to another agent
+
+```json
+// .anvil/config.json
+{
+  "agents": {
+    "codex": {
+      "command": "codex",
+      "args": ["acp"],
+      "description": "another vendor's agent, driven over ACP in its own worktree"
+    }
+  }
+}
+```
+
+Each entry names a program that speaks the Agent Client Protocol on stdio. `anvil agents` lists
+them, and the `delegate` tool can then name one in `agent`:
+
+```json
+{ "task": "Port the parser to the new tokenizer and make the tests pass", "agent": "codex" }
+```
+
+The agent works in its own worktree on an `anvil/<name>` branch, so its result is a diff the parent
+run merges with `worktree_merge` or throws away with `worktree_discard`. It never sees the parent's
+transcript and cannot delegate further. The run's permission mode applies to it unchanged: a
+`read-only` run is not offered a way to write, an `approval-required` run asks before each write the
+agent asks for, and a permission request the agent sends is decided by the same policy as Anvil's
+own tools. The report that comes back names the agent, the tool calls it reported and every permission
+that was refused. An agent that cannot be started, speaks another protocol version or dies mid-turn
+comes back as a failed delegation with what it printed on stderr.
 
 ## Serve real accounts
 
@@ -348,6 +388,9 @@ pnpm anvil mcp --cwd .tmp-m0
 # let an editor drive Anvil over the Agent Client Protocol on stdio
 pnpm anvil acp --cwd .tmp-m0
 
+# the outside agents a delegation may hand a worktree to (see .anvil/config.json)
+pnpm anvil agents --cwd .tmp-m0
+
 # continue a session, branch from one, list them and replay a session's events
 pnpm anvil run --cwd .tmp-m0 --prompt "now add a test" --resume <session-id>
 pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> --fork-entry <entry-id>
@@ -421,11 +464,12 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
 | `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, and the doctor checks. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
-| `@anvil/acp` | The Agent Client Protocol agent: the newline-delimited JSON-RPC transport, the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
+| `@anvil/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, and the `agents` configuration. |
+| `@anvil/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

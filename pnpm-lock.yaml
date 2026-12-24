@@ -178,6 +178,9 @@ importers:
       '@anvil/acp':
         specifier: workspace:*
         version: link:packages/acp
+      '@anvil/acp-client':
+        specifier: workspace:*
+        version: link:packages/acp-client
       '@anvil/agent-core':
         specifier: workspace:*
         version: link:packages/agent-core
@@ -316,6 +319,9 @@ importers:
 
   packages/acp:
     dependencies:
+      '@anvil/acp-client':
+        specifier: workspace:*
+        version: link:../acp-client
       '@anvil/agent-core':
         specifier: workspace:*
         version: link:../agent-core
@@ -337,6 +343,12 @@ importers:
       '@anvil/tools':
         specifier: workspace:*
         version: link:../tools
+
+  packages/acp-client:
+    dependencies:
+      '@anvil/policy':
+        specifier: workspace:*
+        version: link:../policy
 
   packages/agent-core:
     dependencies:
@@ -383,6 +395,9 @@ importers:
 
   packages/config:
     dependencies:
+      '@anvil/acp-client':
+        specifier: workspace:*
+        version: link:../acp-client
       '@anvil/hooks':
         specifier: workspace:*
         version: link:../hooks
@@ -476,6 +491,9 @@ importers:
 
   packages/server:
     dependencies:
+      '@anvil/acp-client':
+        specifier: workspace:*
+        version: link:../acp-client
       '@anvil/agent-core':
         specifier: workspace:*
         version: link:../agent-core

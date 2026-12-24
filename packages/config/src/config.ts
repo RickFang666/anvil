@@ -7,6 +7,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { parseOutsideAgents, type OutsideAgentConfig } from "@anvil/acp-client";
 import { parseHookConfigs, type HookConfig } from "@anvil/hooks";
 import { isUpstreamProtocol, parsePriceCatalog, providerPreset, type PriceCatalog, type UpstreamProtocolId } from "@anvil/llm";
 import { isPermissionMode, type PermissionMode } from "@anvil/policy";
@@ -39,6 +40,8 @@ export interface AnvilConfig {
 	prices?: PriceCatalog;
 	maxRetries?: number;
 	hooks?: HookConfig[];
+	/** Outside agents a delegation can hand a worktree to, by name. */
+	agents?: Record<string, OutsideAgentConfig>;
 }
 
 /** A configuration file that cannot be read, parsed, or understood. */
@@ -55,7 +58,8 @@ type Kind =
 	| "permission"
 	| "cacheTtl"
 	| "hooks"
-	| "prices";
+	| "prices"
+	| "agents";
 
 const KINDS: Record<keyof AnvilConfig, Kind> = {
 	model: "string",
@@ -84,6 +88,7 @@ const KINDS: Record<keyof AnvilConfig, Kind> = {
 	prices: "prices",
 	maxRetries: "nonNegativeInteger",
 	hooks: "hooks",
+	agents: "agents",
 };
 
 function message(error: unknown): string {
@@ -136,6 +141,12 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 		case "prices":
 			try {
 				return parsePriceCatalog(value);
+			} catch (error) {
+				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
+			}
+		case "agents":
+			try {
+				return parseOutsideAgents(value);
 			} catch (error) {
 				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
 			}
