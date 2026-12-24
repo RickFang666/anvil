@@ -77,6 +77,11 @@ provider 的切换按目标账户提供的模型过闸门。
 状态（记录写着 `running` 而进程已经不在的，读作 `lost`），`anvil jobs logs <id> [--follow]` 打印它输出过
 的内容，`anvil jobs wait <id> [--timeout <seconds>]` 阻塞到它结束、除非结局是 `done` 否则退出码非 0，
 `anvil jobs cancel <id>` 停掉作业以及它启动的一切。
+一次运行现在可以读网页：`web_fetch` 把一个页面读成读者会看到的文字（或者它提供的 JSON），并且对
+重定向的每一跳都重新检查（只允许 http 与 https、默认只允许公网主机、响应体有字节上限、整体有超时、
+拒绝非文本的响应体）；`web_search` 返回标题、URL 与摘要，后端可以是 Brave（环境变量里设置
+`BRAVE_API_KEY`），也可以是项目在 `.anvil/config.json` 里指名的端点。两者都是读，所以只读运行也可以
+查资料，`--no-web` 则把两个工具都拿走。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

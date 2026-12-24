@@ -213,6 +213,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | 项目自定义斜杠命令 | Claude Code 的 `.claude/commands` | `.anvil/commands` 下每个命令一个 Markdown 文件：正文就是 prompt，`$ARGUMENTS` 与 `$1` 到 `$9` 取命令名后面敲的内容，front matter 可以指定模型，正文没点名的参数会追加在末尾，与内置命令重名的会被忽略并说明，`anvil commands` 列出项目定义了哪些命令 |
 | 项目自定义子代理档案 | Claude Code 的 `.claude/agents`、Codex 的自定义 agent | `.anvil/subagents` 下每份档案一个 Markdown 文件：正文会追加到子代理的 system prompt，front matter 可以指定模型与 `tools` 白名单，`delegate` 用 `subagent` 点名并在报告里写明用的是哪一份，`anvil subagents` 列出项目定义了哪些档案 |
 | 终端关掉之后继续干活的运行 | Hermes 的后台与定时任务、T3 Code 的长驻线程 | `anvil run --background` 把同一轮对话脱离终端启动，`.anvil/jobs` 下给它一份记录与一个日志；作业自己把结局写进记录，记录写着 `running` 而进程已经不在的读作 `lost`，`anvil jobs logs <id> --follow` 跟随日志，`anvil jobs wait <id>` 阻塞到结束、除非结局是 `done` 否则退出码非 0，`anvil jobs cancel <id>` 停掉作业以及它启动的每个进程 |
+| 读网页与搜索网络 | Claude Code 的 `WebFetch` 与 `WebSearch`、Hermes 的浏览器自动化、Goose 的抓取工具 | 两个工具都是读，所以只读运行也可以查资料；抓取会对重定向的每一跳重新检查（只允许 http 与 https、默认只允许公网主机、字节上限、超时、只接受文本），而搜索需要项目自己指名的后端——带 `BRAVE_API_KEY` 的 Brave，或者自己的端点——而不是某家厂商的账号 |
 
 ## Anvil 还落后在哪里
 

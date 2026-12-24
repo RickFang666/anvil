@@ -21,6 +21,7 @@ import {
 } from "@anvil/llm";
 import { isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { SandboxMode } from "@anvil/sandbox";
+import { parseWebConfig, type WebConfig } from "@anvil/web";
 
 export interface AnvilConfig {
 	model?: string;
@@ -39,6 +40,8 @@ export interface AnvilConfig {
 	memory?: boolean;
 	skills?: boolean;
 	extensions?: boolean;
+	/** Which search backend a run may ask, and how far a fetch may reach. */
+	web?: WebConfig;
 	codemode?: boolean;
 	deferTools?: boolean;
 	delegate?: boolean;
@@ -75,7 +78,8 @@ type Kind =
 	| "hooks"
 	| "prices"
 	| "providerOptions"
-	| "agents";
+	| "agents"
+	| "web";
 
 const KINDS: Record<keyof AnvilConfig, Kind> = {
 	model: "string",
@@ -93,6 +97,7 @@ const KINDS: Record<keyof AnvilConfig, Kind> = {
 	memory: "boolean",
 	skills: "boolean",
 	extensions: "boolean",
+	web: "web",
 	codemode: "boolean",
 	deferTools: "boolean",
 	delegate: "boolean",
@@ -173,6 +178,12 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 		case "agents":
 			try {
 				return parseOutsideAgents(value);
+			} catch (error) {
+				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
+			}
+		case "web":
+			try {
+				return parseWebConfig(value);
 			} catch (error) {
 				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
 			}

@@ -77,6 +77,7 @@ import {
 } from "@anvil/skills";
 import { loadSubagents, type SubagentProfile } from "@anvil/subagents";
 import { createWorkspace, createWorkspaceTools, errorMessage, type WorkspaceHost } from "@anvil/tools";
+import { createWebTools, type WebToolOptions } from "@anvil/web";
 import { gitCommonDir, repoRoot } from "@anvil/worktrees";
 import { createOrchestrationTools } from "./orchestration.ts";
 import { recordOutsideRun } from "./outside-record.ts";
@@ -140,6 +141,8 @@ export interface RunOptions {
 	skills?: boolean | Omit<DiscoverSkillsOptions, "cwd">;
 	/** Extension loading. Default: on. */
 	extensions?: boolean | Omit<LoadExtensionsOptions, "cwd">;
+	/** Reading the web: `web_fetch` and `web_search`. Default: on. */
+	web?: boolean | WebToolOptions;
 	/** The `code` tool, which runs a program against the run's tools. Default: on. */
 	codemode?: boolean;
 	/** Which tools the request lists. Default: every MCP tool is deferred behind `tool_search`. */
@@ -428,6 +431,10 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		}
 	}
 
+	if (options.web !== false) {
+		tools.push(...createWebTools(typeof options.web === "object" ? options.web : {}));
+	}
+
 	let extensionNames: string[] = [];
 	if (options.extensions !== false) {
 		const loaded = await loadExtensions({
@@ -527,6 +534,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						...(options.memory === undefined ? {} : { memory: options.memory }),
 						...(options.skills === undefined ? {} : { skills: options.skills }),
 						...(options.extensions === undefined ? {} : { extensions: options.extensions }),
+						...(options.web === undefined ? {} : { web: options.web }),
 						...(options.codemode === undefined ? {} : { codemode: options.codemode }),
 						...(options.deferTools === undefined ? {} : { deferTools: options.deferTools }),
 						...(options.promptCache === undefined ? {} : { promptCache: options.promptCache }),

@@ -55,6 +55,8 @@ const BUILT_IN_EFFECTS: Record<string, ToolEffect> = {
 	glob: "read",
 	grep: "read",
 	skill: "read",
+	web_fetch: "read",
+	web_search: "read",
 	remember: "write",
 	write: "write",
 	edit: "write",

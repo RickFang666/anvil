@@ -42,6 +42,7 @@
 		"@anvil/subagents": "workspace:*",
 		"@anvil/tools": "workspace:*",
 		"@anvil/ui": "workspace:*",
+		"@anvil/web": "workspace:*",
 		"@anvil/worktrees": "workspace:*",
 		"@types/node": "22.19.19",
 		"tsx": "4.20.6",

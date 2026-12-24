@@ -250,6 +250,9 @@ importers:
       '@anvil/ui':
         specifier: workspace:*
         version: link:apps/ui
+      '@anvil/web':
+        specifier: workspace:*
+        version: link:packages/web
       '@anvil/worktrees':
         specifier: workspace:*
         version: link:packages/worktrees
@@ -434,6 +437,9 @@ importers:
       '@anvil/sandbox':
         specifier: workspace:*
         version: link:../sandbox
+      '@anvil/web':
+        specifier: workspace:*
+        version: link:../web
 
   packages/deferral:
     dependencies:
@@ -582,6 +588,9 @@ importers:
       '@anvil/tools':
         specifier: workspace:*
         version: link:../tools
+      '@anvil/web':
+        specifier: workspace:*
+        version: link:../web
       '@anvil/worktrees':
         specifier: workspace:*
         version: link:../worktrees
@@ -639,6 +648,15 @@ importers:
       '@types/diff':
         specifier: 8.0.0
         version: 8.0.0
+
+  packages/web:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
+      '@anvil/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/worktrees: {}
 

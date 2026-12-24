@@ -100,6 +100,12 @@ process with a record and a log under `.anvil/jobs`, the job writes how it ended
 its process is gone reads as `lost`), `anvil jobs logs <id> [--follow]` prints what it printed,
 `anvil jobs wait <id> [--timeout <seconds>]` blocks until it ends and exits non-zero unless it ended
 `done`, and `anvil jobs cancel <id>` stops the job and everything it started.
+A run can now read the web: `web_fetch` returns one page as the text a reader would see — or the
+JSON it serves — and checks every hop of a redirect again (http and https only, public hosts only
+unless the project sets `web.allowPrivate`, a byte cap, a timeout, and no body that is not text),
+while `web_search` returns titles, URLs and snippets from Brave (with `BRAVE_API_KEY` in the
+environment) or from an endpoint the project names in `.anvil/config.json`. Both are reads, so a
+read-only run may research, and `--no-web` takes them away.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

@@ -61,7 +61,7 @@ Usage:
               [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
               [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp]
               [--no-checkpoints] [--budget-tokens <tokens>] [--budget-cost <usd>]
-              [--max-retries <n>] [--no-retry] [--no-hooks]
+              [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
@@ -80,7 +80,7 @@ Usage:
               [--no-extensions] [--no-codemode] [--no-compaction] [--context-window <tokens>]
               [--keep-recent <tokens>] [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long]
               [--no-delegate] [--no-mcp] [--budget-tokens <tokens>] [--budget-cost <usd>]
-              [--max-retries <n>] [--no-retry] [--no-hooks]
+              [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
@@ -402,6 +402,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 		memory: off("no-memory", config.memory),
 		skills: off("no-skills", config.skills),
 		extensions: off("no-extensions", config.extensions),
+		web: flags["no-web"] === "true" ? false : config.web,
 		codemode: off("no-codemode", config.codemode),
 		...(compaction === undefined ? {} : { compaction }),
 		deferTools: off("no-deferral", config.deferTools),

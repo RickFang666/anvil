@@ -30,6 +30,7 @@
 		"@anvil/skills": "workspace:*",
 		"@anvil/subagents": "workspace:*",
 		"@anvil/tools": "workspace:*",
+		"@anvil/web": "workspace:*",
 		"@anvil/worktrees": "workspace:*"
 	},
 	"files": [

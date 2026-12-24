@@ -227,6 +227,15 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
 - **Skills** (`packages/skills`) — every `<name>/SKILL.md` under the project's and the user's
   `.anvil/skills` becomes one catalog line in the system prompt; the `skill` tool loads the body on
   demand, so a large skill costs nothing until it is used.
+- **Web** (`packages/web`) — `web_fetch` reads one page and returns the text a reader would see (or
+  the JSON it serves, indented), and `web_search` returns titles, URLs and snippets. Both are reads,
+  so a read-only run may research; a fetch is the one tool that leaves the machine, so every hop of
+  a redirect is checked again: http and https only, public hosts only unless the project sets
+  `web.allowPrivate`, a byte cap on the body, a timeout on the whole thing, and a body that is not
+  text is refused. A search needs a backend: `BRAVE_API_KEY` in the environment, or an endpoint the
+  project names in `.anvil/config.json` (`"web": { "endpoint": "https://searx.example.com/search" }`,
+  a SearXNG instance for one); with neither, `web_search` says what to set instead of answering
+  nothing. `--no-web` takes both tools away.
 - **Commands** (`packages/config/src/commands.ts`) — every `.md` file under a project's
   `.anvil/commands` is a slash command of its own: the file name is the name, the body is the prompt
   the turn runs, and `$ARGUMENTS` and `$1` to `$9` in it are replaced with what was typed after the
@@ -742,6 +751,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "hello" --sandbox bogus --debug
 # skip the gateway and talk to a provider directly; the preset picks the base URL and the protocol
 pnpm anvil providers
 OPENAI_API_KEY=... pnpm anvil run --cwd .tmp-m0 --prompt "hello" --provider openai --model gpt-5
+
+# the run may read a page and search the web; --no-web takes both tools away
+pnpm anvil run --cwd .tmp-m0 --prompt "read https://example.com and say what it is about"
+pnpm anvil run --cwd .tmp-m0 --prompt "research the release notes" --no-web
 ```
 
 Protocol translation, without the kernel:
@@ -779,6 +792,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/policy` | Permission modes, tool-effect classification, and the approval gate. |
 | `@anvil/sandbox` | The opt-in OS boundary for a shell command: Seatbelt and bubblewrap plans, the policy that says what may be written, and the probe that proves a sandbox starts. |
 | `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
+| `@anvil/web` | `web_fetch` and `web_search`: the host rules a fetch obeys, the reader that turns HTML into text, and the search backends a project may name. |
 | `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, the doctor checks, and the workspace's own slash commands. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
 | `@anvil/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, the registry of presets with the handshake check, the `agents` configuration, and the one program starter that also runs `.cmd` shims on Windows. |

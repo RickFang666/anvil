@@ -173,6 +173,13 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `remember` 工具把长期有效的结论追加到 `.anvil/memory.md`。
 - **Skills**（`packages/skills`）—— 项目与用户 `.anvil/skills` 下每个 `<name>/SKILL.md` 在 system prompt
   里只占一行目录；`skill` 工具按需加载正文，体积再大的 skill 在用到之前都不花上下文。
+- **联网**（`packages/web`）—— `web_fetch` 读一个页面，返回读者会看到的文字（或者它提供的 JSON，
+  带缩进）；`web_search` 返回标题、URL 与摘要。两者都是读，所以只读运行也可以查资料；而抓取是唯一
+  会离开本机的工具，所以重定向的每一跳都会重新检查：只允许 http 与 https，默认只允许公网主机（除非
+  项目设置 `web.allowPrivate`），响应体有字节上限，整体有超时，不是文本的响应体会被拒绝。搜索需要
+  后端：环境变量里的 `BRAVE_API_KEY`，或者项目在 `.anvil/config.json` 里指名的端点
+  （`"web": { "endpoint": "https://searx.example.com/search" }`，比如一个 SearXNG 实例）；两者都没有
+  时，`web_search` 会说明该设置什么，而不是悄悄返回空结果。`--no-web` 会把两个工具都拿走。
 - **自定义命令**（`packages/config/src/commands.ts`）—— 项目 `.anvil/commands` 下每个 `.md` 文件就是一个
   斜杠命令：文件名就是命令名，正文就是这一轮要跑的 prompt，正文里的 `$ARGUMENTS` 与 `$1` 到 `$9` 会
   换成命令名后面敲的内容（正文没点名参数时，参数会追加在末尾）。front matter 可以写 `description`、
@@ -633,6 +640,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "hello" --sandbox bogus --debug
 # 不经网关直接连服务商：base URL 与协议都由预设决定
 pnpm anvil providers
 OPENAI_API_KEY=... pnpm anvil run --cwd .tmp-m0 --prompt "hello" --provider openai --model gpt-5
+
+# 一次运行可以读网页、搜索网络；--no-web 会把两个工具都拿走
+pnpm anvil run --cwd .tmp-m0 --prompt "read https://example.com and say what it is about"
+pnpm anvil run --cwd .tmp-m0 --prompt "research the release notes" --no-web
 ```
 
 只验证协议转换，不启动内核：
@@ -670,6 +681,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/policy` | 权限模式、工具效果归类与审批闸门。 |
 | `@anvil/sandbox` | 可选的操作系统边界：Seatbelt 与 bubblewrap 计划、说明什么可写的策略，以及证明沙箱真能启动的探测。 |
 | `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
+| `@anvil/web` | `web_fetch` 与 `web_search`：抓取要遵守的主机规则、把 HTML 读成文字的转换，以及项目可以指名的搜索后端。 |
 | `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项，以及项目自己的斜杠命令。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
 | `@anvil/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端、带握手检查的预设注册表、`agents` 配置，以及在 Windows 上同样能跑 `.cmd` 垫片的统一启动函数。 |
