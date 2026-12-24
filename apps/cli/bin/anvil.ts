@@ -23,7 +23,7 @@ import {
 	type TokenRefresh,
 	type UsageSnapshot,
 } from "@anvil/gateway";
-import { isUpstreamProtocol, mergePriceCatalogs, mergeProviderOptions, pricesFromSource, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions } from "@anvil/llm";
+import { isUpstreamProtocol, mergePriceCatalogs, mergeProviderOptions, priceTokens, pricesFromSource, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
@@ -537,9 +537,16 @@ async function undoCommand(flags: Record<string, string>): Promise<void> {
 	);
 }
 
+/** A cost in USD, with enough digits that a small run does not read as free. */
+function usd(value: number): string {
+	if (value === 0) return "0";
+	return value < 0.01 ? value.toFixed(6) : value.toFixed(4);
+}
+
 /** What the gateway has spent since it started: every upstream attempt, per account and model. */
 async function usageCommand(flags: Record<string, string>): Promise<void> {
-	const { config } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	const { config } = await loadConfig(cwd);
 	const gatewayUrl = (flags.gateway ?? config.gatewayUrl ?? "http://127.0.0.1:8787").replace(/\/+$/, "");
 	let snapshot: UsageSnapshot;
 	try {
@@ -550,8 +557,25 @@ async function usageCommand(flags: Record<string, string>): Promise<void> {
 		const reason = error instanceof Error ? error.message : String(error);
 		throw new Error(`no usage from ${gatewayUrl}: ${reason}; start one with \`anvil gateway\``);
 	}
+	const prices = mergePriceCatalogs((await readPriceTable(priceTableFile(cwd)))?.prices, config.prices);
+	const priced = Object.keys(prices).length > 0;
+	const costs = snapshot.entries.map((entry) => priceTokens(prices[entry.model], entry));
+	const cost = costs.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+	const unpriced = costs.filter((value) => value === undefined).length;
 	if (flags.json === "true") {
-		console.log(JSON.stringify(snapshot, null, 2));
+		console.log(
+			JSON.stringify(
+				priced
+					? {
+							...snapshot,
+							totals: { ...snapshot.totals, cost },
+							entries: snapshot.entries.map((entry, index) => ({ ...entry, cost: costs[index] ?? null })),
+						}
+					: snapshot,
+				null,
+				2,
+			),
+		);
 		return;
 	}
 	const since = new Date(snapshot.since).toISOString();
@@ -559,17 +583,18 @@ async function usageCommand(flags: Record<string, string>): Promise<void> {
 		console.log(`no requests through ${gatewayUrl} since ${since}`);
 		return;
 	}
+	const cell = (value: number | undefined): string => (value === undefined ? "-" : usd(value)).padStart(12, " ");
 	console.log(
-		`${"account".padEnd(10, " ")} ${"provider".padEnd(16, " ")} ${"model".padEnd(16, " ")} ${"requests".padStart(8, " ")} ${"failures".padStart(8, " ")} ${"in".padStart(9, " ")} ${"out".padStart(9, " ")} ${"cache r".padStart(9, " ")} ${"cache w".padStart(9, " ")} ${"total".padStart(9, " ")}`,
+		`${"account".padEnd(10, " ")} ${"provider".padEnd(16, " ")} ${"model".padEnd(16, " ")} ${"requests".padStart(8, " ")} ${"failures".padStart(8, " ")} ${"in".padStart(9, " ")} ${"out".padStart(9, " ")} ${"cache r".padStart(9, " ")} ${"cache w".padStart(9, " ")} ${"total".padStart(9, " ")}${priced ? ` ${"cost".padStart(12, " ")}` : ""}`,
 	);
-	for (const entry of snapshot.entries) {
+	for (const [index, entry] of snapshot.entries.entries()) {
 		console.log(
-			`${entry.accountId.padEnd(10, " ")} ${entry.provider.padEnd(16, " ")} ${entry.model.padEnd(16, " ")} ${String(entry.requests).padStart(8, " ")} ${String(entry.failures).padStart(8, " ")} ${String(entry.inputTokens).padStart(9, " ")} ${String(entry.outputTokens).padStart(9, " ")} ${String(entry.cacheReadTokens).padStart(9, " ")} ${String(entry.cacheWriteTokens).padStart(9, " ")} ${String(entry.totalTokens).padStart(9, " ")}`,
+			`${entry.accountId.padEnd(10, " ")} ${entry.provider.padEnd(16, " ")} ${entry.model.padEnd(16, " ")} ${String(entry.requests).padStart(8, " ")} ${String(entry.failures).padStart(8, " ")} ${String(entry.inputTokens).padStart(9, " ")} ${String(entry.outputTokens).padStart(9, " ")} ${String(entry.cacheReadTokens).padStart(9, " ")} ${String(entry.cacheWriteTokens).padStart(9, " ")} ${String(entry.totalTokens).padStart(9, " ")}${priced ? ` ${cell(costs[index])}` : ""}`,
 		);
 	}
 	const { totals } = snapshot;
 	console.log(
-		`\n${totals.requests} request(s), ${totals.failures} failure(s), ${totals.totalTokens} tokens (in ${totals.inputTokens}, out ${totals.outputTokens}, cache read ${totals.cacheReadTokens}, cache write ${totals.cacheWriteTokens}) since ${since}`,
+		`\n${totals.requests} request(s), ${totals.failures} failure(s), ${totals.totalTokens} tokens (in ${totals.inputTokens}, out ${totals.outputTokens}, cache read ${totals.cacheReadTokens}, cache write ${totals.cacheWriteTokens}) since ${since}${priced ? `, cost $${usd(cost)}${unpriced === 0 ? "" : ` (${unpriced} unpriced)`}` : ""}`,
 	);
 }
 

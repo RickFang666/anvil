@@ -35,6 +35,26 @@ export function mergePriceCatalogs(...catalogs: (PriceCatalog | undefined)[]): P
 	return merged;
 }
 
+/** The tokens a response reported, as a ledger keeps them. */
+export interface TokenCounts {
+	inputTokens: number;
+	outputTokens: number;
+	cacheReadTokens?: number;
+	cacheWriteTokens?: number;
+}
+
+/** What a number of tokens costs at a model's price, in USD; undefined when nobody priced the model. */
+export function priceTokens(price: ModelPrice | undefined, tokens: TokenCounts): number | undefined {
+	if (price === undefined) return undefined;
+	return (
+		(tokens.inputTokens * price.input +
+			tokens.outputTokens * price.output +
+			(tokens.cacheReadTokens ?? 0) * (price.cacheRead ?? 0) +
+			(tokens.cacheWriteTokens ?? 0) * (price.cacheWrite ?? 0)) /
+		1_000_000
+	);
+}
+
 /** A catalog from configuration, checked model by model. */
 export function parsePriceCatalog(value: unknown): PriceCatalog {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {

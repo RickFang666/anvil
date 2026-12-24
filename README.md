@@ -103,7 +103,10 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
 - **Usage** (`packages/gateway/src/usage.ts`) — every upstream attempt is counted per account and
   model: attempts, forwarded requests, failures, and the input, output and cache tokens the response
   reported. `GET /usage` returns the ledger, and `anvil usage` prints it as a table (`--json` for the
-  same snapshot as data). The ledger is kept in `.anvil/gateway-usage.jsonl` (`--usage-file <file>`,
+  same snapshot as data). When the project has prices (`.anvil/prices.json`, or `prices` in
+  `.anvil/config.json`), `anvil usage` adds what each account and model cost and what all of it cost
+  together; an entry nobody priced reads `-` and is counted as unpriced. The ledger is kept in
+  `.anvil/gateway-usage.jsonl` (`--usage-file <file>`,
   `--no-usage-file` for memory only): one line per attempt, appended as it happens and replayed when
   the gateway starts, so what it spent survives a restart; a line a crash left half-written is
   skipped.

@@ -235,8 +235,8 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
   [ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md)。
 - **只有标价，不是账单。** 一次运行按 `.anvil/config.json` 里的 `prices` 映射、`--cost-input` 与
   `--cost-output`，或 `.anvil/prices.json`（`anvil prices --sync` 从公开价格源读来的表，默认
-  `https://models.dev/api.json`）给所用模型定价；没人定价的模型不汇报成本，而运行汇报的始终是标价，不是账户
-  实际被扣的费用。
+  `https://models.dev/api.json`）给所用模型定价，`anvil usage` 也用同一张表给网关账本定价；没人定价的模型不汇报
+  成本，而运行汇报的始终是标价，不是账户实际被扣的费用。
 
 ## 资料来源
 

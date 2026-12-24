@@ -83,7 +83,9 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `x-anvil-account` 与 `x-anvil-route-reason`。
 - **用量**（`packages/gateway/src/usage.ts`）—— 每一次上游尝试都按账户与模型记账：尝试次数、已转发的
   请求、失败次数，以及响应报告的输入、输出与缓存 token。`GET /usage` 返回账本，`anvil usage` 把它打成
-  表格（`--json` 输出同一份结构化数据）。账本保存在 `.anvil/gateway-usage.jsonl`（`--usage-file <file>`
+  表格（`--json` 输出同一份结构化数据）。项目里有价格时（`.anvil/prices.json`，或 `.anvil/config.json` 里的
+  `prices`），`anvil usage` 会补上每个账户与模型花掉的钱以及合计；没人定价的条目显示 `-`，并计入未定价。
+  账本保存在 `.anvil/gateway-usage.jsonl`（`--usage-file <file>`
   换路径，`--no-usage-file` 只放内存）：每次尝试追加一行，网关启动时重放，因此花销在重启后仍然保留；
   被崩溃写了一半的行会被跳过。
 - **重试**（`packages/llm/src/retry.ts`）—— 所有账户都试过之后，客户端会把请求再发一次：限流（`429`）、

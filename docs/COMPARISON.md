@@ -265,8 +265,9 @@ gateway.
 - **List prices, not a bill.** A run prices the model it uses from the `prices` map in
   `.anvil/config.json`, from `--cost-input` and `--cost-output`, or from `.anvil/prices.json`, the
   table `anvil prices --sync` reads from a published source (`https://models.dev/api.json` by
-  default); a model nobody priced reports no cost, and what a run reports is a list price, never
-  what an account was actually charged.
+  default); `anvil usage` prices the gateway's ledger from the same table. A model nobody priced
+  reports no cost, and what a run reports is a list price, never what an account was actually
+  charged.
 
 ## Sources
 
