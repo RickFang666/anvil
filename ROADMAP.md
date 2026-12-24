@@ -116,7 +116,8 @@ progress), and the run prints a line as the model changes it. Writing a list cou
 read-only run may plan; the last list a session wrote is read back out of its messages on a resume and
 put into the system prompt again, the run's `result.todos` carries the final list, a `todo.updated`
 event reaches every listener, and `--no-todos` (or `"todos": false` in `.anvil/config.json`) takes the
-tool away.
+tool away; `anvil todos [id|file]` reads the list a session still holds back out of its messages, as a
+checklist or as JSON with `--json`.
 A project can now schedule its own runs: `.anvil/schedule.json` holds one entry per run — an `id`, the
 `prompt` its turn is asked, how often it runs (`every`: `30s`, `15m`, `2h` or `1d`), and optionally the
 `model` and `permission` of that turn and `enabled: false` to leave it in the file without starting it.

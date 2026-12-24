@@ -89,7 +89,8 @@ provider 的切换按目标账户提供的模型过闸门。
 `pending`、`in_progress` 或 `completed`，同时最多只能有一项在进行中），模型每改一次，运行就打一行。写清单
 算“读”，所以只读运行也可以列计划；续跑时会话里最后一次写的清单会从它的消息里读回来，再次放进 system
 prompt；运行的 `result.todos` 带着最终清单，`todo.updated` 事件会送到每个监听者，`--no-todos`
-（或 `.anvil/config.json` 里的 `"todos": false`）则把这个工具拿走。
+（或 `.anvil/config.json` 里的 `"todos": false`）则把这个工具拿走；`anvil todos [id|file]` 则把一个会话
+里还留着的清单从它的消息里读回来，打印成清单，或用 `--json` 输出。
 项目现在可以定时跑自己的运行：`.anvil/schedule.json` 里每个条目写明 `id`、这一轮要跑的 `prompt`、多久跑
 一次（`every`：`30s`、`15m`、`2h` 或 `1d`），还可以指定这一轮的 `model` 与 `permission`，或用
 `enabled: false` 把条目留在文件里却不启动。`anvil schedule` 列出全部条目与各自的下一次运行时间，

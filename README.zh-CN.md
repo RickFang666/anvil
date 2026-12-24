@@ -189,7 +189,8 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   一次，运行就打一行（`[todo] 2 of 3 left · in progress: port the parser`）。写清单算“读”，所以 `read-only`
   的运行也可以列计划；清单能跨续跑保留——会话里最后一次写的清单会从它的消息里读回来，再次放进 system
   prompt——运行的 `result.todos` 带着最终清单，`todo.updated` 事件会送到每个监听者，`--no-todos`
-  （或 `.anvil/config.json` 里的 `"todos": false`）则把这个工具拿走。
+  （或 `.anvil/config.json` 里的 `"todos": false`）则把这个工具拿走。`anvil todos [id|file]` 会把一个会话
+  里还留着的清单——它最后一次写下的那张——打印出来，`--json` 则连同会话 id 一起给出。
 - **向人提问**（`packages/ask`）—— 一次运行可以停下来问一句。`ask_user` 工具把一个问题放到宿主的提示符上，
   模型给了选项就同时列出两到五个；人输入某个选项的编号，或者自己的话，答案就作为这次工具调用的结果返回。
   提问算“读”，所以连 `read-only` 的运行也可以问；审批提示与提问排在同一条队列里，两者不会抢同一行输入。
@@ -730,7 +731,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil todos`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 

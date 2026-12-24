@@ -12,6 +12,7 @@ import type { DomainEvent } from "@anvil/protocol";
 import { runPrompt } from "@anvil/server";
 import { createTodoTool, normalizeTodos, renderTodos, todoSummary, todosFromMessages, type TodoItem } from "@anvil/todo";
 import type { Message } from "@anvil/llm";
+import { Session } from "@anvil/session";
 
 const servers: Server[] = [];
 
@@ -328,5 +329,70 @@ describe("anvil run", () => {
 			expect(run.stderr).toContain("[todo] 2 of 2 left · in progress: read the parser");
 		},
 		120_000,
+	);
+});
+
+function todoCall(id: string, todos: unknown): Message {
+	return {
+		role: "assistant",
+		content: [{ type: "toolCall", id, name: "todo_write", arguments: { todos } as unknown as Record<string, never> }],
+		api: "anthropic-messages",
+		provider: "p",
+		model: "m",
+		usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+		stopReason: "toolUse",
+		timestamp: 1,
+	};
+}
+
+async function sessionWith(messages: readonly Message[]): Promise<{ dir: string; id: string }> {
+	const dir = await mkdtemp(join(tmpdir(), "anvil-todos-"));
+	const session = await Session.create({ dir, cwd: dir, model: { provider: "p", model: "m" } });
+	for (const message of messages) await session.appendMessage(message);
+	await session.flush();
+	return { dir, id: session.id };
+}
+
+describe("the anvil todos command", () => {
+	it(
+		"prints the last list a session wrote, and the same list as JSON",
+		async () => {
+			const { dir, id } = await sessionWith([
+				todoCall("call_1", PLAN),
+				todoCall("call_2", [
+					{ content: "read the parser", status: "completed" },
+					{ content: "write the test", status: "in_progress" },
+				]),
+			]);
+
+			const list = await anvil(["todos", "--session-dir", dir]);
+			expect(list.status).toBe(0);
+			expect(list.stdout).toContain("1. [x] read the parser");
+			expect(list.stdout).toContain("2. [>] write the test");
+			expect(list.stdout).toContain("1 of 2 left · in progress: write the test");
+			expect(list.stdout).toContain(id);
+
+			const data = await anvil(["todos", id, "--session-dir", dir, "--json"]);
+			expect(data.status).toBe(0);
+			expect(JSON.parse(data.stdout)).toEqual({
+				session: id,
+				todos: [
+					{ content: "read the parser", status: "completed" },
+					{ content: "write the test", status: "in_progress" },
+				],
+			});
+		},
+		60_000,
+	);
+
+	it(
+		"says so when a session never wrote one",
+		async () => {
+			const { dir, id } = await sessionWith([assistantWithCall("read", { path: "parser.ts" })]);
+			const out = await anvil(["todos", id, "--session-dir", dir]);
+			expect(out.status).toBe(0);
+			expect(out.stdout).toContain("no todo list in");
+		},
+		60_000,
 	);
 });

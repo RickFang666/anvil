@@ -250,7 +250,8 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   so a `read-only` run may plan; the list survives a resume — the last one a session wrote is read
   back out of its messages and put into the system prompt again — the run's `result.todos` carries
   the final list, a `todo.updated` event reaches every listener, and `--no-todos` (or `"todos":
-  false` in `.anvil/config.json`) takes the tool away.
+  false` in `.anvil/config.json`) takes the tool away. `anvil todos [id|file]` prints the list a
+  session still holds — the last one it wrote — and `--json` gives the session id beside it.
 - **Asking the person** (`packages/ask`) — a run can stop and ask. The `ask_user` tool puts one question
   on the host's prompt, with two to five choices if the model offers any; a person answers by typing a
   choice's number or their own words, and the answer comes back as the tool's result. Asking counts as
@@ -851,7 +852,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil todos`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

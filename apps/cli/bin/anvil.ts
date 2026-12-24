@@ -53,7 +53,7 @@ import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
 import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, transcriptUsage, watchDelegations, createSessionTools, type DelegationRecord, type TranscriptUsage } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools, readImageFile } from "@anvil/tools";
-import { todoSummary } from "@anvil/todo";
+import { renderTodos, todoSummary, todosFromMessages } from "@anvil/todo";
 
 const VERSION = "0.1.0";
 
@@ -110,6 +110,7 @@ Usage:
   anvil search <text> [--cwd <dir>] [--session-dir <dir>] [--limit <n>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
   anvil delegations [id|file] [--cwd <dir>] [--session-dir <dir>] [--json]
+  anvil todos [id|file] [--cwd <dir>] [--session-dir <dir>] [--json]
   anvil watch [id|file] [--cwd <dir>] [--session-dir <dir>] [--interval <ms>] [--timeout <seconds>] [--json]
   anvil export <id|file> [--cwd <dir>] [--session-dir <dir>] [--format markdown|json] [--json]
               [--entry <id>] [--no-events] [--out <file>]
@@ -1396,6 +1397,32 @@ async function delegationsCommand(flags: Record<string, string>, positionals: re
 	);
 }
 
+/** The todo list a session still holds: the last one it wrote, read back out of its messages. */
+async function todosCommand(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
+	const dir = sessionDirOf(flags);
+	const target = positionals[1];
+	let file: string;
+	if (target === undefined) {
+		const newest = (await listSessions(dir))[0];
+		if (newest === undefined) throw new Error(`no sessions in ${dir}`);
+		file = newest.file;
+	} else {
+		file = await resolveSessionFile(dir, target);
+	}
+	const exported = await loadExport(file, { events: false });
+	const items = todosFromMessages(exported.transcript.map((entry) => entry.message));
+	if (flags.json === "true") {
+		console.log(JSON.stringify({ session: exported.id, todos: items }, null, 2));
+		return;
+	}
+	if (items.length === 0) {
+		console.log(`no todo list in ${file}`);
+		return;
+	}
+	console.log(renderTodos(items));
+	console.log(`\n${todoSummary(items)} · ${exported.id}`);
+}
+
 /** The delegations of a run as they happen: one line as each starts, one as each ends. */
 async function watchCommand(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
 	const interval = flags.interval ?? "500";
@@ -1769,6 +1796,8 @@ async function main(): Promise<void> {
 		await events(flags, positionals);
 	} else if (command === "delegations") {
 		await delegationsCommand(flags, positionals);
+	} else if (command === "todos") {
+		await todosCommand(flags, positionals);
 	} else if (command === "watch") {
 		await watchCommand(flags, positionals);
 	} else if (command === "export") {
