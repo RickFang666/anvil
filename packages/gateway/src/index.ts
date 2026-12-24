@@ -4,6 +4,7 @@ export * from "./gateway.ts";
 export * from "./login.ts";
 export * from "./login-file.ts";
 export * from "./pool.ts";
+export * from "./quota.ts";
 export * from "./state.ts";
 export * from "./tokens.ts";
 export * from "./usage.ts";

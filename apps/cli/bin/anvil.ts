@@ -17,12 +17,15 @@ import {
 	defaultAccounts,
 	isRouteStrategy,
 	loadAccounts,
+	quotaWindowName,
 	ROUTE_STRATEGIES,
 	saveLoginRecord,
 	signIn,
 	startGateway,
+	type AccountQuota,
 	type DeviceCode,
 	type PoolView,
+	type QuotaState,
 	type TokenRefresh,
 	type UsageSnapshot,
 } from "@anvil/gateway";
@@ -269,6 +272,29 @@ async function gateway(flags: Record<string, string>): Promise<void> {
 	}
 	console.log(`[gateway] usage ledger: ${usageFile ?? "in memory"}`);
 	console.log(`[gateway] token file: ${tokensFile ?? "in memory"}`);
+	const quotas = accounts.flatMap((account) =>
+		account.quota === undefined ? [] : [`${account.id} ${quotaText(account.quota)}`],
+	);
+	if (quotas.length > 0) console.log(`[gateway] quotas: ${quotas.join(", ")}`);
+}
+
+/** What an account may spend in one window, in a few words. */
+function quotaText(quota: AccountQuota): string {
+	const limits = [
+		...(quota.maxTokens === undefined ? [] : [`${quota.maxTokens} tokens`]),
+		...(quota.maxRequests === undefined ? [] : [`${quota.maxRequests} requests`]),
+	];
+	return `${limits.join(" and ")} per ${quotaWindowName(quota.windowMs)}`;
+}
+
+/** What an account has spent of its quota in the window it is in, in a few words. */
+function quotaCell(state: QuotaState | undefined): string {
+	if (state === undefined) return "-";
+	const parts = [
+		...(state.maxTokens === undefined ? [] : [`${state.tokens}/${state.maxTokens} tok`]),
+		...(state.maxRequests === undefined ? [] : [`${state.requests}/${state.maxRequests} req`]),
+	];
+	return `${parts.join(", ")}${state.spent ? " spent" : ""}`;
 }
 
 /** The budget a run may spend: a flag wins over the config file, field by field. */
@@ -637,7 +663,7 @@ async function poolCommand(flags: Record<string, string>): Promise<void> {
 			console.log(JSON.stringify(refreshed, null, 2));
 			return;
 		}
-		if (refreshed.length === 0) console.log("no account in this pool names a tokenCommand");
+		if (refreshed.length === 0) console.log("no account in this pool can refresh a key");
 		for (const entry of refreshed) {
 			console.log(entry.ok ? `refreshed the key of ${entry.id}` : `could not refresh the key of ${entry.id}: ${entry.error}`);
 		}
@@ -657,7 +683,7 @@ async function poolCommand(flags: Record<string, string>): Promise<void> {
 	}
 	console.log(`pool: ${snapshot.strategy}, cooldown ${Math.round(snapshot.cooldownMs / 1000)}s`);
 	console.log(
-		`${"account".padEnd(12, " ")} ${"provider".padEnd(16, " ")} ${"weight".padStart(6, " ")} ${"in flight".padStart(9, " ")} ${"max".padStart(5, " ")} ${"last status".padStart(11, " ")}  ${"cooling until".padEnd(24, " ")} key`,
+		`${"account".padEnd(12, " ")} ${"provider".padEnd(16, " ")} ${"weight".padStart(6, " ")} ${"in flight".padStart(9, " ")} ${"max".padStart(5, " ")} ${"last status".padStart(11, " ")}  ${"cooling until".padEnd(24, " ")} ${"key".padEnd(14, " ")} quota`,
 	);
 	for (const account of snapshot.accounts) {
 		const cooling = account.coolingUntil > Date.now() ? new Date(account.coolingUntil).toISOString() : "-";
@@ -679,11 +705,14 @@ async function poolCommand(flags: Record<string, string>): Promise<void> {
 							? `minted ${token.refreshes}x`
 							: "stale";
 		console.log(
-			`${account.id.padEnd(12, " ")} ${account.provider.padEnd(16, " ")} ${String(account.weight).padStart(6, " ")} ${String(account.inFlight).padStart(9, " ")} ${String(account.maxConcurrent ?? "-").padStart(5, " ")} ${String(account.lastStatus ?? "-").padStart(11, " ")}  ${cooling.padEnd(24, " ")} ${key}`,
+			`${account.id.padEnd(12, " ")} ${account.provider.padEnd(16, " ")} ${String(account.weight).padStart(6, " ")} ${String(account.inFlight).padStart(9, " ")} ${String(account.maxConcurrent ?? "-").padStart(5, " ")} ${String(account.lastStatus ?? "-").padStart(11, " ")}  ${cooling.padEnd(24, " ")} ${key.padEnd(14, " ")} ${quotaCell(snapshot.quotas.find((entry) => entry.accountId === account.id))}`,
 		);
 	}
 	for (const token of snapshot.tokens) {
 		if (token.lastError !== undefined) console.log(`key of ${token.id}: ${token.lastError}`);
+	}
+	for (const quota of snapshot.quotas) {
+		if (quota.spent) console.log(`quota of ${quota.accountId} is spent until ${new Date(quota.resetsAt).toISOString()}`);
 	}
 }
 

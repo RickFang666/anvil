@@ -62,6 +62,12 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   会被晾在一边 `--cooldown <seconds>`（或按它的 `retry-after` 要求的时间），只要还有别的账户可用就跳过
   它；所有账户都忙或都在冷却时，请求照样发出而不是排队等待。`GET /pool` 与 `anvil pool` 会显示当前
   策略、每个账户正在承载的请求数、谁被晾到什么时候，以及谁的密钥是什么时候签发的。
+- **账户的额度**（`packages/gateway/src/quota.ts`）—— 账户可以在 `.anvil/gateway.json` 里带一个
+  `quota`：一个固定窗口（`minute`、`hour`、`day`、`week`，或用 `windowSeconds` 指定长度），以及套餐允许
+  的 `maxTokens` 和/或 `maxRequests`。它在当前窗口里已经花掉多少，取自账本记下的同一批用量记录——重启时
+  由 `.anvil/gateway-usage.jsonl` 重建——额度花光的账户会被排到最后去试，流量因此流向还有余量的账户。
+  记账永远不会拒绝请求：所有账户都花光时，请求照样发出。`GET /pool` 与 `anvil pool` 会显示每个账户
+  允许花多少、已经花了多少，以及花光的账户要到什么时候才恢复。
 - **各协议专属设置**（`packages/llm/src/canonical.ts`）—— 只有某一家协议才有的设置会随规范化请求一起
   传递，由各翻译器只发送自己认识的那部分：Cohere 的 `thinking`（可带 token 预算）、Mistral 的
   `safe_prompt`、`random_seed` 与 `parallel_tool_calls`，以及 Gemini 的显式 `cachedContent`——它指的是
@@ -392,6 +398,12 @@ agent 不应答，退出码就不是 0。
 round-robin|least-used|weighted` 会把请求分散到服务该模型的各个账户，而不是永远先试第一个；
 `--cooldown <seconds>` 设定被限流或出错的账户要晾多久；`anvil pool` 打印当前池的状态。
 
+账户还可以带 `quota`：套餐在一个时间窗口里允许的 token 数与请求数——
+`{"window": "day", "maxTokens": 2000000, "maxRequests": 5000}`，窗口长度也可以用 `windowSeconds` 指定。
+窗口是固定的，并对齐到 epoch，所以按天计的额度在 UTC 午夜清零。账户在当前窗口里已经花掉多少取自用量
+账本，包括重启时从 `.anvil/gateway-usage.jsonl` 重放的那部分；额度花光的账户会被排到最后去试，而不是
+被拒绝。`anvil pool` 为每个账户显示 `1200/2000 tok, 3/10 req`，花光的账户还会显示要到什么时候。
+
 密钥会过期的账户可以不写 `apiKeyEnv`，改写 `tokenCommand`：
 `{"command": "codex", "args": ["login", "--print-key"]}`，也就是任何把新密钥打印到标准输出的命令。
 账户启动时没有密钥、上游回答 `401` 或 `403`（随后用新密钥把这次请求重发一次），以及
@@ -564,7 +576,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
 | `@anvil/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端、带握手检查的预设注册表、`agents` 配置，以及在 Windows 上同样能跑 `.cmd` 垫片的统一启动函数。 |
 | `@anvil/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
-| `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥，以及用量账本与它的 JSONL 文件。 |
+| `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
 | `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |

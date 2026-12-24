@@ -65,6 +65,12 @@ export interface UsageLedgerOptions {
 	onRecord?: (record: UsageRecord) => void;
 }
 
+/** The tokens a record spent: the total it reported, or its input and output split when it reported none. */
+export function recordTokens(usage: UsageRecord["usage"]): number {
+	if (usage === undefined) return 0;
+	return usage.totalTokens > 0 ? usage.totalTokens : usage.inputTokens + usage.outputTokens;
+}
+
 function emptyTotals(): UsageTotals {
 	return {
 		attempts: 0,
@@ -82,6 +88,7 @@ export class UsageLedger {
 	#entries = new Map<string, UsageEntry>();
 	#since: number;
 	readonly #onRecord: ((record: UsageRecord) => void) | undefined;
+	readonly #listeners: Array<(record: UsageRecord) => void> = [];
 
 	constructor(options: UsageLedgerOptions = {}) {
 		this.#since = options.since ?? Date.now();
@@ -90,6 +97,14 @@ export class UsageLedger {
 
 	get since(): number {
 		return this.#since;
+	}
+
+	/**
+	 * Hear every attempt the ledger counts from here on. A record replayed from a file is not
+	 * repeated: whoever replays it hands it to the listeners itself.
+	 */
+	observe(listener: (record: UsageRecord) => void): void {
+		this.#listeners.push(listener);
 	}
 
 	/** Count a record that already happened, as when a ledger is rebuilt from its file. */
@@ -109,7 +124,7 @@ export class UsageLedger {
 		entry.outputTokens += usage.outputTokens;
 		entry.cacheReadTokens += usage.cacheReadTokens ?? 0;
 		entry.cacheWriteTokens += usage.cacheWriteTokens ?? 0;
-		entry.totalTokens += usage.totalTokens > 0 ? usage.totalTokens : usage.inputTokens + usage.outputTokens;
+		entry.totalTokens += recordTokens(usage);
 	}
 
 	/** An attempt that produced no response the gateway could forward. */
@@ -172,6 +187,7 @@ export class UsageLedger {
 	#count(record: UsageRecord): void {
 		this.apply(record);
 		this.#onRecord?.(record);
+		for (const listener of this.#listeners) listener(record);
 	}
 
 	#entryOf(accountId: string, provider: string, protocol: UpstreamProtocol, model: string): UsageEntry {

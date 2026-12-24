@@ -88,7 +88,7 @@ is not the same as *does not exist*.
 | pi | stdio and Streamable HTTP, no legacy SSE | Not confirmed | Not confirmed | None inbound; outbound custom providers with OpenAI- or Anthropic-compatible base URLs, plus extension-registered virtual models | Yes |
 | Orca | Settings, per host, with a catalog and one sign-in (`orca mcp list --json`) | Not confirmed | Not confirmed | None; it configures each agent's own base URL | Through the agents it hosts |
 | Magpie | Claimed: the Claude path bridges your agent's tools over MCP | Yes: `/mcp/magpie/hub` and `/hub/{agent}` over Streamable HTTP, behind a toggle | Not its own; it supplies models to ACP agents | Yes: OpenAI Chat, OpenAI Responses over SSE and WebSocket, Anthropic Messages with `count_tokens`, Gemini `generateContent`, audio, and Ollama-shaped endpoints | Yes, and it pools subscriptions as well as keys |
-| Anvil | stdio and Streamable HTTP, tools deferred behind `tool_search` | Yes: `anvil mcp` serves the workspace tools and three read-only session tools | Both ways: `anvil acp` serves v1 to an editor, and `delegate` drives the agents configured under `agents` over it, with six checked presets and a handshake check | Yes: three client protocols in, seven upstream protocols out, from one adapter registry | Yes: `.anvil/gateway.json`, keys from the environment, from a `tokenCommand` that mints a fresh one, or from the provider's own device sign-in that `anvil login <account>` walks, spread by `--route` with weights, a concurrency limit and a cooldown |
+| Anvil | stdio and Streamable HTTP, tools deferred behind `tool_search` | Yes: `anvil mcp` serves the workspace tools and three read-only session tools | Both ways: `anvil acp` serves v1 to an editor, and `delegate` drives the agents configured under `agents` over it, with six checked presets and a handshake check | Yes: three client protocols in, seven upstream protocols out, from one adapter registry | Yes: `.anvil/gateway.json`, keys from the environment, from a `tokenCommand` that mints a fresh one, or from the provider's own device sign-in that `anvil login <account>` walks, spread by `--route` with weights, a concurrency limit, a cooldown and a quota window that tries an account that has spent what its plan allows last |
 
 ## Scale
 
@@ -258,8 +258,10 @@ gateway.
   cooldown after a rate limit), mints a fresh key for an account that names a `tokenCommand` when an
   upstream refuses the old one, signs an account in through its provider's own device flow
   (`anvil login <account>`, token kept in `.anvil/gateway-tokens.json` and renewed with its refresh
-  token), and `anvil pool` shows the pool, but it does not hold a vendor subscription's session or
-  track a plan's quota; Magpie pools Claude, ChatGPT, Copilot, Gemini and Grok subscriptions and
+  token), tracks what a plan allows in a window of time (a `quota` per account, counted from the
+  usage ledger, an account that has spent it tried last) and shows the pool with `anvil pool`, but it
+  does not hold a vendor subscription's session; Magpie pools Claude, ChatGPT, Copilot, Gemini and
+  Grok subscriptions and
   rewrites each installed agent's config to point at its gateway.
 - **No plugin marketplace, no signed plugins, no telemetry.** Extensions are local modules.
 - **Not on npm yet.** Every package builds to `dist` and carries a publish manifest, but nothing has

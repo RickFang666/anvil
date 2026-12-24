@@ -78,6 +78,14 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   account is ready, and a request that finds every account busy or benched still goes out rather than
   waiting. `GET /pool` and `anvil pool` show the strategy, what each account is carrying, who is
   benched until when and whose key was minted when.
+- **What an account may spend** (`packages/gateway/src/quota.ts`) — an account may carry a `quota` in
+  `.anvil/gateway.json`: a fixed window (`minute`, `hour`, `day`, `week` or `windowSeconds`) and the
+  `maxTokens` and/or `maxRequests` its plan allows. What it has spent in the window it is in comes
+  from the same usage records the ledger keeps — a restart rebuilds it from
+  `.anvil/gateway-usage.jsonl` — and an account that has spent its quota is tried last, so the
+  traffic moves to the accounts that still have room. A request is never refused for bookkeeping: a
+  pool whose every account is spent still answers. `GET /pool` and `anvil pool` show what each
+  account may spend and what it has spent, and until when a spent one stays spent.
 - **Per-protocol settings** (`packages/llm/src/canonical.ts`) — settings only one protocol has ride
   along the canonical request, and each translator sends the ones it understands: Cohere's `thinking`
   with an optional token budget, Mistral's `safe_prompt`, `random_seed` and `parallel_tool_calls`, and
@@ -481,6 +489,14 @@ requests over the accounts that serve a model instead of always trying the first
 <seconds>` sets how long a rate limited or failing account stays out of the way, and `anvil pool`
 prints the pool as it stands.
 
+An account may also carry a `quota`: what its plan allows in one window of time —
+`{"window": "day", "maxTokens": 2000000, "maxRequests": 5000}`, with `windowSeconds` for a window of
+another length. Windows are fixed and aligned to the epoch, so a day starts over at midnight UTC.
+What an account has spent in the window it is in comes from the usage ledger, including what a
+restart replays from `.anvil/gateway-usage.jsonl`, and an account that has spent its quota is tried
+last rather than refused. `anvil pool` shows `1200/2000 tok, 3/10 req` for each account and, for one
+that is spent, until when.
+
 An account whose key expires names a `tokenCommand` instead of `apiKeyEnv`:
 `{"command": "codex", "args": ["login", "--print-key"]}`, or any command that prints a fresh key on
 its standard output. The gateway runs it when the account starts without a key, when an upstream
@@ -656,7 +672,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
 | `@anvil/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, the registry of presets with the handshake check, the `agents` configuration, and the one program starter that also runs `.cmd` shims on Windows. |
 | `@anvil/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
-| `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, and the usage ledger with its JSONL file. |
+| `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
 | `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |

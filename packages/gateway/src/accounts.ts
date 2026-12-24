@@ -18,6 +18,14 @@ export interface AccountLogin {
 	scope?: string;
 }
 
+/** What an account may spend in one window of time: the tokens and requests a plan allows. */
+export interface AccountQuota {
+	/** How long one window lasts, in milliseconds. */
+	windowMs: number;
+	maxTokens?: number;
+	maxRequests?: number;
+}
+
 export interface GatewayAccount {
 	id: string;
 	provider: string;
@@ -49,6 +57,11 @@ export interface GatewayAccount {
 	 * the gateway keeps the token it issued, refreshing it with the refresh token it carries.
 	 */
 	login?: AccountLogin;
+	/**
+	 * What this account may spend in one window of time. A pool tries an account that has spent it
+	 * last, so the traffic moves to the accounts that still have room.
+	 */
+	quota?: AccountQuota;
 }
 
 /**

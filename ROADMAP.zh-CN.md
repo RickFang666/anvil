@@ -55,6 +55,11 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 客户端。`anvil login <account>` 打印要输入的码、等批准，再把令牌存进 `.anvil/gateway-tokens.json`；
 网关启动时读这个文件，某个账户没有令牌时再读一次，上游拒绝或 `anvil pool --refresh` 开口时用刷新令牌
 换一张新的并写回文件。
+账户现在还可以声明套餐在一个时间窗口里允许花多少：一个 `quota`，带 `window`（`minute`、`hour`、`day` 或
+`week`，也可以写 `windowSeconds`）以及 `maxTokens` 和/或 `maxRequests`。它在当前窗口里已经花掉多少取自
+账本记下的用量记录，重启时由 `.anvil/gateway-usage.jsonl` 重建；额度花光的账户会被排到最后去试，流量
+因此流向还有余量的账户，而所有账户都花光时请求照样发出。`GET /pool` 与 `anvil pool` 会显示每个账户
+允许花多少、已经花了多少，以及花光的账户要到什么时候才恢复。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

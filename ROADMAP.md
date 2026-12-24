@@ -70,6 +70,13 @@ code a person types, waits for the approval and keeps the token in `.anvil/gatew
 gateway reads that file at start and again for an account that has none, renews the token with its
 refresh token when an upstream refuses it or when `anvil pool --refresh` asks, and writes the new
 token back.
+An account may now say what its plan allows in one window of time — a `quota` with a `window` of
+`minute`, `hour`, `day` or `week` (or a `windowSeconds`) and a `maxTokens` and/or a `maxRequests`.
+What it has spent in the window it is in is counted from the usage records the ledger keeps and
+rebuilt from `.anvil/gateway-usage.jsonl` on a restart; an account that has spent its quota is tried
+last, so the traffic moves to the accounts that still have room, and a pool whose every account is
+spent still answers. `GET /pool` and `anvil pool` show what each account may spend, what it has
+spent, and until when a spent one stays spent.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

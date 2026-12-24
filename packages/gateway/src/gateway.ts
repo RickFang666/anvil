@@ -20,6 +20,7 @@ import {
 import type { ModelRef, ModelSwitchGate, RouteDecision, UpstreamProtocol, WireProtocol } from "@anvil/protocol";
 import type { GatewayAccount } from "./accounts.ts";
 import { AccountPool, type PoolSnapshot, type RouteStrategy } from "./pool.ts";
+import { QuotaLedger, type QuotaState } from "./quota.ts";
 import { GatewayState } from "./state.ts";
 import { openTokenStore, TokenStore, type TokenSnapshot } from "./tokens.ts";
 import { openUsageFile, type UsageFile } from "./usage-file.ts";
@@ -30,9 +31,10 @@ const RETRYABLE_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 /** Upstream statuses that mean the key itself is refused, so a new one may help. */
 const AUTH_STATUSES = new Set([401, 403]);
 
-/** What `GET /pool` answers: the pool itself, and what may be said about each account's key. */
+/** What `GET /pool` answers: the pool itself, what may be said about each account's key, and its quota. */
 export interface PoolView extends PoolSnapshot {
 	tokens: TokenSnapshot[];
+	quotas: QuotaState[];
 }
 
 export interface GatewayOptions {
@@ -49,6 +51,8 @@ export interface GatewayOptions {
 	now?: () => number;
 	/** The keys the accounts send upstream, and the commands that mint fresh ones. Default: one of its own. */
 	tokens?: TokenStore;
+	/** What each account may spend in a window, and what it has spent. Default: one built from the accounts. */
+	quotas?: QuotaLedger;
 }
 
 export interface StartGatewayOptions extends GatewayOptions {
@@ -186,13 +190,16 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 	const state = options.state ?? new GatewayState();
 	const fetchFn = options.fetch ?? globalThis.fetch;
 	const log = options.logger ?? (() => {});
+	const tokens = options.tokens ?? new TokenStore(accounts, { logger: log });
+	const quotas = options.quotas ?? new QuotaLedger(accounts, { now: options.now });
+	state.usage.observe((record) => quotas.apply(record));
 	const pool = new AccountPool(accounts, {
 		strategy: options.strategy,
 		cooldownMs: options.cooldownMs,
 		usage: state.usage,
+		quotas,
 		now: options.now,
 	});
-	const tokens = options.tokens ?? new TokenStore(accounts, { logger: log });
 	const send = (account: GatewayAccount, request: CanonicalRequest): Promise<Response> =>
 		fetchFn(upstreamUrl(account, request), {
 			method: "POST",
@@ -216,7 +223,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				return;
 			}
 			if (req.method === "GET" && url.pathname === "/pool") {
-				const view: PoolView = { ...pool.snapshot(), tokens: tokens.snapshot() };
+				const view: PoolView = { ...pool.snapshot(), tokens: tokens.snapshot(), quotas: quotas.snapshot() };
 				json(res, 200, view);
 				return;
 			}
@@ -385,11 +392,13 @@ export async function startGateway(
 	options: StartGatewayOptions,
 ): Promise<{ server: Server; url: string; usage?: UsageFile }> {
 	const log = options.logger ?? (() => {});
+	const quotas = options.quotas ?? new QuotaLedger(options.accounts, { now: options.now });
 	let usage: UsageFile | undefined;
 	if (options.usageFile !== undefined) {
 		if (options.state !== undefined) throw new Error("usageFile needs a gateway that owns its state");
 		usage = await openUsageFile(options.usageFile, {
 			onError: (error) => log(`could not write ${options.usageFile}: ${error instanceof Error ? error.message : String(error)}`),
+			onReplay: (record) => quotas.apply(record),
 		});
 	}
 	if (options.tokensFile !== undefined && options.tokens !== undefined) {
@@ -405,6 +414,7 @@ export async function startGateway(
 	const handler = createGatewayHandler({
 		...options,
 		tokens,
+		quotas,
 		...(usage === undefined ? {} : { state: new GatewayState(usage.ledger) }),
 	});
 	await tokens.prime();

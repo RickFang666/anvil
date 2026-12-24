@@ -5,6 +5,7 @@
  */
 
 import type { GatewayAccount } from "./accounts.ts";
+import type { QuotaLedger } from "./quota.ts";
 import type { UsageLedger } from "./usage.ts";
 
 export type RouteStrategy = "order" | "round-robin" | "least-used" | "weighted";
@@ -25,6 +26,8 @@ export interface PoolOptions {
 	cooldownMs?: number;
 	/** What `least-used` reads; without it every account looks unused. */
 	usage?: UsageLedger;
+	/** What each account may spend in a window; an account that has spent it is tried last. */
+	quotas?: QuotaLedger;
 	/** The clock the pool reads. Default: `Date.now`. */
 	now?: () => number;
 }
@@ -73,6 +76,7 @@ export class AccountPool {
 	readonly cooldownMs: number;
 	readonly #accounts: readonly GatewayAccount[];
 	readonly #usage: UsageLedger | undefined;
+	readonly #quotas: QuotaLedger | undefined;
 	readonly #now: () => number;
 	readonly #states = new Map<string, AccountState>();
 	readonly #rotations = new Map<string, number>();
@@ -82,14 +86,15 @@ export class AccountPool {
 		this.strategy = options.strategy ?? "order";
 		this.cooldownMs = options.cooldownMs ?? 30_000;
 		this.#usage = options.usage;
+		this.#quotas = options.quotas;
 		this.#now = options.now ?? Date.now;
 	}
 
 	/**
 	 * The candidates in the order this request should try them: first the accounts that are neither
-	 * cooling nor at their concurrency limit, ranked by the strategy, then the others as a fallback.
-	 * A request is never refused because of bookkeeping, so a pool with nothing ready still answers
-	 * with every candidate.
+	 * cooling, nor at their concurrency limit, nor out of quota, ranked by the strategy, then the
+	 * others as a fallback. A request is never refused because of bookkeeping, so a pool with nothing
+	 * ready still answers with every candidate.
 	 */
 	order(candidates: readonly GatewayAccount[], model: string): GatewayAccount[] {
 		const now = this.#now();
@@ -97,7 +102,9 @@ export class AccountPool {
 		const rest: GatewayAccount[] = [];
 		for (const account of candidates) {
 			const state = this.#stateOf(account);
-			const free = account.maxConcurrent === undefined || state.inFlight < account.maxConcurrent;
+			const free =
+				(account.maxConcurrent === undefined || state.inFlight < account.maxConcurrent) &&
+				!(this.#quotas?.hasSpent(account.id) ?? false);
 			(state.coolingUntil <= now && free ? ready : rest).push(account);
 		}
 		return [...this.#rank(ready, model), ...rest];

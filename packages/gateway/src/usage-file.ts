@@ -12,6 +12,8 @@ import { UsageLedger, type UsageRecord } from "./usage.ts";
 export interface UsageFileOptions {
 	/** Called when a record cannot be written. The ledger keeps counting in memory. */
 	onError?: (error: unknown) => void;
+	/** Called with every record the file already held, as it is replayed into the ledger. */
+	onReplay?: (record: UsageRecord) => void;
 }
 
 export interface UsageFile {
@@ -103,6 +105,9 @@ export async function openUsageFile(path: string, options: UsageFileOptions = {}
 		onRecord: (record) => write(JSON.stringify(record)),
 	});
 	if (contents.since === undefined) write(JSON.stringify({ kind: "start", since: startedAt }));
-	for (const record of contents.records) ledger.apply(record);
+	for (const record of contents.records) {
+		ledger.apply(record);
+		options.onReplay?.(record);
+	}
 	return { ledger, close: () => queue };
 }

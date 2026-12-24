@@ -8,7 +8,8 @@
 
 import { readFile } from "node:fs/promises";
 import { isUpstreamProtocol, parseProviderOptions, UPSTREAM_PROTOCOLS } from "@anvil/llm";
-import type { AccountLogin, GatewayAccount, TokenCommand } from "./accounts.ts";
+import type { AccountLogin, AccountQuota, GatewayAccount, TokenCommand } from "./accounts.ts";
+import { isQuotaWindow, QUOTA_WINDOWS } from "./quota.ts";
 
 function fail(message: string): never {
 	throw new Error(`gateway accounts: ${message}`);
@@ -27,6 +28,12 @@ function requiredString(value: unknown, message: string): string {
 function positiveInteger(value: unknown, message: string): number | undefined {
 	if (value === undefined) return undefined;
 	if (typeof value !== "number" || !Number.isInteger(value) || value < 1) fail(message);
+	return value;
+}
+
+function positiveNumber(value: unknown, message: string): number | undefined {
+	if (value === undefined) return undefined;
+	if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) fail(message);
 	return value;
 }
 
@@ -98,6 +105,47 @@ function loginOf(raw: Record<string, unknown>, id: string): AccountLogin | undef
 	};
 }
 
+function quotaOf(raw: Record<string, unknown>, id: string): AccountQuota | undefined {
+	const value = raw.quota;
+	if (value === undefined) return undefined;
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		fail(`account "${id}" has a quota that is not { window | windowSeconds, maxTokens?, maxRequests? }`);
+	}
+	const { window, windowSeconds, maxTokens, maxRequests } = value as {
+		window?: unknown;
+		windowSeconds?: unknown;
+		maxTokens?: unknown;
+		maxRequests?: unknown;
+	};
+	if (window !== undefined && windowSeconds !== undefined) {
+		fail(`account "${id}" names both a quota window and a quota windowSeconds`);
+	}
+	let windowMs: number;
+	if (window !== undefined) {
+		if (!isQuotaWindow(window)) {
+			fail(`account "${id}" has a quota window ${JSON.stringify(window)} that is not ${Object.keys(QUOTA_WINDOWS).join(", ")}`);
+		}
+		windowMs = QUOTA_WINDOWS[window];
+	} else if (windowSeconds !== undefined) {
+		if (typeof windowSeconds !== "number" || !Number.isFinite(windowSeconds) || windowSeconds < 1) {
+			fail(`account "${id}" has a quota windowSeconds that is not at least 1 second`);
+		}
+		windowMs = Math.round(windowSeconds * 1000);
+	} else {
+		fail(`account "${id}" needs a quota with a window or a windowSeconds`);
+	}
+	const tokens = positiveNumber(maxTokens, `account "${id}" has a quota maxTokens that is not a positive number`);
+	const requests = positiveNumber(maxRequests, `account "${id}" has a quota maxRequests that is not a positive number`);
+	if (tokens === undefined && requests === undefined) {
+		fail(`account "${id}" needs a quota with a maxTokens or a maxRequests`);
+	}
+	return {
+		windowMs,
+		...(tokens === undefined ? {} : { maxTokens: tokens }),
+		...(requests === undefined ? {} : { maxRequests: requests }),
+	};
+}
+
 function accountOf(
 	value: unknown,
 	index: number,
@@ -151,6 +199,7 @@ function accountOf(
 	const maxConcurrent = positiveInteger(raw.maxConcurrent, `account "${id}" has a maxConcurrent that is not a positive integer`);
 	const tokenCommand = tokenCommandOf(raw, id);
 	const login = loginOf(raw, id);
+	const quota = quotaOf(raw, id);
 	return {
 		id,
 		provider,
@@ -165,10 +214,11 @@ function accountOf(
 		...(maxConcurrent === undefined ? {} : { maxConcurrent }),
 		...(tokenCommand === undefined ? {} : { tokenCommand }),
 		...(login === undefined ? {} : { login }),
+		...(quota === undefined ? {} : { quota }),
 	};
 }
 
-/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey | tokenCommand | login, options?, weight?, maxConcurrent? } ] }`. */
+/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey | tokenCommand | login, options?, weight?, maxConcurrent?, quota? } ] }`. */
 export function parseAccounts(text: string, env: Record<string, string | undefined> = process.env): GatewayAccount[] {
 	let parsed: unknown;
 	try {
