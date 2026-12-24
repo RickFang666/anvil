@@ -29,14 +29,20 @@ import {
 } from "../retry.ts";
 import { endpointUrl } from "../wire/urls.ts";
 import { parseSSE } from "../wire/sse.ts";
-import { wireAdapter, type WireAdapter, type WireProtocolId } from "../wire/registry.ts";
+import {
+	authHeaders,
+	upstreamAdapter,
+	type UpstreamAdapter,
+	type UpstreamProtocolId,
+	type WireAuth,
+} from "../wire/registry.ts";
 
 /** The upstream wire protocols Anvil speaks. */
-export type ClientProtocol = WireProtocolId;
+export type ClientProtocol = UpstreamProtocolId;
 
 export interface StreamFnOptions {
 	/** How the API key is presented. Default: the protocol's own way. */
-	auth?: "x-api-key" | "bearer";
+	auth?: WireAuth;
 	/** Headers merged into every request. */
 	headers?: Record<string, string>;
 }
@@ -67,7 +73,7 @@ async function run(
 	streamOptions: SimpleStreamOptions | undefined,
 	stream: AssistantMessageEventStream,
 ): Promise<void> {
-	const adapter = wireAdapter(protocol);
+	const adapter = upstreamAdapter(protocol);
 	const writer = new AssistantStreamWriter(stream, model);
 	try {
 		const request = transcriptToCanonical(context, {
@@ -83,7 +89,7 @@ async function run(
 		const fetchFn = streamOptions?.fetch ?? globalThis.fetch;
 		const sent = await send(
 			fetchFn,
-			endpointUrl(model.baseUrl, adapter.endpoint),
+			endpointUrl(model.baseUrl, adapter.path(request)),
 			{
 				method: "POST",
 				headers: buildHeaders(adapter, options, model, streamOptions),
@@ -161,7 +167,7 @@ async function send(
 }
 
 function buildHeaders(
-	adapter: WireAdapter,
+	adapter: UpstreamAdapter,
 	options: StreamFnOptions,
 	model: Model<Api>,
 	streamOptions: SimpleStreamOptions | undefined,
@@ -173,8 +179,7 @@ function buildHeaders(
 		...options.headers,
 	};
 	if (streamOptions?.apiKey !== undefined) {
-		if ((options.auth ?? adapter.auth) === "x-api-key") headers["x-api-key"] = streamOptions.apiKey;
-		else headers.authorization = `Bearer ${streamOptions.apiKey}`;
+		Object.assign(headers, authHeaders(options.auth ?? adapter.auth, streamOptions.apiKey));
 	}
 	const identity = mergeClientIdentity({ attribution: ANVIL_ATTRIBUTION }, streamOptions?.identity);
 	for (const [key, value] of Object.entries({

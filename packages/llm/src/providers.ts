@@ -3,18 +3,18 @@
  * can talk to directly, without a gateway in between.
  */
 
-import type { WireProtocolId } from "./wire/registry.ts";
+import type { UpstreamProtocolId, WireAuth } from "./wire/registry.ts";
 
 export interface ProviderPreset {
 	id: string;
 	/** The wire protocol the provider's API speaks. */
-	protocol: WireProtocolId;
+	protocol: UpstreamProtocolId;
 	/** Base URL of the API, version path included when the provider has one. */
 	baseUrl: string;
 	/** Environment variable that holds the API key. */
 	apiKeyEnv: string;
 	/** How the key is presented, when it differs from the protocol's own way. */
-	auth?: "x-api-key" | "bearer";
+	auth?: WireAuth;
 	/** Headers every request to this provider needs. */
 	headers?: Record<string, string>;
 }
@@ -74,6 +74,12 @@ export const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
 		baseUrl: "https://ark.cn-beijing.volces.com/api/compatible",
 		apiKeyEnv: "ARK_API_KEY",
 		auth: "bearer",
+	},
+	gemini: {
+		id: "gemini",
+		protocol: "gemini-generate-content",
+		baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+		apiKeyEnv: "GEMINI_API_KEY",
 	},
 };
 

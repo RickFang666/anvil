@@ -20,16 +20,17 @@ presets, the interactive `anvil chat`, the local web UI (`anvil ui`), `anvil exp
 (Markdown transcript, or entries and events as JSON) with `anvil import` to read such a dump back,
 and `anvil diff` (every path a session
 changed, as a unified diff). The ACP agent (`anvil acp`, protocol version 1) lets an editor open
-sessions, stream every message and tool call, ask for permission and replay a stored session.
+sessions, stream every message and tool call, ask for permission and replay a stored session. An
+upstream account can also speak Gemini `generateContent`, through the gateway or through
+`--provider gemini`.
 [README.md](README.md) describes each of them.
 
 ## Next
 
 ### 1. More wire protocols
 
-The gateway already translates three client protocols; the adapter registry gains Gemini
-`generateContent` and Bedrock Converse on the upstream side, so those endpoints work without a
-translation proxy in between.
+Gemini `generateContent` now works on the upstream side. The adapter registry gains Bedrock Converse
+the same way, so that endpoint works without a translation proxy in between.
 
 ### 2. A published package on npm
 

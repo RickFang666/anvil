@@ -1,15 +1,15 @@
-import type { WireProtocol } from "@anvil/protocol";
+import type { UpstreamProtocol, WireAuth } from "@anvil/protocol";
 
 export interface GatewayAccount {
 	id: string;
 	provider: string;
-	protocol: WireProtocol;
+	protocol: UpstreamProtocol;
 	baseUrl: string;
 	apiKey: string;
 	/** Model ids this account serves, as clients name them. */
 	models: string[];
 	/** How the key is presented, when it differs from the protocol's own way. */
-	auth?: "x-api-key" | "bearer";
+	auth?: WireAuth;
 	/** Headers every request to this account needs. */
 	headers?: Record<string, string>;
 }

@@ -6,7 +6,7 @@
 
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { isWireProtocol } from "@anvil/llm";
+import { isUpstreamProtocol } from "@anvil/llm";
 import { UsageLedger, type UsageRecord } from "./usage.ts";
 
 export interface UsageFileOptions {
@@ -43,7 +43,7 @@ function isUsageRecord(value: unknown): value is UsageRecord {
 	const record = value as Record<string, unknown>;
 	if (!isCount(record.at)) return false;
 	if (typeof record.accountId !== "string" || typeof record.provider !== "string") return false;
-	if (typeof record.protocol !== "string" || !isWireProtocol(record.protocol)) return false;
+	if (typeof record.protocol !== "string" || !isUpstreamProtocol(record.protocol)) return false;
 	if (typeof record.model !== "string") return false;
 	if (record.outcome !== "request" && record.outcome !== "failure") return false;
 	const usage = record.usage;

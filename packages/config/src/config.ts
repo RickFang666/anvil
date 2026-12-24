@@ -8,14 +8,14 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseHookConfigs, type HookConfig } from "@anvil/hooks";
-import { isWireProtocol, parsePriceCatalog, providerPreset, type PriceCatalog, type WireProtocolId } from "@anvil/llm";
+import { isUpstreamProtocol, parsePriceCatalog, providerPreset, type PriceCatalog, type UpstreamProtocolId } from "@anvil/llm";
 import { isPermissionMode, type PermissionMode } from "@anvil/policy";
 
 export interface AnvilConfig {
 	model?: string;
 	provider?: string;
 	gatewayUrl?: string;
-	protocol?: WireProtocolId;
+	protocol?: UpstreamProtocolId;
 	permission?: PermissionMode;
 	permissionCeiling?: PermissionMode;
 	contextWindow?: number;
@@ -112,9 +112,9 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 				? value
 				: fail("a number of at least 0");
 		case "protocol":
-			return typeof value === "string" && isWireProtocol(value)
+			return typeof value === "string" && isUpstreamProtocol(value)
 				? value
-				: fail("anthropic-messages, openai-chat-completions, or openai-responses");
+				: fail("anthropic-messages, openai-chat-completions, openai-responses, or gemini-generate-content");
 		case "provider":
 			return typeof value === "string" && providerPreset(value) !== undefined
 				? value

@@ -5,7 +5,7 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { isWireProtocol } from "@anvil/llm";
+import { isUpstreamProtocol } from "@anvil/llm";
 import type { GatewayAccount } from "./accounts.ts";
 
 function fail(message: string): never {
@@ -46,10 +46,10 @@ function accountOf(
 	seen.add(id);
 	const provider = requiredString(raw.provider, `account "${id}" needs a provider`);
 	const protocol = raw.protocol;
-	if (typeof protocol !== "string" || !isWireProtocol(protocol)) {
+	if (typeof protocol !== "string" || !isUpstreamProtocol(protocol)) {
 		fail(
 			`account "${id}" has an unknown protocol ${JSON.stringify(protocol)}; expected anthropic-messages, ` +
-				"openai-chat-completions or openai-responses",
+				"openai-chat-completions, openai-responses or gemini-generate-content",
 		);
 	}
 	const baseUrl = requiredString(raw.baseUrl, `account "${id}" needs a baseUrl`);
@@ -67,8 +67,8 @@ function accountOf(
 		fail(`account "${id}" needs a non-empty "models" array of model ids`);
 	}
 	const auth = raw.auth;
-	if (auth !== undefined && auth !== "x-api-key" && auth !== "bearer") {
-		fail(`account "${id}" has an unknown auth ${JSON.stringify(auth)}; expected x-api-key or bearer`);
+	if (auth !== undefined && auth !== "x-api-key" && auth !== "bearer" && auth !== "x-goog-api-key") {
+		fail(`account "${id}" has an unknown auth ${JSON.stringify(auth)}; expected x-api-key, bearer or x-goog-api-key`);
 	}
 	const headers = raw.headers;
 	if (

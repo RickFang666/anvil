@@ -7,7 +7,7 @@ import { createAcpAgent, serveAcp } from "@anvil/acp";
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import { defaultAccounts, loadAccounts, startGateway, type UsageSnapshot } from "@anvil/gateway";
-import { isWireProtocol, PROVIDER_PRESETS, providerPreset } from "@anvil/llm";
+import { isUpstreamProtocol, PROVIDER_PRESETS, providerPreset } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
@@ -26,7 +26,7 @@ Usage:
               [--cwd <dir>] [--accounts <file>] [--usage-file <file>] [--no-usage-file]
   anvil usage [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--json]
   anvil run --cwd <dir> --prompt "<text>" [--gateway http://127.0.0.1:8787] [--provider <id>]
-              [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions|openai-responses]
+              [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content]
               [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
               [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
               [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
@@ -38,7 +38,7 @@ Usage:
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil chat [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--provider <id>]
               [--model mock-anthropic]
-              [--protocol anthropic-messages|openai-chat-completions|openai-responses] [--session-dir <dir>]
+              [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content] [--session-dir <dir>]
               [--resume <id|file>] [--title <text>] [--no-events] [--no-memory] [--no-skills]
               [--no-extensions] [--no-codemode] [--no-compaction] [--context-window <tokens>]
               [--keep-recent <tokens>] [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long]
@@ -61,7 +61,7 @@ Usage:
   anvil mcp [--cwd <dir>] [--session-dir <dir>] [--permission read-only|approval-required|auto-edit|full-access]
           [--no-sessions]
   anvil acp [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--provider <id>] [--model mock-anthropic]
-          [--protocol anthropic-messages|openai-chat-completions|openai-responses] [--session-dir <dir>]
+          [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content] [--session-dir <dir>]
           [--permission read-only|approval-required|auto-edit|full-access]
           [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil providers
@@ -190,7 +190,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 	const cwd = resolve(flags.cwd ?? process.cwd());
 	const { config } = await loadConfig(cwd);
 	const protocol = flags.protocol ?? config.protocol;
-	if (protocol !== undefined && !isWireProtocol(protocol)) {
+	if (protocol !== undefined && !isUpstreamProtocol(protocol)) {
 		throw new Error(`unknown --protocol ${protocol}`);
 	}
 	const provider = flags.provider ?? config.provider;

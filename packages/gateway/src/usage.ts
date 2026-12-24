@@ -5,7 +5,7 @@
  */
 
 import type { CanonicalUsage } from "@anvil/llm";
-import type { WireProtocol } from "@anvil/protocol";
+import type { UpstreamProtocol } from "@anvil/protocol";
 import type { GatewayAccount } from "./accounts.ts";
 
 export interface UsageTotals {
@@ -25,7 +25,7 @@ export interface UsageTotals {
 export interface UsageEntry extends UsageTotals {
 	accountId: string;
 	provider: string;
-	protocol: WireProtocol;
+	protocol: UpstreamProtocol;
 	model: string;
 	/** When this account and model last answered, in epoch milliseconds. */
 	lastUsedAt?: number;
@@ -45,7 +45,7 @@ export interface UsageRecord {
 	at: number;
 	accountId: string;
 	provider: string;
-	protocol: WireProtocol;
+	protocol: UpstreamProtocol;
 	model: string;
 	outcome: "request" | "failure";
 	/** What the response reported; absent for a failure and for a response that reported nothing. */
@@ -169,7 +169,7 @@ export class UsageLedger {
 		this.#onRecord?.(record);
 	}
 
-	#entryOf(accountId: string, provider: string, protocol: WireProtocol, model: string): UsageEntry {
+	#entryOf(accountId: string, provider: string, protocol: UpstreamProtocol, model: string): UsageEntry {
 		const key = `${accountId}\u0000${model}`;
 		let entry = this.#entries.get(key);
 		if (entry === undefined) {

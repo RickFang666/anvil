@@ -31,14 +31,17 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   OpenAI Chat Completions（`POST /v1/chat/completions`）与 OpenAI Responses（`POST /v1/responses`）请求，
   把每个请求翻译成上游账户自己的协议，再按客户端协议把回答流式送回；`GET /v1/models` 列出模型。
   每种协议在共享的适配层注册表（`packages/llm/src/wire/registry.ts`）里只占一个条目，客户端与网关
-  不会各说各话。
+  不会各说各话。上游账户可以说三种客户端协议中的任意一种，也可以说 Gemini `generateContent`
+  （`packages/llm/src/wire/gemini.ts`）：Gemini 把模型与是否流式写在 URL 里，所以它的适配器负责拼
+  路径，并用 `x-goog-api-key` 呈递密钥。
 - **网关账户**（`packages/gateway/src/accounts-file.ts`）—— 网关服务哪些账户由 `.anvil/gateway.json`
   （或 `--accounts <file>`）给出：每个账户写明它的上游、说哪种协议、服务哪些模型，以及密钥放在哪个
   环境变量里，因此文件本身不含秘密，可以放心提交。没有这个文件时，网关服务 `--upstream` 的模拟账户。
   `anvil init` 会把 `gateway.json` 与用量账本挡在 git 之外。
 - **Provider 预设**（`packages/llm/src/providers.ts`）—— 一次运行并不需要网关：`--provider <id>` 直接
   连服务商，base URL、线协议与密钥环境变量都由预设给出（`anthropic`、`openai`、`openai-chat`、
-  `openrouter`、`deepseek`、`moonshot`、`zhipu`、`volcengine-ark`、`volcengine-ark-anthropic`）。
+  `openrouter`、`deepseek`、`moonshot`、`zhipu`、`volcengine-ark`、`volcengine-ark-anthropic`、
+  `gemini`）。
   `anvil providers` 会列出全部预设及其协议与所需的环境变量。
 - **配置**（`packages/config`）—— 两次运行之间不变的设置放在 `.anvil/config.json` 里：先读用户主目录，
   再读项目目录，项目文件覆盖用户文件，命令行参数覆盖两者。文件在读取时就做校验，未知键或类型错误会
@@ -223,6 +226,14 @@ export default {
       "baseUrl": "https://api.openai.com/v1",
       "apiKeyEnv": "OPENAI_API_KEY",
       "models": ["gpt-5"]
+    },
+    {
+      "id": "gemini",
+      "provider": "google",
+      "protocol": "gemini-generate-content",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "apiKeyEnv": "GEMINI_API_KEY",
+      "models": ["gemini-2.5-pro"]
     }
   ]
 }
@@ -332,7 +343,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | --- | --- |
 | `@anvil/protocol` | 共享领域类型：会话条目、领域事件、路由决策、闸门。 |
 | `@anvil/schema` | JSON Schema 构造与校验。 |
-| `@anvil/llm` | 规范化的请求/响应/流结构、三种协议的线格式互转、适配层注册表、provider 预设、SSE、有界重试，以及内核调用的流函数。 |
+| `@anvil/llm` | 规范化的请求/响应/流结构、三种客户端协议与 Gemini `generateContent` 的线格式互转、适配层注册表、provider 预设、SSE、有界重试，以及内核调用的流函数。 |
 | `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
 | `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`。 |
 | `@anvil/session` | 会话树、它的 JSONL 文件、事件日志、会话列表、会话搜索、Markdown 与 JSON 导出、会话导入，以及只读的会话工具。 |

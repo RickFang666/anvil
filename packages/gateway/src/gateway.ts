@@ -6,8 +6,10 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import {
+	authHeaders,
 	endpointUrl,
 	parseSSE,
+	upstreamAdapter,
 	WireFormatError,
 	wireAdapter,
 	type CanonicalRequest,
@@ -15,7 +17,7 @@ import {
 	type CanonicalStreamEvent,
 	type CanonicalUsage,
 } from "@anvil/llm";
-import type { ModelRef, ModelSwitchGate, RouteDecision, WireProtocol } from "@anvil/protocol";
+import type { ModelRef, ModelSwitchGate, RouteDecision, UpstreamProtocol, WireProtocol } from "@anvil/protocol";
 import type { GatewayAccount } from "./accounts.ts";
 import { GatewayState } from "./state.ts";
 import { openUsageFile, type UsageFile } from "./usage-file.ts";
@@ -92,27 +94,25 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 	}
 }
 
-function upstreamUrl(account: GatewayAccount): string {
-	return endpointUrl(account.baseUrl, wireAdapter(account.protocol).endpoint);
+function upstreamUrl(account: GatewayAccount, request: CanonicalRequest): string {
+	return endpointUrl(account.baseUrl, upstreamAdapter(account.protocol).path(request));
 }
 
 function upstreamHeaders(account: GatewayAccount, stream: boolean): Record<string, string> {
-	const adapter = wireAdapter(account.protocol);
+	const adapter = upstreamAdapter(account.protocol);
 	return {
 		"content-type": "application/json",
 		accept: stream ? "text/event-stream" : "application/json",
 		...adapter.headers,
 		...account.headers,
-		...(account.auth ?? adapter.auth) === "x-api-key"
-			? { "x-api-key": account.apiKey }
-			: { authorization: `Bearer ${account.apiKey}` },
+		...authHeaders(account.auth ?? adapter.auth, account.apiKey),
 	};
 }
 
 async function pipeStream(
 	res: ServerResponse,
 	upstream: Response,
-	upstreamProtocol: WireProtocol,
+	upstreamProtocol: UpstreamProtocol,
 	clientProtocol: WireProtocol,
 	onUsage?: (usage: CanonicalUsage) => void,
 ): Promise<void> {
@@ -125,7 +125,7 @@ async function pipeStream(
 		res.end();
 		return;
 	}
-	const decoder = wireAdapter(upstreamProtocol).createDecoder();
+	const decoder = upstreamAdapter(upstreamProtocol).createDecoder();
 	const encoder = wireAdapter(clientProtocol).createEncoder();
 	const write = (event: CanonicalStreamEvent): void => {
 		if (event.type === "usage") onUsage?.(event.usage);
@@ -143,13 +143,13 @@ async function pipeStream(
 async function pipeJson(
 	res: ServerResponse,
 	upstream: Response,
-	upstreamProtocol: WireProtocol,
+	upstreamProtocol: UpstreamProtocol,
 	clientProtocol: WireProtocol,
 ): Promise<CanonicalUsage | undefined> {
 	const text = await upstream.text();
 	let canonical: CanonicalResponse;
 	try {
-		canonical = wireAdapter(upstreamProtocol).parseResponse(JSON.parse(text));
+		canonical = upstreamAdapter(upstreamProtocol).parseResponse(JSON.parse(text));
 	} catch {
 		protocolError(res, clientProtocol, 502, `upstream returned invalid JSON: ${text.slice(0, 500)}`);
 		return undefined;
@@ -262,10 +262,10 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				log(`route ${decision.accountId} via ${decision.protocol} (${decision.reason})`);
 				let upstream: Response;
 				try {
-					upstream = await fetchFn(upstreamUrl(account), {
+					upstream = await fetchFn(upstreamUrl(account, canonical), {
 						method: "POST",
 						headers: upstreamHeaders(account, canonical.stream),
-						body: JSON.stringify(wireAdapter(account.protocol).buildBody(canonical)),
+						body: JSON.stringify(upstreamAdapter(account.protocol).buildBody(canonical)),
 					});
 				} catch (error) {
 					lastError = {

@@ -17,15 +17,16 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 `anvil export`（Markdown 对话记录，或条目与事件的 JSON 导出）与把这种 dump 读回来的 `anvil import`，以及
 `anvil diff`（会话改动过的每个
 路径，统一 diff 形式）。ACP agent（`anvil acp`，协议版本 1）让编辑器可以开会话、流式拿到每条消息与
-工具调用、发起权限询问并回放已保存的会话。每一项的说明见
+工具调用、发起权限询问并回放已保存的会话。上游账户现在也可以说 Gemini `generateContent`，走网关或
+`--provider gemini` 都能直连。每一项的说明见
 [README.zh-CN.md](README.zh-CN.md)。
 
 ## 下一步
 
 ### 1. 更多线协议
 
-网关已经能翻译三种客户端协议；适配层注册表再补上上游侧的 Gemini `generateContent` 与 Bedrock
-Converse，这样这些端点不需要中间的翻译代理就能直接用。
+上游侧的 Gemini `generateContent` 已经可用。适配层注册表接下来用同样的方式补上 Bedrock Converse，
+让这些端点不需要中间的翻译代理就能直接用。
 
 ### 2. 发布到 npm
 

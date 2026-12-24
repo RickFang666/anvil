@@ -5,6 +5,12 @@
 
 export type WireProtocol = "anthropic-messages" | "openai-chat-completions" | "openai-responses";
 
+/** Every protocol an upstream account can speak: the client protocols plus Gemini's generateContent. */
+export type UpstreamProtocol = WireProtocol | "gemini-generate-content";
+
+/** How an API key is presented to an upstream. */
+export type WireAuth = "x-api-key" | "bearer" | "x-goog-api-key";
+
 export interface ModelRef {
 	provider: string;
 	model: string;
@@ -114,7 +120,7 @@ export interface RouteDecision {
 	accountId: string;
 	provider: string;
 	model: string;
-	protocol: WireProtocol;
+	protocol: UpstreamProtocol;
 	/** Why this account was chosen, e.g. "sticky", "failover:429", "primary". */
 	reason: string;
 	/** 1 for the first attempt of a request. */
