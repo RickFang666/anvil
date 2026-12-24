@@ -32,11 +32,14 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   把每个请求翻译成上游账户自己的协议，再按客户端协议把回答流式送回；`GET /v1/models` 列出模型。
   每种协议在共享的适配层注册表（`packages/llm/src/wire/registry.ts`）里只占一个条目，客户端与网关
   不会各说各话。上游账户可以说三种客户端协议中的任意一种，也可以说 Gemini `generateContent`
-  （`packages/llm/src/wire/gemini.ts`）、Bedrock Converse（`packages/llm/src/wire/bedrock.ts`）或
-  Cohere Chat v2（`packages/llm/src/wire/cohere.ts`）。Gemini 与 Bedrock 把模型与是否流式写在 URL 里：
+  （`packages/llm/src/wire/gemini.ts`）、Bedrock Converse（`packages/llm/src/wire/bedrock.ts`）、
+  Cohere Chat v2（`packages/llm/src/wire/cohere.ts`）或 Mistral 自己的对话方言
+  （`packages/llm/src/wire/mistral.ts`）。Gemini 与 Bedrock 把模型与是否流式写在 URL 里：
   Gemini 用 `x-goog-api-key` 呈递密钥，Bedrock 则用 AWS 事件流分帧传输，由它的适配器逐帧读取。
   Cohere 用 bearer 密钥应答 `POST /v2/chat`，以 server-sent events 流式返回，它的解码器无论有没有
-  `event:` 行都能读。
+  `event:` 行都能读。Mistral 同样应答 `POST /v1/chat/completions`，但守自己的规矩：强制调用工具写作
+  `any`，图片是一段裸 URL 字符串，工具结果要写明它回答的是哪个工具，工具调用 id 必须是九位字母数字，
+  因此来自别家 provider 的 id 会被改写成合规形式。
 - **网关账户**（`packages/gateway/src/accounts-file.ts`）—— 网关服务哪些账户由 `.anvil/gateway.json`
   （或 `--accounts <file>`）给出：每个账户写明它的上游、说哪种协议、服务哪些模型，以及密钥放在哪个
   环境变量里，因此文件本身不含秘密，可以放心提交。没有这个文件时，网关服务 `--upstream` 的模拟账户。
@@ -429,7 +432,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | --- | --- |
 | `@anvil/protocol` | 共享领域类型：会话条目、领域事件、路由决策、闸门。 |
 | `@anvil/schema` | JSON Schema 构造与校验。 |
-| `@anvil/llm` | 规范化的请求/响应/流结构、三种客户端协议、Gemini `generateContent`、Bedrock Converse 与 Cohere Chat v2 的线格式互转、适配层注册表、provider 预设、SSE、AWS 事件流读取、有界重试，以及内核调用的流函数。 |
+| `@anvil/llm` | 规范化的请求/响应/流结构、三种客户端协议、Gemini `generateContent`、Bedrock Converse、Cohere Chat v2 与 Mistral 对话方言的线格式互转、适配层注册表、provider 预设、SSE、AWS 事件流读取、有界重试，以及内核调用的流函数。 |
 | `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
 | `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`，每一个都可以改走接管文件与 shell 的宿主。 |
 | `@anvil/session` | 会话树、它的 JSONL 文件、事件日志、会话列表、会话搜索、Markdown 与 JSON 导出、会话导入，以及只读的会话工具。 |

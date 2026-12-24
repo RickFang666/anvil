@@ -17,6 +17,7 @@ import {
 import { bedrockPath, fromBedrockResponse, parseBedrockStream, toBedrockRequest } from "./bedrock.ts";
 import { cohereUrl, fromCohereResponse, parseCohereStream, toCohereRequest } from "./cohere.ts";
 import { fromGeminiResponse, GeminiStreamDecoder, geminiPath, toGeminiRequest } from "./gemini.ts";
+import { fromMistralResponse, mistralUrl, MistralStreamDecoder, toMistralRequest } from "./mistral.ts";
 import {
 	fromOpenAIChatRequest,
 	fromOpenAIChatResponse,
@@ -43,7 +44,8 @@ export type UpstreamProtocolId =
 	| WireProtocolId
 	| "gemini-generate-content"
 	| "bedrock-converse"
-	| "cohere-chat";
+	| "cohere-chat"
+	| "mistral-chat";
 
 export type WireEndpoint = "messages" | "chat/completions" | "responses";
 
@@ -193,6 +195,15 @@ const UPSTREAM_ADAPTERS: Record<UpstreamProtocolId, UpstreamAdapter> = {
 		buildBody: toCohereRequest,
 		parseResponse: fromCohereResponse,
 		stream: parseCohereStream,
+	},
+	"mistral-chat": {
+		id: "mistral-chat",
+		auth: "bearer",
+		headers: (request) => ({ accept: request.stream ? "text/event-stream" : "application/json" }),
+		url: (baseUrl) => mistralUrl(baseUrl),
+		buildBody: toMistralRequest,
+		parseResponse: fromMistralResponse,
+		stream: sseStream(() => new MistralStreamDecoder()),
 	},
 };
 

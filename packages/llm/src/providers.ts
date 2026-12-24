@@ -96,9 +96,8 @@ export const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
 	},
 	mistral: {
 		id: "mistral",
-		protocol: "openai-chat-completions",
-		// Mistral's OpenAI-compatible endpoint; the native one at /v1 speaks its own dialect.
-		baseUrl: "https://api.mistral.ai/openai/v1",
+		protocol: "mistral-chat",
+		baseUrl: "https://api.mistral.ai",
 		apiKeyEnv: "MISTRAL_API_KEY",
 	},
 };

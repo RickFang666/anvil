@@ -16,6 +16,7 @@ export * from "./wire/anthropic.ts";
 export * from "./wire/bedrock.ts";
 export * from "./wire/cohere.ts";
 export * from "./wire/gemini.ts";
+export * from "./wire/mistral.ts";
 export * from "./wire/openai-chat.ts";
 export * from "./wire/openai-responses.ts";
 export * from "./wire/registry.ts";

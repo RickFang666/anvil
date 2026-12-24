@@ -23,8 +23,9 @@ changed, as a unified diff). The ACP agent (`anvil acp`, protocol version 1) let
 sessions, stream every message and tool call, ask for permission and replay a stored session, and a
 client that advertises `fs.readTextFile`, `fs.writeTextFile` or `terminal` backs the run with its own
 buffers, its own file history and its own terminal. An
-upstream account can also speak Gemini `generateContent`, Bedrock Converse or Cohere Chat v2, through
-the gateway or through `--provider gemini`, `--provider bedrock` and `--provider cohere`. The same
+upstream account can also speak Gemini `generateContent`, Bedrock Converse, Cohere Chat v2 or
+Mistral's own chat dialect, through the gateway or through `--provider gemini`, `--provider
+bedrock`, `--provider cohere` and `--provider mistral`. The same
 protocol runs the other way: the
 agents listed under `agents` in `.anvil/config.json` are started as child processes and driven over
 ACP by `delegate`, each in a worktree of its own, with reads, writes and commands going through Anvil
@@ -43,10 +44,11 @@ libraries and the CLI can be used outside this repository.
 
 ## Next
 
-### 1. The rest of the wire layer
+### 1. What the canonical shape cannot carry yet
 
-Mistral's own dialect, so an account can speak every protocol OpenCode translates, and the
-per-protocol details the canonical shape cannot carry yet.
+The per-protocol settings a request has no field for: Cohere's `thinking` flag and its citations,
+Mistral's `safe_prompt`, `random_seed` and `parallel_tool_calls`, and prompt caching on the
+upstreams that keep a prefix of their own.
 
 ### 2. A full web UI — on hold
 

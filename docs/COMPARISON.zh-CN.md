@@ -86,7 +86,7 @@ Anvil 目前还落后在哪些地方。写这一页的目的，是让读者能�
 | pi | stdio 与 Streamable HTTP，不支持旧版 SSE | 未确认 | 未确认 | 入站没有；出站可用 OpenAI 或 Anthropic 兼容的 base URL，扩展还能注册虚拟模型 | 支持 |
 | Orca | 设置里按主机配置，带目录与一次登录（`orca mcp list --json`） | 未确认 | 未确认 | 没有；它只配置各 agent 自己的 base URL | 通过它托管的 agent |
 | Magpie | 声称：Claude 那条路径会把你的 agent 工具桥接到 MCP | 有：`/mcp/magpie/hub` 与 `/hub/{agent}`，Streamable HTTP，需开开关 | 不是它自己的；它给 ACP agent 供模型 | 有：OpenAI Chat、SSE 与 WebSocket 上的 OpenAI Responses、带 `count_tokens` 的 Anthropic Messages、Gemini `generateContent`、音频，以及 Ollama 形状的端点 | 支持，而且密钥与订阅一起池化 |
-| Anvil | stdio 与 Streamable HTTP，工具延迟到 `tool_search` 之后才暴露 | 有：`anvil mcp` 暴露工作区工具与三个只读会话工具 | 双向：`anvil acp` 向编辑器提供 v1，`delegate` 用它驱动 `agents` 里配置的 agent，配六个核对过的预设与握手检查 | 有：三种客户端协议进、六种上游协议出，共用一套适配层注册表 | 支持：`.anvil/gateway.json`，密钥取自环境变量 |
+| Anvil | stdio 与 Streamable HTTP，工具延迟到 `tool_search` 之后才暴露 | 有：`anvil mcp` 暴露工作区工具与三个只读会话工具 | 双向：`anvil acp` 向编辑器提供 v1，`delegate` 用它驱动 `agents` 里配置的 agent，配六个核对过的预设与握手检查 | 有：三种客户端协议进、七种上游协议出，共用一套适配层注册表 | 支持：`.anvil/gateway.json`，密钥取自环境变量 |
 
 ## 规模
 
@@ -198,7 +198,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | Anvil 的能力 | 想法来自 | Anvil 的不同之处 |
 | --- | --- | --- |
 | agent 循环、线层、工作区工具、会话树 | 从 pi-mono 搬来的代码（MIT） | 保持成一小批包，不引入框架运行时 |
-| 协议转换网关、故障转移、用量账本 | OpenCode 的线层、Codex 的 `model_providers`、Amp 的路由顺序、Magpie 的路由组 | 三种客户端协议与六种上游协议共用一套适配层注册表，账本按账户落盘，密钥留在环境变量里，跨 provider 切换要过闸门 |
+| 协议转换网关、故障转移、用量账本 | OpenCode 的线层、Codex 的 `model_providers`、Amp 的路由顺序、Magpie 的路由组 | 三种客户端协议与七种上游协议共用一套适配层注册表，账本按账户落盘，密钥留在环境变量里，跨 provider 切换要过闸门 |
 | 会话导出与导入 | OpenCode 的 `session export` 与 `session import` | dump 保留条目 id，压缩摘要来回一趟仍然有效，事件日志一并带过来并改名为新会话 |
 | 带上限的权限模式 | Claude Code 的模式、Codex 的沙箱预设 | 每个工具声明自己的效果，子代理继承来的模式会被收窄到上限而不是被信任 |
 | 检查点、`anvil undo`、`anvil diff` | Claude Code 的 `/rewind`、OpenCode 的快照、Aider 的 git | 不需要 git：每次写入前留一份副本，并按会话给出统一 diff |
@@ -221,8 +221,6 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
   T3 Code 与 Orca 那样有把多个 agent 并排展示的视图。
 - **没有密钥或订阅池化。** 账户来自文件，密钥取自环境变量；Magpie 把 Claude、ChatGPT、Copilot、Gemini
   与 Grok 的订阅池化，并改写每个已安装 agent 的配置让它们指向自己的网关。
-- **线协议比 OpenCode 少。** 进来的是三种客户端协议，账户可以说六种上游协议中的任意一种；Mistral 自己
-  的方言没做转换——它的 OpenAI 兼容端点可以——而 OpenCode 覆盖七种。
 - **没有插件市场、没有签名插件、没有遥测。** 扩展就是本地模块。
 - **还没发到 npm。** 每个包都会构建到 `dist` 并带上发布清单，但目前一个都还没发布，见
   [ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md)。

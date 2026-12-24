@@ -40,11 +40,15 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   one entry in a shared adapter registry (`packages/llm/src/wire/registry.ts`), so the clients and
   the gateway cannot drift apart. An upstream account speaks one of the three client protocols,
   Gemini `generateContent` (`packages/llm/src/wire/gemini.ts`), Bedrock Converse
-  (`packages/llm/src/wire/bedrock.ts`) or Cohere Chat v2 (`packages/llm/src/wire/cohere.ts`).
+  (`packages/llm/src/wire/bedrock.ts`), Cohere Chat v2 (`packages/llm/src/wire/cohere.ts`) or
+  Mistral's own chat dialect (`packages/llm/src/wire/mistral.ts`).
   Gemini and Bedrock name the model and the streaming mode in the URL: Gemini presents its key as
   `x-goog-api-key`, and Bedrock streams in the AWS event stream framing, which its adapter reads
   frame by frame. Cohere answers on `POST /v2/chat` with a bearer key and streams as server-sent
-  events, which its decoder reads with or without an `event:` line.
+  events, which its decoder reads with or without an `event:` line. Mistral answers on
+  `POST /v1/chat/completions` under its own rules: a forced tool call is `any`, an image is a bare
+  URL string, a tool result names the tool it answers, and a tool call id must be nine letters and
+  digits, so an id from another provider is rewritten to fit.
 - **Gateway accounts** (`packages/gateway/src/accounts-file.ts`) — the accounts a gateway serves come
   from `.anvil/gateway.json` (or `--accounts <file>`): each one names its upstream, the protocol it
   speaks, the models it serves and the environment variable that holds its key, so the file can be
@@ -495,7 +499,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | --- | --- |
 | `@anvil/protocol` | Shared domain types: session entries, domain events, routing decisions, the gate. |
 | `@anvil/schema` | JSON Schema builders and validation. |
-| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for the three client protocols, Gemini `generateContent`, Bedrock Converse and Cohere Chat v2, the adapter registry, provider presets, the price catalog, SSE, the AWS event stream reader, bounded retries, and the stream functions the kernel calls. |
+| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for the three client protocols, Gemini `generateContent`, Bedrock Converse, Cohere Chat v2 and Mistral's chat dialect, the adapter registry, provider presets, the price catalog, SSE, the AWS event stream reader, bounded retries, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`, each of them able to go through a host that owns the files and the shell. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, session listing, session search, the Markdown and JSON exports, session import, and the read-only session tools. |
