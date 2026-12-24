@@ -7,7 +7,7 @@
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
 一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
 prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置、自定义斜杠命令、每次运行的待办清单，以及记忆、Skills、代码模式、扩展、
-生命周期钩子、worktree 委派、权限模式、可选的操作系统沙箱与双向 MCP。
+生命周期钩子、worktree 委派、定时运行、权限模式、可选的操作系统沙箱与双向 MCP。
 
 它与 Claude Code、Codex CLI、OpenCode、Gemini CLI、Aider、Goose、Crush、Amp、Hermes Agent、T3 Code、
 pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/COMPARISON.zh-CN.md)，Anvil 落后在
@@ -241,6 +241,14 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `anvil jobs wait <id> [--timeout <seconds>]` 阻塞到它结束，除非结局是 `done` 否则退出码非 0；
   `anvil jobs cancel <id>` 停掉作业以及它启动的一切（它的子代理与外部 agent 一并带走）。已经被停掉的作业
   保留那个结局，所以取消不会被迟到的收尾覆盖。
+- **定时运行**（`packages/schedule`）—— 项目在 `.anvil/schedule.json` 里写明哪些 prompt 该自己跑起来：
+  每个条目有一个 `id`、这一轮要跑的 `prompt`、多久跑一次（`every`：`30s`、`15m`、`2h` 或 `1d`），还可以
+  指定这一轮的 `model` 与 `permission`，或用 `enabled: false` 把条目留在文件里却不启动。`anvil schedule`
+  列出全部条目与各自的下一次运行时间，`anvil schedule add <id> --every 15m --prompt "<text>"` 与
+  `anvil schedule remove <id>` 修改文件，`anvil schedule run` 把所有到期的条目作为后台作业启动——默认只跑
+  一遍，方便系统级调度器调用；加 `--loop` 则留在前台等下一次。已经启动过的记在
+  `.anvil/schedule-state.json` 里（`anvil init` 会把它挡在 git 之外）；上一个作业还没结束的条目会被放过，
+  等它结束再说；读不出来的清单会指名文件与条目；`--now <iso>` 配合 `--json` 让一遍运行可复现、可脚本化。
 - **权限模式**（`packages/policy`）—— 每次工具调用都被归类为读、写或执行，由运行所处的模式决定结果：
   `read-only` 拒绝一切改动，`approval-required` 每次改动前都要审批，`auto-edit` 放行写入、命令仍需审批，
   `full-access` 全部放行。被拒绝的调用不会进入工具，而是作为模型可读的错误返回。子代理继承父运行的模式且
@@ -662,6 +670,12 @@ pnpm anvil run --cwd .tmp-m0 --prompt "compare these two" --image before.png --i
 # 一次运行自己维护一份待办清单，并在清单变化时打印出来；--no-todos 会把这个工具拿走
 pnpm anvil run --cwd .tmp-m0 --prompt "port the parser and make the tests pass"
 pnpm anvil run --cwd .tmp-m0 --prompt "port the parser" --no-todos
+
+# 自己跑起来的运行：加一条、看它下次什么时候跑、启动到期的，或者留下来等
+pnpm anvil schedule add nightly --every 1h --prompt "run the tests and fix what fails" --cwd .tmp-m0
+pnpm anvil schedule --cwd .tmp-m0
+pnpm anvil schedule run --cwd .tmp-m0
+pnpm anvil schedule run --cwd .tmp-m0 --loop
 ```
 
 只验证协议转换，不启动内核：
@@ -693,6 +707,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/skills` | skill 发现、system prompt 目录、`skill` 工具。 |
 | `@anvil/subagents` | 项目定义的子代理档案：front matter、指令正文，以及它们所在的目录。 |
 | `@anvil/todo` | `todo_write` 工具、清单如何渲染，以及续跑的会话如何把清单接回来。 |
+| `@anvil/schedule` | 项目定时的运行：清单文件、条目何时到期，以及它已经启动过什么。 |
 | `@anvil/jobs` | 工作区留在后台的运行：每个作业一份记录与一个日志、脱离终端的启动，以及连同子进程一起停掉作业。 |
 | `@anvil/codemode` | `code` 工具：在 worker 线程里调用本次运行工具的程序。 |
 | `@anvil/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |
@@ -708,7 +723,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 

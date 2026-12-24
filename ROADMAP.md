@@ -117,6 +117,15 @@ read-only run may plan; the last list a session wrote is read back out of its me
 put into the system prompt again, the run's `result.todos` carries the final list, a `todo.updated`
 event reaches every listener, and `--no-todos` (or `"todos": false` in `.anvil/config.json`) takes the
 tool away.
+A project can now schedule its own runs: `.anvil/schedule.json` holds one entry per run — an `id`, the
+`prompt` its turn is asked, how often it runs (`every`: `30s`, `15m`, `2h` or `1d`), and optionally the
+`model` and `permission` of that turn and `enabled: false` to leave it in the file without starting it.
+`anvil schedule` lists the entries with the next time each one runs, `anvil schedule add <id> --every
+15m --prompt "<text>"` and `anvil schedule remove <id>` edit the file, and `anvil schedule run` starts
+every entry that is due as a background job — one pass, so a system scheduler can call it, or `--loop`
+to stay in the foreground and wait for the next one. What already started is remembered in
+`.anvil/schedule-state.json`, an entry whose last job is still running is left alone until it ends, and
+`--now <iso>` with `--json` makes a pass reproducible.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

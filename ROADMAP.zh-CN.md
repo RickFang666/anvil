@@ -90,6 +90,13 @@ provider 的切换按目标账户提供的模型过闸门。
 算“读”，所以只读运行也可以列计划；续跑时会话里最后一次写的清单会从它的消息里读回来，再次放进 system
 prompt；运行的 `result.todos` 带着最终清单，`todo.updated` 事件会送到每个监听者，`--no-todos`
 （或 `.anvil/config.json` 里的 `"todos": false`）则把这个工具拿走。
+项目现在可以定时跑自己的运行：`.anvil/schedule.json` 里每个条目写明 `id`、这一轮要跑的 `prompt`、多久跑
+一次（`every`：`30s`、`15m`、`2h` 或 `1d`），还可以指定这一轮的 `model` 与 `permission`，或用
+`enabled: false` 把条目留在文件里却不启动。`anvil schedule` 列出全部条目与各自的下一次运行时间，
+`anvil schedule add <id> --every 15m --prompt "<text>"` 与 `anvil schedule remove <id>` 修改文件，
+`anvil schedule run` 把所有到期的条目作为后台作业启动——默认只跑一遍，方便系统级调度器调用；加 `--loop`
+则留在前台等下一次。已经启动过的记在 `.anvil/schedule-state.json` 里，上一个作业还没结束的条目会被放过，
+`--now <iso>` 配合 `--json` 让一遍运行可复现。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

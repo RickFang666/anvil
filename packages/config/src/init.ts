@@ -19,6 +19,7 @@ const STARTER_CONFIG = `{
 
 const STARTER_GITIGNORE = `sessions/
 jobs/
+schedule-state.json
 gateway.json
 gateway-usage.jsonl
 gateway-tokens.json

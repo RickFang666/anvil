@@ -232,6 +232,9 @@ importers:
       '@anvil/sandbox':
         specifier: workspace:*
         version: link:packages/sandbox
+      '@anvil/schedule':
+        specifier: workspace:*
+        version: link:packages/schedule
       '@anvil/server':
         specifier: workspace:*
         version: link:packages/server
@@ -307,6 +310,9 @@ importers:
       '@anvil/sandbox':
         specifier: workspace:*
         version: link:../../packages/sandbox
+      '@anvil/schedule':
+        specifier: workspace:*
+        version: link:../../packages/schedule
       '@anvil/server':
         specifier: workspace:*
         version: link:../../packages/server
@@ -529,6 +535,12 @@ importers:
   packages/protocol: {}
 
   packages/sandbox: {}
+
+  packages/schedule:
+    dependencies:
+      '@anvil/policy':
+        specifier: workspace:*
+        version: link:../policy
 
   packages/schema: {}
 

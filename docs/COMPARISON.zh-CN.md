@@ -216,6 +216,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | 读网页与搜索网络 | Claude Code 的 `WebFetch` 与 `WebSearch`、Hermes 的浏览器自动化、Goose 的抓取工具 | 两个工具都是读，所以只读运行也可以查资料；抓取会对重定向的每一跳重新检查（只允许 http 与 https、默认只允许公网主机、字节上限、超时、只接受文本），而搜索需要项目自己指名的后端——带 `BRAVE_API_KEY` 的 Brave，或者自己的端点——而不是某家厂商的账号 |
 | 一次运行能看图片 | Claude Code 与 Codex CLI 的图片输入 | `read` 把图片作为模型能直接看的图片块返回，而不是带行号的文字（上限 5 MB）；`--image <file>` 可重复，把图片随 prompt 一起发出；每一种 wire 协议都能带上它，接管工作区的宿主通过 `readBytes` 提供图片 |
 | 运行自己维护的待办清单 | Claude Code 与 Codex 的 todo 工具、T3 Code 的任务列表 | `todo_write` 一次调用替换整张清单，同时最多一项在进行中，写清单算“读”所以只读运行也可以列计划；续跑时会话里最后一次写的清单会从它的消息里读回来并再次放进 system prompt，模型每改一次运行就打一行，`result.todos` 带着最终清单 |
+| 定时的运行 | Hermes 的定时任务、T3 Code 的工作流 | `.anvil/schedule.json` 是项目可以手写、也可以用 `anvil schedule add` 改的文件；`anvil schedule run` 是系统级调度器能调用的一遍，`--loop` 则留在前台；到期的条目就是一个普通的后台作业，有记录也有日志；上一个作业还没结束的条目会被放过，`--now <iso>` 让一遍运行可复现 |
 
 ## Anvil 还落后在哪里
 

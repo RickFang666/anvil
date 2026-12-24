@@ -9,7 +9,7 @@ vertical slice: a gateway that speaks all three client protocols, a self-written
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
 tool exposure, prompt cache breakpoints, a run budget, bounded retries, an interactive chat, an event
 log, project configuration, your own slash commands, a per-run todo list, memory, skills, code mode, extensions, lifecycle hooks, worktree
-delegation, permission modes, an opt-in OS sandbox and MCP in both directions.
+delegation, scheduled runs, permission modes, an opt-in OS sandbox and MCP in both directions.
 
 How it compares with Claude Code, Codex CLI, OpenCode, Gemini CLI, Aider, Goose, Crush, Amp, Hermes
 Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is still behind:
@@ -321,6 +321,17 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   <seconds>]` blocks until it ends and exits non-zero unless it ended `done`, and `anvil jobs cancel
   <id>` stops the job and everything it started (its sub-agents and outside agents go with it). A job
   that was already stopped keeps that end, so a cancel is never overwritten by a late finish.
+- **Scheduled runs** (`packages/schedule`) — a project says which prompts should happen on their own in
+  `.anvil/schedule.json`: one entry per run with an `id`, the `prompt` its turn is asked, how often it
+  runs (`every`: `30s`, `15m`, `2h` or `1d`), and optionally the `model` and `permission` of that turn
+  and `enabled: false` to leave an entry in the file without starting it. `anvil schedule` lists the
+  entries with the next time each one runs, `anvil schedule add <id> --every 15m --prompt "<text>"` and
+  `anvil schedule remove <id>` edit the file, and `anvil schedule run` starts every entry that is due
+  as a background job — one pass, so a system scheduler can call it, or `--loop` to stay in the
+  foreground and wait for the next one. What already started is remembered in
+  `.anvil/schedule-state.json` (a file `anvil init` keeps out of git), an entry whose last job is still
+  running is left alone until it ends, a schedule file that cannot be read names the file and the
+  entry, and `--now <iso>` with `--json` makes a pass reproducible and scriptable.
 - **Permission modes** (`packages/policy`) — every tool call is classified as a read, a write or an
   execute, and the run's mode decides what happens: `read-only` refuses changes, `approval-required`
   asks before every change, `auto-edit` lets writes through and asks before commands, `full-access`
@@ -777,6 +788,12 @@ pnpm anvil run --cwd .tmp-m0 --prompt "compare these two" --image before.png --i
 # the run keeps a checklist of its own and prints it as it changes; --no-todos takes the tool away
 pnpm anvil run --cwd .tmp-m0 --prompt "port the parser and make the tests pass"
 pnpm anvil run --cwd .tmp-m0 --prompt "port the parser" --no-todos
+
+# a run that happens on its own: add it, see when it runs next, start what is due, or stay and wait
+pnpm anvil schedule add nightly --every 1h --prompt "run the tests and fix what fails" --cwd .tmp-m0
+pnpm anvil schedule --cwd .tmp-m0
+pnpm anvil schedule run --cwd .tmp-m0
+pnpm anvil schedule run --cwd .tmp-m0 --loop
 ```
 
 Protocol translation, without the kernel:
@@ -808,6 +825,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/skills` | Skill discovery, the system-prompt catalog, and the `skill` tool. |
 | `@anvil/subagents` | The subagent profiles a project defines: their front matter, their instructions, and the directory they live in. |
 | `@anvil/todo` | The `todo_write` tool, how a checklist is rendered, and the list a resumed session picks back up. |
+| `@anvil/schedule` | The runs a project schedules: the schedule file, when an entry is due, and what it already started. |
 | `@anvil/jobs` | The runs a workspace left to work on their own: one record and one log per job, the detached start, and the stop that takes a job's children with it. |
 | `@anvil/codemode` | The `code` tool: a program that calls the run's tools from a worker thread. |
 | `@anvil/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |
@@ -823,7 +841,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

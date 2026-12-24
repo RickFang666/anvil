@@ -35,6 +35,17 @@ import { cancelJob, finishJob, jobFile, jobLog, jobsDir, listJobs, newJobId, rea
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
 import { SandboxUnavailableError } from "@anvil/sandbox";
+import {
+	addScheduleEntry,
+	isDue,
+	isEnabled,
+	nextRunAt,
+	readSchedule,
+	readScheduleState,
+	recordScheduleRun,
+	removeScheduleEntry,
+	scheduleFile,
+} from "@anvil/schedule";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions, type RunResult } from "@anvil/server";
 import { loadSubagents, subagentsDir } from "@anvil/subagents";
 import { startUi } from "@anvil/ui";
@@ -74,6 +85,10 @@ Usage:
   anvil jobs logs <id> [--cwd <dir>] [--follow]
   anvil jobs cancel <id> [--cwd <dir>]
   anvil jobs wait <id> [--cwd <dir>] [--timeout <seconds>] [--json]
+  anvil schedule [--cwd <dir>] [--json]
+  anvil schedule add <id> --every <15m> --prompt "<text>" [--model <id>] [--permission <mode>] [--cwd <dir>]
+  anvil schedule remove <id> [--cwd <dir>]
+  anvil schedule run [--cwd <dir>] [--now <iso>] [--loop] [--json]
   anvil chat [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--provider <id>]
               [--model mock-anthropic]
               [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat] [--session-dir <dir>]
@@ -711,6 +726,153 @@ async function jobsCommand(positionals: readonly string[], flags: Record<string,
 	throw new Error(
 		`unknown jobs action "${action}": try anvil jobs, anvil jobs logs <id>, anvil jobs cancel <id> or anvil jobs wait <id>`,
 	);
+}
+
+/** How long a pass waits before it looks again at an entry whose last job is still running. */
+const BUSY_POLL_MS = 30_000;
+
+/** The runs a project wants on a schedule: what they are, and starting the ones that are due. */
+async function scheduleCommand(positionals: readonly string[], flags: Record<string, string>): Promise<void> {
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	const action = positionals[1];
+	if (action === undefined) {
+		const entries = await readSchedule(cwd);
+		const state = await readScheduleState(cwd);
+		const now = new Date();
+		const rows = entries.map((entry) => ({
+			...entry,
+			enabled: isEnabled(entry),
+			lastRunAt: state[entry.id]?.at,
+			nextRunAt: isEnabled(entry) ? nextRunAt(entry, state[entry.id], now).toISOString() : undefined,
+		}));
+		if (flags.json === "true") {
+			console.log(JSON.stringify(rows, null, 2));
+			return;
+		}
+		if (rows.length === 0) {
+			console.log(
+				`no schedule in ${scheduleFile(cwd)}: add one with anvil schedule add <id> --every 15m --prompt "<text>"`,
+			);
+			return;
+		}
+		console.log(`${"id".padEnd(20, " ")} ${"every".padEnd(8, " ")} ${"next run".padEnd(26, " ")} prompt`);
+		for (const row of rows) {
+			const next = row.enabled ? (row.nextRunAt ?? "-") : "off";
+			const prompt = row.prompt.replaceAll(/\s+/g, " ").slice(0, 60);
+			console.log(`${row.id.padEnd(20, " ")} ${row.every.padEnd(8, " ")} ${next.padEnd(26, " ")} ${prompt}`);
+		}
+		return;
+	}
+	if (action === "add") {
+		const id = positionals[2];
+		if (id === undefined) throw new Error("anvil schedule add needs an id");
+		const prompt = flags.prompt;
+		if (prompt === undefined || prompt === "true") throw new Error("--prompt is required");
+		const every = flags.every;
+		if (every === undefined || every === "true") throw new Error("--every is required");
+		const model = flags.model === undefined || flags.model === "true" ? undefined : flags.model;
+		const permission = modeFlag(flags, "permission");
+		await addScheduleEntry(cwd, {
+			id,
+			prompt,
+			every,
+			...(model === undefined ? {} : { model }),
+			...(permission === undefined ? {} : { permission }),
+		});
+		console.log(`[anvil] scheduled ${id} every ${every}`);
+		return;
+	}
+	if (action === "remove") {
+		const id = positionals[2];
+		if (id === undefined) throw new Error("anvil schedule remove needs an id");
+		await removeScheduleEntry(cwd, id);
+		console.log(`[anvil] removed ${id} from the schedule`);
+		return;
+	}
+	if (action !== "run") {
+		throw new Error(
+			`unknown schedule action "${action}": try anvil schedule, anvil schedule add <id>, anvil schedule remove <id> or anvil schedule run`,
+		);
+	}
+	const loop = flags.loop === "true";
+	if (loop && (flags.now !== undefined || flags.json === "true")) {
+		throw new Error("--loop runs in the foreground with no --now and no --json");
+	}
+	let fixed: Date | undefined;
+	if (flags.now !== undefined && flags.now !== "true") {
+		fixed = new Date(flags.now);
+		if (Number.isNaN(fixed.getTime())) throw new Error(`invalid --now ${flags.now}`);
+	}
+	/** One pass over the schedule: starts what is due, and says when to look again. */
+	const pass = async (now: Date): Promise<{ started: { id: string; jobId: string }[]; skipped: { id: string; reason: string }[]; next?: Date }> => {
+		const entries = (await readSchedule(cwd)).filter(isEnabled);
+		const started: { id: string; jobId: string }[] = [];
+		const skipped: { id: string; reason: string }[] = [];
+		if (entries.length === 0) return { started, skipped };
+		const state = await readScheduleState(cwd);
+		let next = Number.POSITIVE_INFINITY;
+		for (const entry of entries) {
+			const last = state[entry.id];
+			if (!isDue(entry, last, now)) {
+				next = Math.min(next, nextRunAt(entry, last, now).getTime());
+				continue;
+			}
+			if (last?.jobId !== undefined) {
+				const job = await readJob(cwd, last.jobId).catch(() => undefined);
+				if (job !== undefined && viewOf(job, cwd).status === "running") {
+					skipped.push({ id: entry.id, reason: `still running as ${last.jobId}` });
+					next = Math.min(next, now.getTime() + BUSY_POLL_MS);
+					continue;
+				}
+			}
+			const jobId = newJobId();
+			const record = await startJob({
+				cwd,
+				prompt: entry.prompt,
+				id: jobId,
+				command: process.execPath,
+				args: [
+					...process.execArgv,
+					process.argv[1],
+					"run",
+					"--cwd",
+					cwd,
+					"--prompt",
+					entry.prompt,
+					...(entry.model === undefined ? [] : ["--model", entry.model]),
+					...(entry.permission === undefined ? [] : ["--permission", entry.permission]),
+					"--job-file",
+					jobFile(cwd, jobId),
+				],
+				env: process.env,
+			});
+			await recordScheduleRun(cwd, entry.id, now, record.id);
+			started.push({ id: entry.id, jobId: record.id });
+			next = Math.min(next, nextRunAt(entry, { at: now.toISOString(), jobId: record.id }, now).getTime());
+		}
+		return { started, skipped, next: next === Number.POSITIVE_INFINITY ? undefined : new Date(next) };
+	};
+	const report = (result: { started: { id: string; jobId: string }[]; skipped: { id: string; reason: string }[] }): void => {
+		if (flags.json === "true") {
+			console.log(JSON.stringify(result, null, 2));
+			return;
+		}
+		for (const entry of result.started) console.log(`[anvil] ${entry.id} started job ${entry.jobId}`);
+		for (const entry of result.skipped) console.log(`[anvil] ${entry.id} ${entry.reason}`);
+		if (result.started.length === 0 && result.skipped.length === 0) console.log("nothing due");
+	};
+	if (!loop) {
+		report(await pass(fixed ?? new Date()));
+		return;
+	}
+	let result = await pass(new Date());
+	while (result.next !== undefined) {
+		const next = result.next;
+		report(result);
+		await new Promise((resolve) => setTimeout(resolve, Math.min(Math.max(next.getTime() - Date.now(), 0), 60_000)));
+		result = await pass(new Date());
+	}
+	console.log(`no entry to run in ${scheduleFile(cwd)}`);
 }
 
 /** The checkpoint store of one session: the one named, or the newest in the session directory. */
@@ -1551,6 +1713,8 @@ async function main(): Promise<void> {
 		await run(flags, repeated);
 	} else if (command === "jobs") {
 		await jobsCommand(positionals, flags);
+	} else if (command === "schedule") {
+		await scheduleCommand(positionals, flags);
 	} else if (command === "chat") {
 		await chatCommand(flags, repeated);
 	} else if (command === "commands") {

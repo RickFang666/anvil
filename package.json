@@ -36,6 +36,7 @@
 		"@anvil/policy": "workspace:*",
 		"@anvil/protocol": "workspace:*",
 		"@anvil/sandbox": "workspace:*",
+		"@anvil/schedule": "workspace:*",
 		"@anvil/server": "workspace:*",
 		"@anvil/session": "workspace:*",
 		"@anvil/skills": "workspace:*",
