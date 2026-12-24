@@ -29,8 +29,9 @@ export interface SubRunInput {
 export interface SubRunResult {
 	text: string;
 	stopReason: string;
+	/** The session that recorded what the sub-agent did. */
 	sessionId: string;
-	/** Where the sub-agent's transcript is. An outside agent keeps none here. */
+	/** Where that session is. */
 	sessionFile?: string;
 	/** What an outside agent reported doing; the built-in kernel's work is in its session file. */
 	toolCalls?: { title: string; status: string }[];

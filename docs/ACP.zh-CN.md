@@ -174,9 +174,18 @@ agent 来自 `.anvil/config.json` 的 `agents` 段，`anvil agents` 会列出它
 agent 提供写入，请求会得到 `-32601`。取消运行会发 `session/cancel`，两秒后进程还没结束就停掉它。
 回答了别的协议版本、起不来或中途退出的 agent 会让委派失败，并带上它在 stderr 上打印的最后几行。
 
-委派的报告会写明用的是哪个 agent、它报告了哪些工具调用，以及每一次被拒绝的权限；它干活的 worktree
-留在磁盘上，等 `worktree_merge` 或 `worktree_discard` 处置。外部 agent 不留 Anvil 会话文件，也不能继续
-委派。
+委派的报告会写明用的是哪个 agent、它报告了哪些工具调用、每一次被拒绝的权限，以及记录这次委派的会话；
+它干活的 worktree 留在磁盘上，等 `worktree_merge` 或 `worktree_discard` 处置。外部 agent 不能继续委派。
+
+### 一次委派留下的会话
+
+每次委派给外部 agent，都会在发起委派的那次运行的会话目录里写下一个它自己的会话，与 Anvil 自己运行的会话
+放在一起。它的模型是 `acp/<名字>`，标题是 `outside: <名字> - <任务>`，所以 `anvil sessions` 一眼能看出它
+是什么；对话记录里是交给它的任务与它带回来的回答，事件日志里是 `run.started`、它报告过的每个工具调用对应的
+`tool.started`、它报告结束后对应的 `tool.finished`、本次运行拒绝的每个权限对应的 `policy.denied`，以及带着
+agent 停止原因（失败时还带着原因）的 `run.finished`。agent 从未报告过结束的工具调用，在日志里就一直停在
+已开始的状态。这样 `anvil events`、`anvil search`、`anvil export` 与 `anvil import` 就能像读任何一次运行
+那样读一次委派，而 delegate 工具的报告里指的就是这份记录。
 
 ### 预设与握手检查
 

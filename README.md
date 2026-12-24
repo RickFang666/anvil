@@ -185,7 +185,11 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   get the agent running, and `anvil agents check [name]` starts every configured agent, completes
   the handshake without sending a prompt, and reports the protocol version and the sign-in methods
   the agent offers or what went wrong — with the install and sign-in lines when a preset matches. A
-  check that fails exits non-zero, and `--json` prints the reports as data. Every program is started
+  check that fails exits non-zero, and `--json` prints the reports as data. Every delegation to an
+  outside agent leaves a session of its own in the run's session directory — the task, the answer,
+  and an event log of the tool calls the agent reported and the permissions it was refused — so
+  `anvil sessions`, `anvil events`, `anvil search` and `anvil export` read it like any other run,
+  and the delegate report names it. Every program is started
   through one helper, so on Windows a `.cmd` or `.bat` shim (an npm bin such as `npx`) runs through
   `cmd.exe` with its arguments quoted, and an argument `cmd.exe` would reinterpret is refused
   instead of passed on.
@@ -322,7 +326,8 @@ before each write the agent asks for and before each command it starts, and a pe
 agent sends is decided by the same policy as Anvil's own tools. A command runs in the worktree, its
 newest output is kept up to a byte limit the agent names, and it is killed when the delegation ends.
 The report that comes back names the agent, the tool calls it reported and every permission that was
-refused. An agent that cannot be started, speaks another protocol version or dies mid-turn comes
+refused, and the session that recorded the delegation. An agent that cannot be started, speaks
+another protocol version or dies mid-turn comes
 back as a failed delegation with what it printed on stderr.
 
 ## Serve real accounts

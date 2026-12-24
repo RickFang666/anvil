@@ -34,6 +34,12 @@ export interface OutsidePromptInput {
 	approve?: Approver;
 	signal?: AbortSignal;
 	onTextDelta?: (delta: string) => void;
+	/** Called once for every tool call, when the agent first reports it. */
+	onToolCall?: (call: OutsideToolCall) => void;
+	/** Called whenever the agent reports a new status for a tool call it already reported. */
+	onToolCallUpdate?: (call: OutsideToolCall) => void;
+	/** Called for every permission that was decided, however it was decided. */
+	onPermission?: (permission: OutsidePermission) => void;
 	logger?: (message: string) => void;
 }
 
@@ -72,6 +78,10 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 		permissions: [],
 	};
 	const toolCalls = new Map<string, OutsideToolCall>();
+	const notePermission = (permission: OutsidePermission): void => {
+		result.permissions.push(permission);
+		input.onPermission?.(permission);
+	};
 	// Read-only never writes and never runs a command; every other mode may, and asks first when the
 	// mode does not allow the call on its own.
 	const mayWrite = input.mode !== "read-only";
@@ -80,7 +90,7 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 		mode: input.mode,
 		enabled: mayWrite,
 		...(input.approve === undefined ? {} : { approve: input.approve }),
-		onPermission: (permission) => result.permissions.push(permission),
+		onPermission: notePermission,
 	});
 
 	let sessionId = "";
@@ -122,7 +132,7 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 										params: { path, content: record.content },
 									});
 						const decision = answer === "allow" ? "allow" : "deny";
-						result.permissions.push({ title: `Write ${path}`, effect: "write", decision });
+						notePermission({ title: `Write ${path}`, effect: "write", decision });
 						if (decision === "deny") {
 							throw new AcpError(INVALID_REQUEST, "the run that delegated refused this write");
 						}
@@ -148,7 +158,7 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 									});
 						decision = answer === "allow" ? "allow" : "deny";
 					}
-					result.permissions.push({ title, effect, decision });
+					notePermission({ title, effect, decision });
 					const options = Array.isArray(record.options) ? record.options : [];
 					const optionId = optionFor(options, decision === "allow" ? ALLOW_KINDS : REJECT_KINDS);
 					// An agent that offers no way to say no is cancelled rather than talked into a yes.
@@ -179,17 +189,21 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 				}
 				case "tool_call": {
 					const id = typeof update.toolCallId === "string" ? update.toolCallId : `call_${toolCalls.size + 1}`;
-					toolCalls.set(id, {
+					const call: OutsideToolCall = {
 						id,
 						title: typeof update.title === "string" ? update.title : id,
 						kind: typeof update.kind === "string" ? update.kind : "other",
 						status: typeof update.status === "string" ? update.status : "pending",
-					});
+					};
+					toolCalls.set(id, call);
+					input.onToolCall?.(call);
 					return;
 				}
 				case "tool_call_update": {
 					const call = toolCalls.get(typeof update.toolCallId === "string" ? update.toolCallId : "");
-					if (call !== undefined && typeof update.status === "string") call.status = update.status;
+					if (call === undefined || typeof update.status !== "string") return;
+					call.status = update.status;
+					input.onToolCallUpdate?.(call);
 					return;
 				}
 				default:

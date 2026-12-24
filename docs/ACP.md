@@ -192,9 +192,21 @@ sends `session/cancel` and stops the process two seconds later if it has not end
 answers with another protocol version, cannot be started or dies mid-turn fails the delegation, with
 the last lines it printed on stderr.
 
-The delegation's report names the agent, the tool calls it reported and every permission that was
-refused, and the worktree it worked in stays on disk for `worktree_merge` or `worktree_discard`. An
-outside agent keeps no Anvil session file and cannot delegate further.
+The delegation's report names the agent, the tool calls it reported, every permission that was
+refused and the session that recorded the delegation, and the worktree it worked in stays on disk
+for `worktree_merge` or `worktree_discard`. An outside agent cannot delegate further.
+
+### The session a delegation leaves
+
+Every delegation to an outside agent writes a session of its own into the session directory of the
+run that delegated, next to the sessions of Anvil's own runs. Its model is `acp/<name>` and its
+title is `outside: <name> - <task>`, so `anvil sessions` shows what it was; the transcript holds
+the task it was given and the answer it came back with, and the event log holds `run.started`, a
+`tool.started` for every tool call the agent reported, a `tool.finished` once it reported one that
+ended, a `policy.denied` for every permission the run refused, and `run.finished` with the agent's
+stop reason and, when it failed, the reason. A tool call the agent never reported an end for stays
+open in the log. `anvil events`, `anvil search`, `anvil export` and `anvil import` then read a
+delegation like any other run, and the record is what the delegate tool names in its report.
 
 ### Presets and the handshake check
 

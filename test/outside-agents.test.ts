@@ -9,8 +9,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseOutsideAgents, promptOutsideAgent, type OutsideAgentConfig } from "@anvil/acp-client";
 import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
+import type { AssistantMessage } from "@anvil/llm";
 import type { ApprovalRequest, PermissionMode } from "@anvil/policy";
 import { runPrompt } from "@anvil/server";
+import { listSessions, loadExport } from "@anvil/session";
 import { listWorktrees, removeWorktree } from "@anvil/worktrees";
 
 const AGENT = fileURLToPath(new URL("../fixtures/fake-acp-agent.mjs", import.meta.url));
@@ -76,6 +78,25 @@ describe("outside agents over ACP", () => {
 		]);
 		expect(result.permissions).toEqual([{ title: "Edit outside.txt", effect: "write", decision: "allow" }]);
 		expect(await readFile(join(cwd, "outside.txt"), "utf8")).toBe("written by the outside agent");
+	}, 30_000);
+
+	it("reports every tool call and every permission while the turn runs", async () => {
+		const cwd = await workspace();
+		const calls: string[] = [];
+		const permissions: string[] = [];
+		const result = await promptOutsideAgent({
+			agent: fakeAgent(),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "full-access",
+			onToolCall: (call) => calls.push(`${call.id} ${call.title} ${call.status}`),
+			onToolCallUpdate: (call) => calls.push(`${call.id} ${call.status}`),
+			onPermission: (permission) => permissions.push(`${permission.title} ${permission.decision}`),
+		});
+
+		expect(result.error).toBeUndefined();
+		expect(calls).toEqual(["call-1 Edit outside.txt pending", "call-1 completed"]);
+		expect(permissions).toEqual(["Edit outside.txt allow"]);
 	}, 30_000);
 
 	it("refuses a write in read-only mode, even when the agent asks for no permission", async () => {
@@ -389,6 +410,47 @@ describe("a run that delegates to an outside agent", () => {
 		expect(existsSync(join(repo, "outside.txt"))).toBe(false);
 		expect(await readFile(result.sessionFile, "utf8")).toContain("agent: fake");
 		expect(await readFile(result.sessionFile, "utf8")).toContain("tool calls: Edit outside.txt (completed)");
+		await removeWorktree(repo, worktree?.name ?? "", { discard: true });
+	}, 60_000);
+
+	it("leaves a session of its own that records the task, the answer and the tool call", async () => {
+		const repo = await repository();
+		const gatewayUrl = await startGateway((turns) => (turns > 1 ? textStream("done") : delegateStream()));
+
+		const result = await runPrompt({
+			cwd: repo,
+			prompt: "let the outside agent write a file",
+			gatewayUrl,
+			model: "mock-anthropic",
+			memory: false,
+			skills: false,
+			extensions: false,
+			codemode: false,
+			deferTools: false,
+			mcp: false,
+			checkpoints: false,
+			agents: { fake: { command: process.execPath, args: [AGENT], description: "a stand-in agent" } },
+		});
+
+		expect(result.error).toBeUndefined();
+		const [worktree] = await listWorktrees(repo);
+		const record = (await listSessions(join(repo, ".anvil", "sessions"))).find((session) => session.model.provider === "acp");
+		expect(record?.model).toEqual({ provider: "acp", model: "fake" });
+		expect(record?.title).toBe("outside: fake - write outside.txt");
+
+		const exported = await loadExport(record?.file ?? "");
+		expect(exported.transcript.map((item) => item.message.role)).toEqual(["user", "assistant"]);
+		expect(exported.transcript[0]?.message.content).toBe("write outside.txt");
+		expect((exported.transcript[1]?.message as AssistantMessage).content).toEqual([{ type: "text", text: "hello world" }]);
+		expect(exported.events.filter((event) => event.type === "tool.started")).toEqual([
+			expect.objectContaining({ tool: "Edit outside.txt", toolCallId: "call-1" }),
+		]);
+		expect(exported.events.filter((event) => event.type === "tool.finished")).toEqual([
+			expect.objectContaining({ tool: "Edit outside.txt", toolCallId: "call-1", isError: false }),
+		]);
+		expect(exported.events.at(-1)).toMatchObject({ type: "run.finished", stopReason: "end_turn" });
+		// The report the parent run reads names the record.
+		expect(await readFile(result.sessionFile, "utf8")).toContain("session: ");
 		await removeWorktree(repo, worktree?.name ?? "", { discard: true });
 	}, 60_000);
 });

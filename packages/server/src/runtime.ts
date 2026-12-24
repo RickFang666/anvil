@@ -68,6 +68,7 @@ import {
 import { createWorkspace, createWorkspaceTools, errorMessage, type WorkspaceHost } from "@anvil/tools";
 import { repoRoot } from "@anvil/worktrees";
 import { createOrchestrationTools } from "./orchestration.ts";
+import { recordOutsideRun } from "./outside-record.ts";
 
 const SYSTEM_PROMPT = `You are Anvil, a coding agent working inside a workspace directory.
 Use the read, write, edit, and bash tools to inspect and change files, and glob and grep to find them.
@@ -488,19 +489,30 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 					: {
 							agents,
 							outside: async (input) => {
-								const result = await promptOutsideAgent({
-									agent: input.agent,
+								const { result, sessionId, sessionFile } = await recordOutsideRun({
+									dir: sessionDir,
 									cwd: input.cwd,
+									name: input.name,
 									prompt: input.prompt,
 									mode: permissionMode,
-									...(options.onApproval === undefined ? {} : { approve: options.onApproval }),
-									...(input.signal === undefined ? {} : { signal: input.signal }),
-									...(input.onTextDelta === undefined ? {} : { onTextDelta: input.onTextDelta }),
+									events: recordEvents,
+									run: (callbacks) =>
+										promptOutsideAgent({
+											agent: input.agent,
+											cwd: input.cwd,
+											prompt: input.prompt,
+											mode: permissionMode,
+											...(options.onApproval === undefined ? {} : { approve: options.onApproval }),
+											...(input.signal === undefined ? {} : { signal: input.signal }),
+											...(input.onTextDelta === undefined ? {} : { onTextDelta: input.onTextDelta }),
+											...callbacks,
+										}),
 								});
 								return {
 									text: result.text,
 									stopReason: result.stopReason,
-									sessionId: result.sessionId,
+									sessionId,
+									sessionFile,
 									toolCalls: result.toolCalls,
 									permissions: result.permissions,
 									...(result.error === undefined ? {} : { error: result.error }),

@@ -25,7 +25,8 @@ Converse，走网关或 `--provider gemini`、`--provider bedrock` 都能直连�
 worktree，读、写、执行命令都经由 Anvil，能做什么由本次运行的权限模式决定（`anvil agents` 会列出它们）。
 另有一份预设注册表，记着 Claude Code、Codex CLI、GitHub Copilot CLI、Gemini CLI、Goose 与 OpenCode 的
 ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` 能把其中一个写进项目，
-`anvil agents check [name]` 则不发 prompt、只握手，证明它确实应答。
+`anvil agents check [name]` 则不发 prompt、只握手，证明它确实应答；每次委派给外部 agent 还会留下一个它
+自己的会话，`anvil sessions`、`anvil events`、`anvil search` 与 `anvil export` 能像读任何一次运行那样读它。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

@@ -30,7 +30,9 @@ ACP by `delegate`, each in a worktree of its own, with reads, writes and command
 and the run's permission mode deciding what they may do (`anvil agents` lists them). A registry of
 presets knows the ACP command, the install line and the sign-in step of Claude Code, Codex CLI,
 GitHub Copilot CLI, Gemini CLI, Goose and OpenCode, so `anvil agents add <preset>` writes one into a
-project and `anvil agents check [name]` proves that it answers a handshake without sending a prompt.
+project and `anvil agents check [name]` proves that it answers a handshake without sending a prompt,
+and every delegation to an outside agent leaves a session of its own that `anvil sessions`,
+`anvil events`, `anvil search` and `anvil export` read like any other run.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
