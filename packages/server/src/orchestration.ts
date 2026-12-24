@@ -2,7 +2,7 @@
  * Orchestration tools: a parent run hands a self-contained task to a sub-agent that works in its
  * own git worktree, then merges the result or throws it away. The sub-agent is Anvil's own kernel,
  * or an outside agent that speaks ACP, and in both cases it inherits no more authority than the
- * run that delegated.
+ * run that delegated. Several delegations asked for in one message run side by side.
  */
 
 import type { OutsideAgentConfig } from "@anvil/acp-client";
@@ -133,11 +133,30 @@ async function uniqueName(repo: string, task: string, requested: string | undefi
 	return candidate;
 }
 
+/**
+ * Picks a name and creates the worktree one delegation at a time. Delegations that start together
+ * would otherwise be able to choose the same free name, and one of them would lose the race.
+ */
+function createWorktreeQueue(): (repo: string, task: string, requested: string | undefined) => Promise<Worktree> {
+	let queue: Promise<unknown> = Promise.resolve();
+	return (repo, task, requested) => {
+		const created = queue.then(async () =>
+			createWorktree({ repo, name: await uniqueName(repo, task, requested) }),
+		);
+		queue = created.then(
+			() => undefined,
+			() => undefined,
+		);
+		return created;
+	};
+}
+
 /** The delegate tool's own description, ending with the outside agents this run may start. */
 function delegateDescription(agents: Record<string, OutsideAgentConfig>): string {
 	const base =
 		"Hand a self-contained task to a sub-agent that works in its own git worktree on its own branch, and get its final answer back. " +
 		"Use it for work that can proceed in parallel with yours or that would otherwise flood this context; the sub-agent cannot delegate further. " +
+		"Several delegate calls in one message run side by side, each in a worktree of its own. " +
 		"The worktree stays on disk: merge it with worktree_merge or throw it away with worktree_discard.";
 	const names = Object.entries(agents);
 	if (names.length === 0) return base;
@@ -148,12 +167,13 @@ function delegateDescription(agents: Record<string, OutsideAgentConfig>): string
 function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof delegateParameters, DelegateDetails> {
 	const agents = options.agents ?? {};
 	const runOutside = options.outside;
+	const reserveWorktree = createWorktreeQueue();
 	return {
 		name: "delegate",
 		label: "Delegate",
 		description: delegateDescription(agents),
 		parameters: delegateParameters,
-		executionMode: "sequential",
+		executionMode: "parallel",
 		async execute(_toolCallId, params, signal, onUpdate) {
 			if (params.name !== undefined && !isValidName(params.name)) {
 				return errorResult(
@@ -179,7 +199,7 @@ function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof del
 			}
 			let worktree: Worktree;
 			try {
-				worktree = await createWorktree({ repo: options.cwd, name: await uniqueName(options.cwd, params.task, params.name) });
+				worktree = await reserveWorktree(options.cwd, params.task, params.name);
 			} catch (error) {
 				return errorResult(`Could not create a worktree: ${errorMessage(error)}`, {});
 			}

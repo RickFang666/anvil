@@ -201,7 +201,9 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   sub-agent that works in its own git worktree on an `anvil/<name>` branch, so parallel work never
   touches the same files and a result can be reviewed as a diff. `worktree_merge` merges it,
   `worktree_discard` throws it away, and a sub-agent cannot delegate further. With `agent` the
-  worktree goes to an outside agent instead of Anvil's own kernel.
+  worktree goes to an outside agent instead of Anvil's own kernel. Several `delegate` calls in one
+  message run side by side, each in a worktree of its own, and a permission question they raise is
+  asked one at a time.
 - **Outside agents** (`packages/acp-client`) — the agents listed under `agents` in
   `.anvil/config.json` are started as child processes and driven over version 1 of the Agent Client
   Protocol, each in a worktree of its own. An outside agent reads, writes and runs commands through

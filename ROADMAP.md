@@ -30,7 +30,9 @@ bedrock`, `--provider cohere` and `--provider mistral`. The same
 protocol runs the other way: the
 agents listed under `agents` in `.anvil/config.json` are started as child processes and driven over
 ACP by `delegate`, each in a worktree of its own, with reads, writes and commands going through Anvil
-and the run's permission mode deciding what they may do (`anvil agents` lists them). A registry of
+and the run's permission mode deciding what they may do (`anvil agents` lists them); delegations
+asked for in one message run side by side, and the permission questions they raise are asked one at
+a time. A registry of
 presets knows the ACP command, the install line and the sign-in step of Claude Code, Codex CLI,
 GitHub Copilot CLI, Gemini CLI, Goose and OpenCode, so `anvil agents add <preset>` writes one into a
 project, `anvil agents install <preset>` runs the install command the preset carries,
@@ -74,7 +76,8 @@ terminal and cost charts, on the same JSON API and the same run stream. Paused f
 
 - A Windows sandbox for the workspace tools, where a Node process has nothing to enforce with
   today: a plan there stays `none` and says so.
-- A view that shows several delegations side by side instead of one report at a time.
+- A view that shows the delegations of a run side by side while they work, instead of one report
+  per tool result.
 - Signing in to a pooled account from the gateway and refreshing its token, so a subscription that
   expires keeps serving without a restart.
 - Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.

@@ -240,6 +240,19 @@ export interface RunResult {
 	forkedFrom?: { sessionId: string; entryId: string | null };
 }
 
+/** Answers one approval request at a time, in the order they were asked. */
+function oneApprovalAtATime(approve: Approver): Approver {
+	let queue: Promise<unknown> = Promise.resolve();
+	return (request) => {
+		const decision = queue.then(() => approve(request));
+		queue = decision.then(
+			() => undefined,
+			() => undefined,
+		);
+		return decision;
+	};
+}
+
 export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	const preset = options.provider === undefined ? undefined : providerPreset(options.provider);
 	if (options.provider !== undefined && preset === undefined) {
@@ -320,10 +333,15 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		}
 	};
 
+	// Delegations that run side by side would otherwise ask the host at the same moment, and a host
+	// that owns one prompt could not read either. Every question goes through this run's queue.
+	const approve: Approver | undefined =
+		options.onApproval === undefined ? undefined : oneApprovalAtATime(options.onApproval);
+
 	const policy = createPolicy({
 		mode: permissionMode,
 		...(options.toolEffects === undefined ? {} : { effects: options.toolEffects }),
-		...(options.onApproval === undefined ? {} : { approve: options.onApproval }),
+		...(approve === undefined ? {} : { approve }),
 		onDenied: (denial) => {
 			permissionDenials.push(denial);
 			session.emit({
@@ -482,7 +500,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						delegate: false,
 						permissionMode,
 						permissionCeiling: permissionMode,
-						...(options.onApproval === undefined ? {} : { onApproval: options.onApproval }),
+						...(approve === undefined ? {} : { onApproval: approve }),
 						...(options.toolEffects === undefined ? {} : { toolEffects: options.toolEffects }),
 						...(options.protocol === undefined ? {} : { protocol: options.protocol }),
 						...(options.apiKey === undefined ? {} : { apiKey: options.apiKey }),
@@ -527,7 +545,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 											cwd: input.cwd,
 											prompt: input.prompt,
 											mode: permissionMode,
-											...(options.onApproval === undefined ? {} : { approve: options.onApproval }),
+											...(approve === undefined ? {} : { approve }),
 											...(input.signal === undefined ? {} : { signal: input.signal }),
 											...(input.onTextDelta === undefined ? {} : { onTextDelta: input.onTextDelta }),
 											...callbacks,

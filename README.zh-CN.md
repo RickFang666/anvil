@@ -154,7 +154,8 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
 - **Worktree 委派**（`packages/worktrees`）—— `delegate` 把一个自包含的任务交给子代理，子代理在自己的 git
   worktree 与 `anvil/<name>` 分支上工作，并行任务不会碰同一批文件，结果可以先当 diff 审阅；
   `worktree_merge` 合并结果，`worktree_discard` 丢弃它，子代理不能再继续委派。带上 `agent` 时，这个
-  worktree 交给的是外部 agent，而不是 Anvil 自己的内核。
+  worktree 交给的是外部 agent，而不是 Anvil 自己的内核。同一条消息里的多个 `delegate` 调用会并排执行，
+  各自独占一个 worktree；它们提出的权限询问一次只问一个。
 - **外部 agent**（`packages/acp-client`）—— `.anvil/config.json` 的 `agents` 里列出的 agent 会被当作子进程
   启动，用 Agent Client Protocol 的第 1 版驱动，各自独占一个 worktree。外部 agent 通过 Anvil 读、写与执行
   命令，所以它的权限永远不会超过发起委派的那次运行：`read-only` 下既不向它提供写的能力，也不提供终端，
