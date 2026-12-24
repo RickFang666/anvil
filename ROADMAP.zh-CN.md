@@ -38,6 +38,8 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 `cachedContent`。一次运行从 `.anvil/config.json` 的 `providerOptions` 或 `--thinking`、`--thinking-budget`、
 `--safe-prompt`、`--random-seed`、`--parallel-tool-calls`、`--cached-content` 读取它们；客户端协议无法表达时
 由网关账户带上同样的设置；没有这类设置的协议会直接丢弃。
+命令做不到所要求的事时，现在只在 stderr 上回一行拒绝（`[anvil] invalid --sandbox bogus`）并以 `1`
+退出，不再打印堆栈；`--debug` 或 `ANVIL_DEBUG=1` 会把堆栈一起打出来。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见
@@ -52,7 +54,6 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 
 ## 更远
 
-- 命令行参数写错时只回一行拒绝，而不是像现在这样打印堆栈。
 - 给工作区工具加 Windows 沙箱：今天 Node 进程在那里没有任何可用的强制手段，所以计划恒为 `none` 并如实说明。
 - 由 Anvil 自己登录外部 agent，而不只是把做法打印出来；以及一个把多次委派并排展示的视图，而不是
   一次只给一份报告。

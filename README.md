@@ -80,6 +80,9 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   run would read, `anvil init` writes a starter config, a `.anvil/.gitignore` and an `AGENTS.md`
   without touching what already exists, and `anvil doctor` checks node, the workspace, the config,
   model access, git, the sandbox and MCP one item at a time.
+- **One-line refusals** (`apps/cli/bin/anvil.ts`) — a command that cannot do what was asked says so in
+  one line on stderr (`[anvil] invalid --sandbox bogus`) and exits `1`, with no stack; `--debug` (or
+  `ANVIL_DEBUG=1`) prints the stack as well.
 - **Failover** — a request that gets a retryable status (429, 5xx) from one account moves to the next
   account serving the same model; the response carries `x-anvil-account` and `x-anvil-route-reason`.
 - **Usage** (`packages/gateway/src/usage.ts`) — every upstream attempt is counted per account and
@@ -514,6 +517,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-cost 1 --co
 # let a rate limited or failing provider be asked four more times, or not at all
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --max-retries 4
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-retry
+
+# a flag it cannot use is refused in one line; --debug adds the stack
+pnpm anvil run --cwd .tmp-m0 --prompt "hello" --sandbox bogus
+pnpm anvil run --cwd .tmp-m0 --prompt "hello" --sandbox bogus --debug
 
 # skip the gateway and talk to a provider directly; the preset picks the base URL and the protocol
 pnpm anvil providers

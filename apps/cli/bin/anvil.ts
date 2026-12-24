@@ -81,6 +81,9 @@ Usage:
   anvil config [--cwd <dir>] [--json]
   anvil init [--cwd <dir>]
   anvil doctor [--cwd <dir>] [--json]
+
+Global flags:
+  --debug    print the stack as well when a command refuses to run (or set ANVIL_DEBUG=1)
 `;
 
 function parseArgs(argv: readonly string[]): {
@@ -917,52 +920,61 @@ async function doctorCommand(flags: Record<string, string>): Promise<void> {
 
 const { command, positionals, flags } = parseArgs(process.argv.slice(2));
 
-if (command === undefined || command === "help" || flags.help === "true") {
-	console.log(USAGE);
-	process.exitCode = command === undefined ? 1 : 0;
-} else if (command === "gateway") {
-	await gateway(flags);
-} else if (command === "usage") {
-	await usageCommand(flags);
-} else if (command === "run") {
-	await run(flags);
-} else if (command === "chat") {
-	await chatCommand(flags);
-} else if (command === "sessions") {
-	await sessions(flags);
-} else if (command === "search") {
-	await searchCommand(flags, positionals);
-} else if (command === "events") {
-	await events(flags, positionals);
-} else if (command === "export") {
-	await exportCommand(flags, positionals);
-} else if (command === "import") {
-	await importCommand(flags, positionals);
-} else if (command === "checkpoints") {
-	await checkpointsCommand(flags);
-} else if (command === "diff") {
-	await diffCommand(flags);
-} else if (command === "undo") {
-	await undoCommand(flags);
-} else if (command === "ui") {
-	await ui(flags);
-} else if (command === "mcp") {
-	await mcp(flags);
-} else if (command === "acp") {
-	await acp(flags);
-} else if (command === "providers") {
-	providers();
-} else if (command === "prices") {
-	await pricesCommand(flags);
-} else if (command === "agents") {
-	await agentsCommand(positionals.slice(1), flags);
-} else if (command === "config") {
-	await configCommand(flags);
-} else if (command === "init") {
-	await initCommand(flags);
-} else if (command === "doctor") {
-	await doctorCommand(flags);
-} else {
-	console.error(`unknown command: ${command}\n\n${USAGE}`);
-	process.exitCode = 1;
+async function main(): Promise<void> {
+	if (command === undefined || command === "help" || flags.help === "true") {
+		console.log(USAGE);
+		process.exitCode = command === undefined ? 1 : 0;
+	} else if (command === "gateway") {
+		await gateway(flags);
+	} else if (command === "usage") {
+		await usageCommand(flags);
+	} else if (command === "run") {
+		await run(flags);
+	} else if (command === "chat") {
+		await chatCommand(flags);
+	} else if (command === "sessions") {
+		await sessions(flags);
+	} else if (command === "search") {
+		await searchCommand(flags, positionals);
+	} else if (command === "events") {
+		await events(flags, positionals);
+	} else if (command === "export") {
+		await exportCommand(flags, positionals);
+	} else if (command === "import") {
+		await importCommand(flags, positionals);
+	} else if (command === "checkpoints") {
+		await checkpointsCommand(flags);
+	} else if (command === "diff") {
+		await diffCommand(flags);
+	} else if (command === "undo") {
+		await undoCommand(flags);
+	} else if (command === "ui") {
+		await ui(flags);
+	} else if (command === "mcp") {
+		await mcp(flags);
+	} else if (command === "acp") {
+		await acp(flags);
+	} else if (command === "providers") {
+		providers();
+	} else if (command === "prices") {
+		await pricesCommand(flags);
+	} else if (command === "agents") {
+		await agentsCommand(positionals.slice(1), flags);
+	} else if (command === "config") {
+		await configCommand(flags);
+	} else if (command === "init") {
+		await initCommand(flags);
+	} else if (command === "doctor") {
+		await doctorCommand(flags);
+	} else {
+		console.error(`unknown command: ${command}\n\n${USAGE}`);
+		process.exitCode = 1;
+	}
 }
+
+await main().catch((error: unknown) => {
+	// A refusal the user can fix is one line; --debug or ANVIL_DEBUG keeps the stack for a real bug.
+	console.error(`[anvil] ${error instanceof Error ? error.message : String(error)}`);
+	if (flags.debug === "true" || process.env.ANVIL_DEBUG !== undefined) console.error(error);
+	process.exitCode = 1;
+});

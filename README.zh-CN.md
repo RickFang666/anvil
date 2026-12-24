@@ -65,6 +65,9 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   指明是哪个文件、哪个键。`anvil config` 打印本次运行会读到的配置，`anvil init` 写出起步用的配置、
   `.anvil/.gitignore` 与 `AGENTS.md`（已存在的文件一律不动），`anvil doctor` 逐项检查 node、工作区、
   配置、模型通路、git、沙箱与 MCP。
+- **一行拒绝**（`apps/cli/bin/anvil.ts`）—— 命令做不到所要求的事时，只在 stderr 上回一行
+  （`[anvil] invalid --sandbox bogus`）并以 `1` 退出，不再打印堆栈；`--debug`（或 `ANVIL_DEBUG=1`）
+  会把堆栈一起打出来。
 - **故障转移** —— 某个账户返回可重试状态（429、5xx）时，自动切到服务同一模型的下一个账户；响应头带上
   `x-anvil-account` 与 `x-anvil-route-reason`。
 - **用量**（`packages/gateway/src/usage.ts`）—— 每一次上游尝试都按账户与模型记账：尝试次数、已转发的
@@ -439,6 +442,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-cost 1 --co
 # 限流或出错的服务商可以多问四次，或者一次都不重试
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --max-retries 4
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-retry
+
+# 用不了的参数只回一行拒绝；加 --debug 才带堆栈
+pnpm anvil run --cwd .tmp-m0 --prompt "hello" --sandbox bogus
+pnpm anvil run --cwd .tmp-m0 --prompt "hello" --sandbox bogus --debug
 
 # 不经网关直接连服务商：base URL 与协议都由预设决定
 pnpm anvil providers

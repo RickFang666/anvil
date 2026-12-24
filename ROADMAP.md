@@ -47,6 +47,9 @@ budget and the citations its answers report, Mistral's `safe_prompt`, `random_se
 in `.anvil/config.json` or from `--thinking`, `--thinking-budget`, `--safe-prompt`, `--random-seed`,
 `--parallel-tool-calls` and `--cached-content`, a gateway account carries the same settings for a
 client protocol that cannot express them, and a protocol without such a setting drops it.
+A command that cannot do what was asked now refuses in one line on stderr (`[anvil] invalid
+--sandbox bogus`) and exits `1` instead of printing a stack, and `--debug` or `ANVIL_DEBUG=1` prints
+the stack as well.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
@@ -62,7 +65,6 @@ terminal and cost charts, on the same JSON API and the same run stream. Paused f
 
 ## Later
 
-- A one-line refusal for a flag the CLI cannot use, instead of the stack it prints today.
 - A Windows sandbox for the workspace tools, where a Node process has nothing to enforce with
   today: a plan there stays `none` and says so.
 - Signing in to an outside agent from Anvil itself, instead of printing how to do it, and a view
