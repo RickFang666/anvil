@@ -31,6 +31,7 @@ import {
 	type UsageSnapshot,
 } from "@anvil/gateway";
 import { isUpstreamProtocol, mergePriceCatalogs, mergeProviderOptions, priceTokens, pricesFromSource, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions, type ImageContent } from "@anvil/llm";
+import { probeLspServer } from "@anvil/lsp";
 import { createMcpServer, JSON_RPC_INVALID_PARAMS, RpcError, serveStdio, type McpServerPrompt, type McpServerResource, type McpServerResourceTemplate } from "@anvil/mcp";
 import { cancelJob, finishJob, jobFile, jobLog, jobsDir, listJobs, newJobId, readJob, readJobLog, startJob, viewOf } from "@anvil/jobs";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
@@ -72,7 +73,7 @@ Usage:
               [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
               [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
               [--no-codemode] [--no-todos] [--no-ask] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
-              [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp]
+              [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp] [--no-lsp]
               [--no-checkpoints] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
@@ -96,7 +97,7 @@ Usage:
               [--resume <id|file>] [--title <text>] [--no-events] [--no-memory] [--no-skills]
               [--no-extensions] [--no-codemode] [--no-todos] [--no-ask] [--no-compaction] [--context-window <tokens>]
               [--keep-recent <tokens>] [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long]
-              [--no-delegate] [--no-mcp] [--budget-tokens <tokens>] [--budget-cost <usd>]
+              [--no-delegate] [--no-mcp] [--no-lsp] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
@@ -133,6 +134,7 @@ Usage:
   anvil agents install <preset>
   anvil agents login <preset>
   anvil agents check [name] [--cwd <dir>] [--json]
+  anvil lsp [--cwd <dir>] [--json]
   anvil route <claude|codex> [--gateway http://127.0.0.1:8787] [--model <id>] [--home <dir>] [--restore]
   anvil config [--cwd <dir>] [--json]
   anvil init [--cwd <dir>]
@@ -456,6 +458,7 @@ async function runOptionsOf(
 		...(hooks === undefined ? {} : { hooks }),
 		...(config.rules === undefined ? {} : { rules: config.rules }),
 		...(config.agents === undefined ? {} : { agents: config.agents }),
+		lsp: flags["no-lsp"] === "true" || config.lsp === undefined ? false : { servers: config.lsp },
 	};
 }
 
@@ -1858,6 +1861,33 @@ async function checkAgents(cwd: string, only: string | undefined, flags: Record<
 	if (reports.some((report) => !report.ok)) process.exitCode = 1;
 }
 
+/** Handshake with every configured language server, and report what answered. */
+async function lspCommand(flags: Record<string, string>): Promise<void> {
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	const { config } = await loadConfig(cwd);
+	const servers = config.lsp ?? {};
+	const reports = [];
+	for (const [name, server] of Object.entries(servers)) {
+		reports.push({ server: name, ...(await probeLspServer({ server, cwd })) });
+	}
+	if (flags.json === "true") {
+		console.log(JSON.stringify(reports, null, 2));
+	} else if (reports.length === 0) {
+		console.log('no language servers configured; add one under "lsp" in .anvil/config.json');
+	} else {
+		for (const report of reports) {
+			const label = report.server.padEnd(16, " ");
+			if (report.ok) {
+				const identity = [report.name, report.version].filter((part) => part !== undefined).join(" ");
+				console.log(`${label} ok  ${identity === "" ? "answered the handshake" : identity}`);
+				continue;
+			}
+			console.log(`${label} failed  ${report.error ?? "the server did not answer"}`);
+		}
+	}
+	if (reports.some((report) => !report.ok)) process.exitCode = 1;
+}
+
 /** The settings a run reads here: the user file with the project file laid over it. */
 async function configCommand(flags: Record<string, string>): Promise<void> {
 	const { config, sources } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
@@ -1946,6 +1976,8 @@ async function main(): Promise<void> {
 		await pricesCommand(flags);
 	} else if (command === "agents") {
 		await agentsCommand(positionals.slice(1), flags);
+	} else if (command === "lsp") {
+		await lspCommand(flags);
 	} else if (command === "route") {
 		await routeCommand(positionals, flags);
 	} else if (command === "config") {

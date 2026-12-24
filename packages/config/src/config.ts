@@ -19,6 +19,7 @@ import {
 	type PriceCatalog,
 	type UpstreamProtocolId,
 } from "@anvil/llm";
+import { parseLspServers, type LspServerConfig } from "@anvil/lsp";
 import { isPermissionMode, parsePolicyRules, type PermissionMode, type PolicyRule } from "@anvil/policy";
 import type { SandboxMode } from "@anvil/sandbox";
 import { parseWebConfig, type WebConfig } from "@anvil/web";
@@ -64,6 +65,8 @@ export interface AnvilConfig {
 	rules?: PolicyRule[];
 	/** Outside agents a delegation can hand a worktree to, by name. */
 	agents?: Record<string, OutsideAgentConfig>;
+	/** Language servers a run may ask for diagnostics, by name. */
+	lsp?: Record<string, LspServerConfig>;
 }
 
 /** A configuration file that cannot be read, parsed, or understood. */
@@ -85,6 +88,7 @@ type Kind =
 	| "prices"
 	| "providerOptions"
 	| "agents"
+	| "lsp"
 	| "web";
 
 const KINDS: Record<keyof AnvilConfig, Kind> = {
@@ -121,6 +125,7 @@ const KINDS: Record<keyof AnvilConfig, Kind> = {
 	hooks: "hooks",
 	rules: "rules",
 	agents: "agents",
+	lsp: "lsp",
 };
 
 function message(error: unknown): string {
@@ -193,6 +198,12 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 		case "agents":
 			try {
 				return parseOutsideAgents(value);
+			} catch (error) {
+				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
+			}
+		case "lsp":
+			try {
+				return parseLspServers(value);
 			} catch (error) {
 				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
 			}

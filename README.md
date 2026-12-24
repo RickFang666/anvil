@@ -271,6 +271,17 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   the tool at all, and when the person says nothing the tool reports that plainly and the run goes on
   with what it assumed. `ask.requested` and `ask.answered` events reach every listener, and `--no-ask`
   (or `"ask": false` in `.anvil/config.json`) takes the tool away.
+- **Language servers** (`packages/lsp`) — a run can ask what the project's own language servers say
+  about a file. `lsp` in `.anvil/config.json` maps a name to the program that starts a server on
+  stdio (`command`, `args`, `env` and the `extensions` it answers for), and the `lsp_diagnostics`
+  tool opens one file in the servers that handle it, waits for what they publish and closes it
+  again — so nothing on disk changes and asking counts as a read, which a `read-only` run may do. A
+  server starts the first time a file needs it and is stopped when the run ends, a path outside the
+  workspace or a file that cannot be read is refused by name, a server that cannot start or never
+  publishes is reported as a failure the model can read while the others still answer, and a file no
+  server handles gets a plain `no configured language server handles <path>`. `anvil lsp [--json]`
+  handshakes with every configured server and says which answered, and `--no-lsp` takes the tool
+  away; a run whose host owns the files is never given it.
 - **Commands** (`packages/config/src/commands.ts`) — every `.md` file under a project's
   `.anvil/commands` is a slash command of its own: the file name is the name, the body is the prompt
   the turn runs, and `$ARGUMENTS` and `$1` to `$9` in it are replaced with what was typed after the
@@ -547,6 +558,23 @@ defined is refused with the names that exist.
 The user's `~/.anvil/mcp.json` is read first, then the project's, and a project entry wins by name.
 A server that fails to start is reported and the run continues without it.
 
+## Ask a language server
+
+```json
+// .anvil/config.json
+{
+  "lsp": {
+    "typescript": { "command": "typescript-language-server", "args": ["--stdio"], "extensions": [".ts", ".tsx"] },
+    "python": { "command": "pyright-langserver", "args": ["--stdio"], "extensions": [".py"] }
+  }
+}
+```
+
+Each entry is a program that speaks the Language Server Protocol on stdio. A server that names
+`extensions` is asked only about those files; one that names none is asked about every file and
+decides for itself what it can say. `anvil lsp` handshakes with each one and prints `ok <name>
+<version>` or why it failed, and exits non-zero when a server does not answer.
+
 ## Hand a task to another agent
 
 ```json
@@ -794,6 +822,10 @@ pnpm anvil ui --cwd .tmp-m0
 # serve the workspace tools to another agent over MCP on stdio
 pnpm anvil mcp --cwd .tmp-m0
 
+# which of the project's language servers answer a handshake
+pnpm anvil lsp --cwd .tmp-m0
+pnpm anvil lsp --cwd .tmp-m0 --json
+
 # let an editor drive Anvil over the Agent Client Protocol on stdio
 pnpm anvil acp --cwd .tmp-m0
 
@@ -913,12 +945,13 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/web` | `web_fetch` and `web_search`: the host rules a fetch obeys, the reader that turns HTML into text, and the search backends a project may name. |
 | `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, the doctor checks, and the workspace's own slash commands. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, tools, resources and prompts, and server configuration. |
+| `@anvil/lsp` | Language servers on stdio: the `lsp` configuration, the client that opens one document and waits for what the server publishes, the pool that starts a server when a file needs it, the `lsp_diagnostics` tool, and the handshake probe `anvil lsp` prints. |
 | `@anvil/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, the registry of presets with the handshake check, the `agents` configuration, and the one program starter that also runs `.cmd` shims on Windows. |
 | `@anvil/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil todos`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil route`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil todos`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil lsp`, `anvil acp`, `anvil agents`, `anvil route`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

@@ -220,6 +220,9 @@ importers:
       '@anvil/llm':
         specifier: workspace:*
         version: link:packages/llm
+      '@anvil/lsp':
+        specifier: workspace:*
+        version: link:packages/lsp
       '@anvil/mcp':
         specifier: workspace:*
         version: link:packages/mcp
@@ -304,6 +307,9 @@ importers:
       '@anvil/llm':
         specifier: workspace:*
         version: link:../../packages/llm
+      '@anvil/lsp':
+        specifier: workspace:*
+        version: link:../../packages/lsp
       '@anvil/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
@@ -458,6 +464,9 @@ importers:
       '@anvil/llm':
         specifier: workspace:*
         version: link:../llm
+      '@anvil/lsp':
+        specifier: workspace:*
+        version: link:../lsp
       '@anvil/mcp':
         specifier: workspace:*
         version: link:../mcp
@@ -519,6 +528,15 @@ importers:
       partial-json:
         specifier: 0.1.7
         version: 0.1.7
+
+  packages/lsp:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
+      '@anvil/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/mcp:
     dependencies:
@@ -600,6 +618,9 @@ importers:
       '@anvil/llm':
         specifier: workspace:*
         version: link:../llm
+      '@anvil/lsp':
+        specifier: workspace:*
+        version: link:../lsp
       '@anvil/mcp':
         specifier: workspace:*
         version: link:../mcp

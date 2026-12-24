@@ -21,6 +21,7 @@
 		"@anvil/gateway": "workspace:*",
 		"@anvil/jobs": "workspace:*",
 		"@anvil/llm": "workspace:*",
+		"@anvil/lsp": "workspace:*",
 		"@anvil/mcp": "workspace:*",
 		"@anvil/policy": "workspace:*",
 		"@anvil/protocol": "workspace:*",

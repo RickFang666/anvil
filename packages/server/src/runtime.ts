@@ -50,6 +50,7 @@ import {
 	type Usage,
 } from "@anvil/llm";
 import { connectMcpServer, loadMcpConfig, type McpClient, type McpServerConfig, mcpPromptTools, mcpResourceTools, mcpTools } from "@anvil/mcp";
+import { createLspTool, LspPool, type LspServerConfig } from "@anvil/lsp";
 import { createRememberTool, loadMemory, type LoadMemoryOptions } from "@anvil/memory";
 import {
 	type Approver,
@@ -187,6 +188,8 @@ export interface RunOptions {
 	hooks?: false | readonly HookConfig[];
 	/** MCP servers whose tools join the run. Default: the user's and the project's `.anvil/mcp.json`. */
 	mcp?: boolean | { servers?: McpServerConfig[] };
+	/** Language servers a run may ask for diagnostics, by name. Default: none, and so no tool. */
+	lsp?: false | { servers: Record<string, LspServerConfig> };
 	/** Permission mode of this run. Default: `ANVIL_PERMISSION_MODE`, else `full-access`. */
 	permissionMode?: PermissionMode;
 	/** Widest mode this run may use. Default: `ANVIL_PERMISSION_CEILING`, else `full-access`. */
@@ -471,6 +474,14 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		tools.push(...createWebTools(typeof options.web === "object" ? options.web : {}));
 	}
 
+	// A host that owns the files keeps them off this machine, where no language server can read them.
+	const lspServers = options.lsp ? options.lsp.servers : {};
+	const lspPool =
+		options.host === undefined && Object.keys(lspServers).length > 0
+			? new LspPool({ cwd: options.cwd, servers: lspServers })
+			: undefined;
+	if (lspPool !== undefined) tools.push(createLspTool(lspPool));
+
 	// A question needs someone to answer it, so a run with nobody to ask offers no tool to ask with.
 	if (options.ask !== false && ask !== undefined) {
 		tools.push(createAskTool(ask, (event) => session.emit(event)));
@@ -589,6 +600,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						...(options.promptCache === undefined ? {} : { promptCache: options.promptCache }),
 						...(options.providerOptions === undefined ? {} : { providerOptions: options.providerOptions }),
 						...(options.mcp === undefined ? {} : { mcp: options.mcp }),
+						...(options.lsp === undefined ? {} : { lsp: options.lsp }),
 						...(options.retry === undefined ? {} : { retry: options.retry }),
 						...(options.hooks === undefined ? {} : { hooks: options.hooks }),
 						...(sandboxMode === "off" ? {} : { sandbox: sandboxMode }),
@@ -861,6 +873,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	} finally {
 		options.signal?.removeEventListener("abort", abort);
 		await Promise.all(mcpClients.map((client) => client.close().catch(() => undefined)));
+		if (lspPool !== undefined) await lspPool.close();
 	}
 
 	const last = agent.state.messages.toReversed().find((message) => message.role === "assistant");

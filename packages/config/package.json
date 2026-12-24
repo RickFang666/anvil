@@ -13,6 +13,7 @@
 		"@anvil/acp-client": "workspace:*",
 		"@anvil/hooks": "workspace:*",
 		"@anvil/llm": "workspace:*",
+		"@anvil/lsp": "workspace:*",
 		"@anvil/mcp": "workspace:*",
 		"@anvil/policy": "workspace:*",
 		"@anvil/sandbox": "workspace:*",

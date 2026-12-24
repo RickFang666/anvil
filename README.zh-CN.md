@@ -207,6 +207,14 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   没有人必须回答：没有宿主可问的运行根本不会拿到这个工具；人没回答时工具会如实说明，运行带着自己的假设
   继续。`ask.requested` 与 `ask.answered` 事件会送到每个监听者，`--no-ask`
   （或 `.anvil/config.json` 里的 `"ask": false`）则把这个工具拿走。
+- **语言服务器**（`packages/lsp`）—— 一次运行可以问项目自己的语言服务器：这个文件有什么问题。
+  `.anvil/config.json` 的 `lsp` 把一个名字映射到在 stdio 上启动服务器的程序（`command`、`args`、`env`，
+  以及它负责的 `extensions`），`lsp_diagnostics` 工具把一个文件在管它的那些服务器里打开，等它们发布诊断
+  再关掉——磁盘上什么都不会变，而且提问算“读”，所以 `read-only` 的运行也可以问。服务器在第一次有文件
+  需要它时才启动，运行结束就停掉；工作区之外的路径与读不出来的文件都会指名拒绝；起不来或一直不发布诊断
+  的服务器会作为一条模型能读懂的失败写进结果，其余服务器照常回答；没有任何服务器管的文件只会得到一句
+  `no configured language server handles <path>`。`anvil lsp [--json]` 与每个已配置的服务器握手并说明
+  谁应答了，`--no-lsp` 则把这个工具拿走；文件由宿主接管的运行根本不会拿到它。
 - **自定义命令**（`packages/config/src/commands.ts`）—— 项目 `.anvil/commands` 下每个 `.md` 文件就是一个
   斜杠命令：文件名就是命令名，正文就是这一轮要跑的 prompt，正文里的 `$ARGUMENTS` 与 `$1` 到 `$9` 会
   换成命令名后面敲的内容（正文没点名参数时，参数会追加在末尾）。front matter 可以写 `description`、
@@ -432,6 +440,22 @@ Only report what is wrong. Do not change a file.
 
 先读用户的 `~/.anvil/mcp.json`，再读项目的，同名条目以项目的为准。启动失败的服务器只会被报告，
 本次运行照常继续。
+
+## 问一个语言服务器
+
+```json
+// .anvil/config.json
+{
+  "lsp": {
+    "typescript": { "command": "typescript-language-server", "args": ["--stdio"], "extensions": [".ts", ".tsx"] },
+    "python": { "command": "pyright-langserver", "args": ["--stdio"], "extensions": [".py"] }
+  }
+}
+```
+
+每个条目都是一个在 stdio 上讲 Language Server Protocol 的程序。写了 `extensions` 的服务器只会被问
+这些文件；没写的会被问每一个文件，由它自己决定能说什么。`anvil lsp` 与每个服务器握手，打印
+`ok <名字> <版本>` 或失败原因，只要有服务器不应答，退出码就不是 0。
 
 ## 把任务交给另一个 agent
 
@@ -660,6 +684,10 @@ pnpm anvil ui --cwd .tmp-m0
 # 通过 stdio 把工作区工具暴露给别的 agent
 pnpm anvil mcp --cwd .tmp-m0
 
+# 项目配置的语言服务器里，哪些能应答握手
+pnpm anvil lsp --cwd .tmp-m0
+pnpm anvil lsp --cwd .tmp-m0 --json
+
 # 让编辑器通过 stdio 上的 Agent Client Protocol 驱动 Anvil
 pnpm anvil acp --cwd .tmp-m0
 
@@ -779,12 +807,13 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/web` | `web_fetch` 与 `web_search`：抓取要遵守的主机规则、把 HTML 读成文字的转换，以及项目可以指名的搜索后端。 |
 | `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项，以及项目自己的斜杠命令。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、工具、资源与提示词，以及服务器配置。 |
+| `@anvil/lsp` | stdio 上的语言服务器：`lsp` 配置、打开一个文档并等待服务器发布诊断的客户端、有文件需要时才启动服务器的池、`lsp_diagnostics` 工具，以及 `anvil lsp` 打印的握手探测。 |
 | `@anvil/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端、带握手检查的预设注册表、`agents` 配置，以及在 Windows 上同样能跑 `.cmd` 垫片的统一启动函数。 |
 | `@anvil/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil todos`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil route`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil todos`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil lsp`、`anvil acp`、`anvil agents`、`anvil route`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 

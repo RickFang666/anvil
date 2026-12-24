@@ -32,6 +32,7 @@
 		"@anvil/hooks": "workspace:*",
 		"@anvil/jobs": "workspace:*",
 		"@anvil/llm": "workspace:*",
+		"@anvil/lsp": "workspace:*",
 		"@anvil/mcp": "workspace:*",
 		"@anvil/memory": "workspace:*",
 		"@anvil/policy": "workspace:*",

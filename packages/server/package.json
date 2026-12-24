@@ -21,6 +21,7 @@
 		"@anvil/gateway": "workspace:*",
 		"@anvil/hooks": "workspace:*",
 		"@anvil/llm": "workspace:*",
+		"@anvil/lsp": "workspace:*",
 		"@anvil/mcp": "workspace:*",
 		"@anvil/memory": "workspace:*",
 		"@anvil/policy": "workspace:*",

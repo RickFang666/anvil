@@ -172,6 +172,11 @@ mode. The rules answer an outside agent's calls as well: a permission it asks fo
 through Anvil and a command it starts in a terminal are each matched like a call of Anvil's own — a
 terminal command is matched against the whole line it runs — so a `deny` rule refuses them in any
 mode, and the delegation report and the agent's own session name the rule that refused the call.
+A run can now ask a language server what is wrong with a file: `lsp` in `.anvil/config.json` names
+the servers a project has and how to start them, the `lsp_diagnostics` tool opens one file in the
+servers whose `extensions` cover it and reports what they publish, asking counts as a read so a
+`read-only` run may check its own edits, a server is started only when a file needs it and stopped
+when the run ends, and `anvil lsp` proves which of them answer a handshake.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
