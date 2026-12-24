@@ -22,6 +22,7 @@
 		"@anvil/mcp": "workspace:*",
 		"@anvil/policy": "workspace:*",
 		"@anvil/protocol": "workspace:*",
+		"@anvil/sandbox": "workspace:*",
 		"@anvil/server": "workspace:*",
 		"@anvil/session": "workspace:*",
 		"@anvil/tools": "workspace:*",

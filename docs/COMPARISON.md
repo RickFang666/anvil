@@ -69,7 +69,7 @@ is not the same as *does not exist*.
 | pi | None: no tool-approval system, only project trust for project-local `.pi` and `.agents/skills` (`-a/--approve`, `-na/--no-approve`) | Does not ask before every tool call | None built in; the docs prescribe Gondolin, Docker or OpenShell | Extension events: `session_start`, `project_trust`, `before_agent_start`, `context`, `turn_end`, `bash` `spawnHook` |
 | Orca | Yolo or Manual, per agent | **Yolo**: it pre-fills each CLI's bypass flag | None for agents — "a worktree is an isolated checkout, not a security sandbox" | Worktree setup hooks and Orca-managed status hooks |
 | Magpie | Not applicable: no tool approvals; gateway keys carry daily, weekly and monthly token and cost limits | Not applicable | Not confirmed | Plugin middleware (`onRequest`, `onEvent`, `onResponse`) and plugin auth hooks |
-| Anvil | `read-only`, `approval-required`, `auto-edit`, `full-access`, with a ceiling a sub-agent cannot widen | `full-access` unless asked otherwise | None; the policy gate is the only boundary | `beforeTool`, `afterTool`, `runFinished`, observe only |
+| Anvil | `read-only`, `approval-required`, `auto-edit`, `full-access`, with a ceiling a sub-agent cannot widen | `full-access` unless asked otherwise | Opt-in (`--sandbox auto`): Seatbelt on macOS, bubblewrap on Linux, probed before a run trusts it, network closed unless the mode is `full-access`; nothing on Windows, and only the local shell | `beforeTool`, `afterTool`, `runFinished`, observe only |
 
 ## Reach
 
@@ -226,6 +226,7 @@ gateway.
 | Protocol-translating gateway, failover, usage ledger | OpenCode's wire layer, Codex's `model_providers`, Amp's routing order, Magpie's routing groups | Three client protocols and seven upstream protocols in one adapter registry, a per-account ledger on disk, keys that stay in the environment, and a gate for cross-provider switches |
 | Session export and import | OpenCode's `session export` and `session import` | A dump keeps its entry ids, so compaction summaries survive the round trip, and the event log comes along renamed for the new session |
 | Permission modes with a ceiling | Claude Code's modes, Codex's sandbox presets | Every tool declares an effect, and a sub-agent's inherited mode is narrowed to the ceiling instead of trusted |
+| Opt-in OS sandbox for the shell | Claude Code's Bash sandbox, Codex's Seatbelt and bubblewrap, build-wrap's minimal Seatbelt profile | Off unless asked for, the policy comes from the permission mode (read-only leaves only temp dirs writable, the network opens only in `full-access`), the sandbox is probed before a run trusts it, and a machine without one says why instead of pretending |
 | Checkpoints, `anvil undo`, `anvil diff` | Claude Code's `/rewind`, OpenCode's snapshots, Aider's git | No git required: a copy before every write, and a unified diff per session |
 | Worktree delegation | Claude Code's `--worktree`, Codex's and OpenCode's worktree tools | Delegation, merge and discard are tools the model calls, and a sub-agent cannot delegate again |
 | Outside agents over ACP | T3 Code's and Orca's host of agents, Goose's ACP providers | An outside agent works in a worktree of its own and gets no more authority than the run that delegated: its reads, writes and commands go through Anvil, and its permission requests are answered by the run's policy; a registry of presets knows how to start, install and sign in to each agent, `anvil agents check` proves a handshake without sending a prompt, and every delegation leaves a session of its own that `anvil sessions`, `anvil events`, `anvil search` and `anvil export` read |
@@ -237,8 +238,11 @@ gateway.
 
 ## Where Anvil is behind
 
-- **No OS sandbox.** The policy gate refuses calls; it does not contain them. Codex CLI is the model
-  here, and Anvil has not started.
+- **A sandbox that is opt-in, partial and absent on Windows.** `--sandbox auto` wraps the local shell
+  in Seatbelt or bubblewrap, but it is off by default, a command an ACP client runs in its own
+  terminal, an MCP tool's process and an outside agent's process are not contained, and a Node
+  process has nothing to enforce with on Windows, so a plan there is `none`. Codex CLI still leads:
+  its boundary is on by default in its presets and covers Windows too.
 - **No desktop or mobile client, and no IDE extension.** `anvil ui` is one local page.
 - **A thin host of agents.** `delegate` can hand a worktree to another vendor's agent over ACP, and
   that agent reads, writes and runs commands through Anvil under the delegating run's policy.

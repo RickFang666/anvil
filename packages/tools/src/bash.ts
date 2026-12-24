@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
+import { sandboxedShell, type SandboxPlan } from "@anvil/sandbox";
 import { int, obj, opt, str } from "@anvil/schema";
 import type { HostCommandResult, WorkspaceHost } from "./host.ts";
 import { errorMessage, errorResult, textResult } from "./result.ts";
@@ -58,9 +59,15 @@ function bashResult(
 	return outcome.exitCode === 0 && !outcome.timedOut ? textResult(body, details) : errorResult(body, details);
 }
 
+export interface BashToolOptions {
+	/** Wraps the command in an OS sandbox. A plan of kind `none` runs it the way it always did. */
+	sandbox?: SandboxPlan;
+}
+
 export function createBashTool(
 	workspace: Workspace,
 	host?: WorkspaceHost,
+	options: BashToolOptions = {},
 ): AgentTool<typeof parameters, BashDetails> {
 	return {
 		name: "bash",
@@ -93,7 +100,16 @@ export function createBashTool(
 				}
 			}
 			return await new Promise((resolve) => {
-				const child = spawn(params.command, { shell: true, cwd: workspace.root, windowsHide: true });
+				// A host that owns the shell runs the command itself, so only the local shell is wrapped.
+				const sandbox = options.sandbox;
+				const spec =
+					sandbox === undefined || sandbox.kind === "none"
+						? undefined
+						: sandboxedShell(sandbox, "/bin/sh", params.command);
+				const child =
+					spec === undefined
+						? spawn(params.command, { shell: true, cwd: workspace.root, windowsHide: true })
+						: spawn(spec.file, spec.args, { cwd: workspace.root, windowsHide: true });
 				let stdout = "";
 				let stderr = "";
 				let timedOut = false;

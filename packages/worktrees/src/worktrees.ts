@@ -75,6 +75,11 @@ export async function repoRoot(repo: string): Promise<string> {
 	return resolve((await git(repo, ["rev-parse", "--show-toplevel"])).trim());
 }
 
+/** The repository's shared git directory, which a worktree's checkout keeps its objects and refs in. */
+export async function gitCommonDir(repo: string): Promise<string> {
+	return resolve(repo, (await git(repo, ["rev-parse", "--git-common-dir"])).trim());
+}
+
 export async function branchExists(repo: string, name: string): Promise<boolean> {
 	assertName(name);
 	return (await git(repo, ["branch", "--list", branchOf(name)])).trim() !== "";

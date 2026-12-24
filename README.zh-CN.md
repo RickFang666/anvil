@@ -7,7 +7,7 @@
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
 一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
 prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置，以及记忆、Skills、代码模式、扩展、
-生命周期钩子、worktree 委派、权限模式与双向 MCP。
+生命周期钩子、worktree 委派、权限模式、可选的操作系统沙箱与双向 MCP。
 
 它与 Claude Code、Codex CLI、OpenCode、Gemini CLI、Aider、Goose、Crush、Amp、Hermes Agent、T3 Code、
 pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/COMPARISON.zh-CN.md)，Anvil 落后在
@@ -54,7 +54,7 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   再读项目目录，项目文件覆盖用户文件，命令行参数覆盖两者。文件在读取时就做校验，未知键或类型错误会
   指明是哪个文件、哪个键。`anvil config` 打印本次运行会读到的配置，`anvil init` 写出起步用的配置、
   `.anvil/.gitignore` 与 `AGENTS.md`（已存在的文件一律不动），`anvil doctor` 逐项检查 node、工作区、
-  配置、模型通路、git 与 MCP。
+  配置、模型通路、git、沙箱与 MCP。
 - **故障转移** —— 某个账户返回可重试状态（429、5xx）时，自动切到服务同一模型的下一个账户；响应头带上
   `x-anvil-account` 与 `x-anvil-route-reason`。
 - **用量**（`packages/gateway/src/usage.ts`）—— 每一次上游尝试都按账户与模型记账：尝试次数、已转发的
@@ -157,6 +157,15 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `read-only` 拒绝一切改动，`approval-required` 每次改动前都要审批，`auto-edit` 放行写入、命令仍需审批，
   `full-access` 全部放行。被拒绝的调用不会进入工具，而是作为模型可读的错误返回。子代理继承父运行的模式且
   不能升权：继承来的模式超出上限会被收窄，显式请求超出上限的模式会被直接拒绝。
+- **操作系统沙箱**（`packages/sandbox`）—— 审批闸门决定哪些调用可以发生，沙箱决定被放行的命令还能碰到什么。
+  `--sandbox auto`（或 `.anvil/config.json` 里的 `"sandbox"`）会把 `bash` 工具启动的 shell 包进 macOS 上经
+  `sandbox-exec` 的 Seatbelt，或 Linux 上的 bubblewrap：除本次运行可写的路径外，整个文件系统只读；除非权限模式是
+  `full-access`，否则网络被关闭。`read-only` 下只有临时目录可写；可写运行时还会带上仓库的 git 目录，这样 worktree
+  委派里的 `git commit` 才不会失败；`--sandbox required` 在没有沙箱的机器上直接拒绝启动，而不是悄悄裸跑。
+  装了沙箱也不等于能用：真正信任它之前会先让它跑一个空命令，因为 bubblewrap 依赖非特权 user namespace，有些内核
+  会关掉它。Windows 上没有 Node 进程能强制的沙箱，所以计划恒为 `none` 并给出原因；`anvil doctor` 会报告本机有
+  什么沙箱，运行结束也会说明用的是哪一种。沙箱默认 `off`，而且只覆盖本地 shell：ACP 客户端在自己终端里跑的命令、
+  MCP 工具的进程以及外部 agent 的进程仍然是用户自己的权限。
 - **双向 MCP**（`packages/mcp`）—— `anvil mcp` 通过 stdio 把工作区工具暴露给别的 agent，任何 MCP 客户端
   都能调用，另外还会带上三个只读的会话工具（`--no-sessions` 可以不带）。反方向上，项目与用户
   `.anvil/mcp.json` 里 `mcpServers` 列出的服务器会以
@@ -339,7 +348,7 @@ pnpm anvil init --cwd .tmp-m0
 pnpm anvil config --cwd .tmp-m0
 pnpm anvil prices --cwd .tmp-m0
 
-# 跑之前先体检：node、配置、模型通路、git、MCP
+# 跑之前先体检：node、配置、模型通路、git、沙箱、MCP
 pnpm anvil doctor --cwd .tmp-m0
 
 # 终端 1：脚本化的上游（前两次请求对第一个账户限流，随后回放固定脚本）
@@ -357,6 +366,10 @@ pnpm anvil usage
 
 # 只读运行：能看不能改，写入会被拒绝，磁盘上不会留下文件
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
+
+# 把被放行的命令关进本机提供的沙箱，或者没有沙箱就拒绝启动
+pnpm anvil run --cwd .tmp-m0 --prompt "build it" --sandbox auto
+pnpm anvil run --cwd .tmp-m0 --prompt "build it" --sandbox required
 
 # 交互式会话：每行一轮，/help 看命令，Ctrl+C 取消正在进行的一轮
 pnpm anvil chat --cwd .tmp-m0
@@ -447,6 +460,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |
 | `@anvil/worktrees` | `anvil/*` 分支上的 git worktree：创建、列出、合并、移除。 |
 | `@anvil/policy` | 权限模式、工具效果归类与审批闸门。 |
+| `@anvil/sandbox` | 可选的操作系统边界：Seatbelt 与 bubblewrap 计划、说明什么可写的策略，以及证明沙箱真能启动的探测。 |
 | `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
 | `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |

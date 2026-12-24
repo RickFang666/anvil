@@ -3,6 +3,7 @@ export {
 	branchOf,
 	type CreateWorktreeOptions,
 	createWorktree,
+	gitCommonDir,
 	isValidName,
 	listWorktrees,
 	mergeWorktree,

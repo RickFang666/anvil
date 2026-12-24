@@ -24,6 +24,7 @@
 		"@anvil/memory": "workspace:*",
 		"@anvil/policy": "workspace:*",
 		"@anvil/protocol": "workspace:*",
+		"@anvil/sandbox": "workspace:*",
 		"@anvil/schema": "workspace:*",
 		"@anvil/session": "workspace:*",
 		"@anvil/skills": "workspace:*",

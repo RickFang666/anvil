@@ -30,6 +30,9 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 `anvil agents install <preset>` 会运行预设自带的安装命令，`anvil agents check [name]` 则不发 prompt、只握手，
 证明它确实应答；每次委派给外部 agent 还会留下一个它
 自己的会话，`anvil sessions`、`anvil events`、`anvil search` 与 `anvil export` 能像读任何一次运行那样读它。
+可选的操作系统沙箱（`--sandbox off|auto|required`，或 `.anvil/config.json` 里的 `"sandbox"`）会把 `bash`
+工具启动的 shell 包进 macOS 上的 Seatbelt 或 Linux 上的 bubblewrap：除本次运行可写的路径外文件系统只读，
+除非权限模式是 `full-access` 否则关闭网络，真正信任它之前先探测一遍，并在机器没有沙箱时说明原因。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见
@@ -50,8 +53,7 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 
 ## 更远
 
-- 给工作区工具加 OS 级沙箱：macOS 上用 Seatbelt、Linux 上用 bubblewrap、Windows 上用 Windows 沙箱，
-  由权限模式决定哪些命令可以离开沙箱。
+- 给工作区工具加 Windows 沙箱：今天 Node 进程在那里没有任何可用的强制手段，所以计划恒为 `none` 并如实说明。
 - 由 Anvil 自己登录外部 agent，而不只是把做法打印出来；以及一个把多次委派并排展示的视图，而不是
   一次只给一份报告。
 - 跨账户的密钥与订阅池化，做法与路由型网关一致，架在已有的用量账本之上。

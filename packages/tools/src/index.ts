@@ -1,5 +1,5 @@
 import type { AgentTool } from "@anvil/agent-core";
-import { createBashTool } from "./bash.ts";
+import { type BashToolOptions, createBashTool } from "./bash.ts";
 import { createEditTool } from "./edit.ts";
 import { createGlobTool } from "./glob.ts";
 import { createGrepTool } from "./grep.ts";
@@ -8,7 +8,7 @@ import { createReadTool } from "./read.ts";
 import { createWorkspace, type Workspace } from "./workspace.ts";
 import { createWriteTool } from "./write.ts";
 
-export { type BashDetails, createBashTool } from "./bash.ts";
+export { type BashDetails, type BashToolOptions, createBashTool } from "./bash.ts";
 export { type EditDetails, createEditTool } from "./edit.ts";
 export { createGlobMatcher, type GlobDetails, createGlobTool } from "./glob.ts";
 export { type GrepDetails, type GrepMatch, createGrepTool } from "./grep.ts";
@@ -24,12 +24,16 @@ export { truncateTail, type TruncationResult } from "./vendor/truncate.ts";
  * The workspace tools the kernel exposes: read, write, edit, bash, glob and grep. A host takes over
  * the parts it owns; glob and grep always walk the local tree, because a host cannot list one.
  */
-export function createWorkspaceTools(workspace: Workspace, host?: WorkspaceHost): AgentTool<any>[] {
+export function createWorkspaceTools(
+	workspace: Workspace,
+	host?: WorkspaceHost,
+	options: BashToolOptions = {},
+): AgentTool<any>[] {
 	return [
 		createReadTool(workspace, host),
 		createWriteTool(workspace, host),
 		createEditTool(workspace, host),
-		createBashTool(workspace, host),
+		createBashTool(workspace, host, options),
 		createGlobTool(workspace),
 		createGrepTool(workspace),
 	];

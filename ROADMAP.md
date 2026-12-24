@@ -37,6 +37,10 @@ project, `anvil agents install <preset>` runs the install command the preset car
 `anvil agents check [name]` proves that it answers a handshake without sending a prompt,
 and every delegation to an outside agent leaves a session of its own that `anvil sessions`,
 `anvil events`, `anvil search` and `anvil export` read like any other run.
+An opt-in OS sandbox (`--sandbox off|auto|required`, or `"sandbox"` in `.anvil/config.json`) wraps
+the shell the `bash` tool spawns in Seatbelt on macOS or bubblewrap on Linux, keeps the filesystem
+read-only outside the paths the run may write, closes the network unless the permission mode is
+`full-access`, probes the sandbox before a run trusts it, and says why a machine has none.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
@@ -60,8 +64,8 @@ above comes first.
 
 ## Later
 
-- An OS-level sandbox for the workspace tools: Seatbelt on macOS, bubblewrap on Linux, a Windows
-  sandbox, with the permission modes deciding which commands may leave it.
+- A Windows sandbox for the workspace tools, where a Node process has nothing to enforce with
+  today: a plan there stays `none` and says so.
 - Signing in to an outside agent from Anvil itself, instead of printing how to do it, and a view
   that shows several delegations side by side instead of one report at a time.
 - Pooling of keys and subscriptions across accounts, the way a routing gateway does, on top of the

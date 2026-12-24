@@ -12,6 +12,7 @@ import { isUpstreamProtocol, PROVIDER_PRESETS, providerPreset } from "@anvil/llm
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
+import { SandboxUnavailableError } from "@anvil/sandbox";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
@@ -37,6 +38,7 @@ Usage:
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
+              [--sandbox off|auto|required]
   anvil chat [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--provider <id>]
               [--model mock-anthropic]
               [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat] [--session-dir <dir>]
@@ -48,6 +50,7 @@ Usage:
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
+              [--sandbox off|auto|required]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
   anvil search <text> [--cwd <dir>] [--session-dir <dir>] [--limit <n>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
@@ -116,6 +119,13 @@ function cacheTtlFlag(flags: Record<string, string>): "short" | "long" | undefin
 	const value = flags["cache-ttl"];
 	if (value === undefined) return undefined;
 	if (value !== "short" && value !== "long") throw new Error(`invalid --cache-ttl ${value}`);
+	return value;
+}
+
+function sandboxFlag(flags: Record<string, string>, config: AnvilConfig): "off" | "auto" | "required" | undefined {
+	const value = flags.sandbox ?? config.sandbox;
+	if (value === undefined) return undefined;
+	if (value !== "off" && value !== "auto" && value !== "required") throw new Error(`invalid --sandbox ${value}`);
 	return value;
 }
 
@@ -218,6 +228,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 				: { keepRecentTokens: Number(keepRecent) };
 	const permission = modeFlag(flags, "permission") ?? config.permission;
 	const ceiling = modeFlag(flags, "permission-ceiling") ?? config.permissionCeiling;
+	const sandbox = sandboxFlag(flags, config);
 	const cacheTtl = cacheTtlFlag(flags) ?? config.cacheTtl;
 	const promptCache =
 		flags["no-prompt-cache"] === "true" || config.promptCache === false
@@ -244,6 +255,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 		...(protocol === undefined ? {} : { protocol }),
 		...(permission === undefined ? {} : { permissionMode: permission }),
 		...(ceiling === undefined ? {} : { permissionCeiling: ceiling }),
+		...(sandbox === undefined ? {} : { sandbox }),
 		...(contextWindow === undefined ? {} : { contextWindow: Number(contextWindow) }),
 		...(flags["session-dir"] === undefined ? {} : { sessionDir: resolve(flags["session-dir"]) }),
 		...(flags.resume === undefined ? {} : { resume: flags.resume }),
@@ -283,7 +295,14 @@ async function run(flags: Record<string, string>): Promise<void> {
 				console.error(`[tool] ${event.toolName} failed`);
 			}
 		},
+	}).catch((error: unknown) => {
+		// A sandbox the mode demands and the machine lacks is a refusal to start, not a crash.
+		if (!(error instanceof SandboxUnavailableError)) throw error;
+		console.error(`[anvil] ${error.message}`);
+		process.exitCode = 1;
+		return undefined;
 	});
+	if (result === undefined) return;
 	console.log(`\n[anvil] session ${result.sessionId} -> ${result.sessionFile}`);
 	if (result.resumed) console.error("[anvil] resumed an existing session");
 	if (result.forkedFrom !== undefined) {
@@ -301,6 +320,10 @@ async function run(flags: Record<string, string>): Promise<void> {
 		console.error(`[anvil] ${result.deferredTools.length} tool(s) deferred behind tool_search: ${result.deferredTools.join(", ")}`);
 	}
 	console.error(`[anvil] permission mode: ${result.permissionMode}`);
+	if (result.sandbox !== "none") console.error(`[anvil] sandbox: ${result.sandbox}`);
+	else if (flags.sandbox !== undefined && flags.sandbox !== "off" && result.sandboxReason !== undefined) {
+		console.error(`[anvil] no sandbox: ${result.sandboxReason}`);
+	}
 	if (result.compactions > 0) console.error(`[anvil] compacted the transcript ${result.compactions} time(s)`);
 	if (result.retries > 0) console.error(`[anvil] retried ${result.retries} provider request(s)`);
 	for (const failure of result.hookFailures) console.error(`[anvil] hook problem: ${failure}`);

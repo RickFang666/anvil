@@ -58,6 +58,15 @@ import {
 	type ToolEffect,
 } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
+import {
+	findSandbox,
+	planSandbox,
+	probeSandbox,
+	sandboxPolicy,
+	type SandboxKind,
+	type SandboxMode,
+	type SandboxPlan,
+} from "@anvil/sandbox";
 import { resolveSessionFile, Session } from "@anvil/session";
 import {
 	createSkillTool,
@@ -66,7 +75,7 @@ import {
 	renderSkillCatalog,
 } from "@anvil/skills";
 import { createWorkspace, createWorkspaceTools, errorMessage, type WorkspaceHost } from "@anvil/tools";
-import { repoRoot } from "@anvil/worktrees";
+import { gitCommonDir, repoRoot } from "@anvil/worktrees";
 import { createOrchestrationTools } from "./orchestration.ts";
 import { recordOutsideRun } from "./outside-record.ts";
 
@@ -163,6 +172,8 @@ export interface RunOptions {
 	permissionMode?: PermissionMode;
 	/** Widest mode this run may use. Default: `ANVIL_PERMISSION_CEILING`, else `full-access`. */
 	permissionCeiling?: PermissionMode;
+	/** OS sandbox for the shell commands this run executes. Default: `off`. */
+	sandbox?: SandboxMode;
 	/** Asked before a tool call that the mode does not allow on its own. */
 	onApproval?: Approver;
 	/** Effects of tools this run adds, for tools that do not declare one. */
@@ -200,6 +211,10 @@ export interface RunResult {
 	mcpFailures: string[];
 	/** The permission mode the run actually used. */
 	permissionMode: PermissionMode;
+	/** The sandbox the run's shell commands ran under. */
+	sandbox: SandboxKind;
+	/** Why no sandbox applied, when there is none. */
+	sandboxReason?: string;
 	/** Every tool call the policy refused, in order. */
 	permissionDenials: PolicyDenial[];
 	/** Tokens and cost of this run, summed over every assistant message it produced. */
@@ -352,7 +367,9 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		});
 
 	const workspace = createWorkspace(options.cwd);
-	const tools: AgentTool<any>[] = [...createWorkspaceTools(workspace, options.host)];
+	const sandboxMode = options.sandbox ?? "off";
+	const sandbox = await planRunSandbox(sandboxMode, workspace.root, permissionMode);
+	const tools: AgentTool<any>[] = [...createWorkspaceTools(workspace, options.host, { sandbox })];
 	const promptSections: string[] = [options.systemPrompt ?? SYSTEM_PROMPT];
 	const extensionFailures = new Set<string>();
 	const extensionHooks: ((event: AgentEvent) => void | Promise<void>)[] = [];
@@ -473,6 +490,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						...(options.mcp === undefined ? {} : { mcp: options.mcp }),
 						...(options.retry === undefined ? {} : { retry: options.retry }),
 						...(options.hooks === undefined ? {} : { hooks: options.hooks }),
+						...(sandboxMode === "off" ? {} : { sandbox: sandboxMode }),
 						...(input.signal === undefined ? {} : { signal: input.signal }),
 						...(input.onTextDelta === undefined ? {} : { onTextDelta: input.onTextDelta }),
 					});
@@ -753,6 +771,8 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		deferredTools,
 		permissionMode,
 		permissionDenials,
+		sandbox: sandbox.kind,
+		...(sandbox.reason === undefined ? {} : { sandboxReason: sandbox.reason }),
 		usage,
 		compactions,
 		checkpoints: checkpointCount,
@@ -801,4 +821,39 @@ async function insideRepository(cwd: string): Promise<boolean> {
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * The sandbox a run's shell commands run under. A worktree keeps its objects and refs in the
+ * repository's shared git directory, so that directory is writable too or a commit inside a
+ * delegation fails.
+ */
+async function planRunSandbox(
+	mode: SandboxMode,
+	workspace: string,
+	permissionMode: PermissionMode,
+): Promise<SandboxPlan> {
+	if (mode === "off") return { kind: "none", args: [], reason: "sandboxing is off" };
+	const writeWorkspace = permissionMode !== "read-only";
+	let gitDir: string | undefined;
+	if (writeWorkspace) {
+		try {
+			gitDir = await gitCommonDir(workspace);
+		} catch {
+			// Not a repository: the workspace is the only tree a command may write.
+		}
+	}
+	return planSandbox(
+		{
+			mode,
+			cwd: workspace,
+			policy: sandboxPolicy({
+				workspace,
+				writeWorkspace,
+				network: permissionMode === "full-access",
+				...(gitDir === undefined ? {} : { extraWritable: [gitDir] }),
+			}),
+		},
+		await probeSandbox(findSandbox()),
+	);
 }

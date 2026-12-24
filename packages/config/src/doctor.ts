@@ -9,6 +9,7 @@ import { access, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { providerPreset } from "@anvil/llm";
 import { loadMcpConfig } from "@anvil/mcp";
+import { findSandbox, probeSandbox } from "@anvil/sandbox";
 import { type AnvilConfig, loadConfig } from "./config.ts";
 
 export type CheckStatus = "ok" | "warn" | "fail";
@@ -119,6 +120,17 @@ export async function runDoctor(options: DoctorOptions): Promise<Check[]> {
 		git === undefined
 			? { name: "git", status: "warn", detail: "git was not found; worktree delegation needs it" }
 			: { name: "git", status: "ok", detail: git },
+	);
+
+	const sandbox = await probeSandbox(findSandbox(), { timeoutMs });
+	checks.push(
+		sandbox.kind === "none"
+			? {
+					name: "sandbox",
+					status: "warn",
+					detail: `${sandbox.reason ?? "no sandbox is available"}; --sandbox auto leaves commands with your own permissions`,
+				}
+			: { name: "sandbox", status: "ok", detail: `${sandbox.kind} through ${sandbox.program}` },
 	);
 
 	try {

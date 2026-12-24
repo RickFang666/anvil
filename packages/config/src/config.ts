@@ -11,6 +11,7 @@ import { parseOutsideAgents, type OutsideAgentConfig } from "@anvil/acp-client";
 import { parseHookConfigs, type HookConfig } from "@anvil/hooks";
 import { isUpstreamProtocol, parsePriceCatalog, providerPreset, type PriceCatalog, type UpstreamProtocolId } from "@anvil/llm";
 import { isPermissionMode, type PermissionMode } from "@anvil/policy";
+import type { SandboxMode } from "@anvil/sandbox";
 
 export interface AnvilConfig {
 	model?: string;
@@ -19,6 +20,8 @@ export interface AnvilConfig {
 	protocol?: UpstreamProtocolId;
 	permission?: PermissionMode;
 	permissionCeiling?: PermissionMode;
+	/** OS sandbox for the shell commands a run executes. Default: `off`. */
+	sandbox?: SandboxMode;
 	contextWindow?: number;
 	keepRecent?: number;
 	compaction?: boolean;
@@ -56,6 +59,7 @@ type Kind =
 	| "protocol"
 	| "provider"
 	| "permission"
+	| "sandbox"
 	| "cacheTtl"
 	| "hooks"
 	| "prices"
@@ -68,6 +72,7 @@ const KINDS: Record<keyof AnvilConfig, Kind> = {
 	protocol: "protocol",
 	permission: "permission",
 	permissionCeiling: "permission",
+	sandbox: "sandbox",
 	contextWindow: "positiveInteger",
 	keepRecent: "nonNegativeInteger",
 	compaction: "boolean",
@@ -130,6 +135,10 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 			return typeof value === "string" && isPermissionMode(value)
 				? value
 				: fail("read-only, approval-required, auto-edit, or full-access");
+		case "sandbox":
+			return value === "off" || value === "auto" || value === "required"
+				? value
+				: fail('"off", "auto" or "required"');
 		case "cacheTtl":
 			return value === "short" || value === "long" ? value : fail('"short" or "long"');
 		case "hooks":

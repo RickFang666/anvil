@@ -60,6 +60,7 @@ function result(overrides: Partial<RunResult> = {}): RunResult {
 		mcpFailures: [],
 		permissionMode: "approval-required",
 		permissionDenials: [],
+		sandbox: "none",
 		usage: {
 			input: 10,
 			output: 20,

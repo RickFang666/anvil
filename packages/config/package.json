@@ -14,7 +14,8 @@
 		"@anvil/hooks": "workspace:*",
 		"@anvil/llm": "workspace:*",
 		"@anvil/mcp": "workspace:*",
-		"@anvil/policy": "workspace:*"
+		"@anvil/policy": "workspace:*",
+		"@anvil/sandbox": "workspace:*"
 	},
 	"files": [
 		"dist"

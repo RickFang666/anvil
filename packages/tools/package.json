@@ -12,6 +12,7 @@
 	"dependencies": {
 		"@anvil/agent-core": "workspace:*",
 		"@anvil/llm": "workspace:*",
+		"@anvil/sandbox": "workspace:*",
 		"@anvil/schema": "workspace:*",
 		"diff": "8.0.4"
 	},

@@ -226,6 +226,9 @@ importers:
       '@anvil/protocol':
         specifier: workspace:*
         version: link:packages/protocol
+      '@anvil/sandbox':
+        specifier: workspace:*
+        version: link:packages/sandbox
       '@anvil/server':
         specifier: workspace:*
         version: link:packages/server
@@ -286,6 +289,9 @@ importers:
       '@anvil/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@anvil/sandbox':
+        specifier: workspace:*
+        version: link:../../packages/sandbox
       '@anvil/server':
         specifier: workspace:*
         version: link:../../packages/server
@@ -413,6 +419,9 @@ importers:
       '@anvil/policy':
         specifier: workspace:*
         version: link:../policy
+      '@anvil/sandbox':
+        specifier: workspace:*
+        version: link:../sandbox
 
   packages/deferral:
     dependencies:
@@ -493,6 +502,8 @@ importers:
 
   packages/protocol: {}
 
+  packages/sandbox: {}
+
   packages/schema: {}
 
   packages/server:
@@ -539,6 +550,9 @@ importers:
       '@anvil/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@anvil/sandbox':
+        specifier: workspace:*
+        version: link:../sandbox
       '@anvil/schema':
         specifier: workspace:*
         version: link:../schema
@@ -593,6 +607,9 @@ importers:
       '@anvil/llm':
         specifier: workspace:*
         version: link:../llm
+      '@anvil/sandbox':
+        specifier: workspace:*
+        version: link:../sandbox
       '@anvil/schema':
         specifier: workspace:*
         version: link:../schema

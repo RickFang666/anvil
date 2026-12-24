@@ -67,7 +67,7 @@ Anvil 目前还落后在哪些地方。写这一页的目的，是让读者能�
 | pi | 没有：不存在工具审批系统，只有对项目内 `.pi` 与 `.agents/skills` 的项目信任（`-a/--approve`、`-na/--no-approve`） | 不会在每次工具调用前询问 | 没有内置；文档建议用 Gondolin、Docker 或 OpenShell | 扩展事件：`session_start`、`project_trust`、`before_agent_start`、`context`、`turn_end`、`bash` 的 `spawnHook` |
 | Orca | 每个 agent 可选 Yolo 或 Manual | **Yolo**：它会替你填好各 CLI 的跳过审批参数 | 对 agent 没有——“worktree 是隔离的检出，不是安全沙箱” | worktree 初始化钩子与 Orca 托管的状态钩子 |
 | Magpie | 不适用：没有工具审批；网关密钥带日、周、月 token 与成本上限 | 不适用 | 未确认 | 插件中间件（`onRequest`、`onEvent`、`onResponse`）与插件鉴权钩子 |
-| Anvil | `read-only`、`approval-required`、`auto-edit`、`full-access`，并有子代理无法突破的上限 | 不指定时为 `full-access` | 没有；策略闸门是唯一的边界 | `beforeTool`、`afterTool`、`runFinished`，只观察不拦截 |
+| Anvil | `read-only`、`approval-required`、`auto-edit`、`full-access`，并有子代理无法突破的上限 | 不指定时为 `full-access` | 可选（`--sandbox auto`）：macOS 用 Seatbelt、Linux 用 bubblewrap，信任前先探测，除非模式是 `full-access` 否则断网；Windows 上没有，且只覆盖本地 shell | `beforeTool`、`afterTool`、`runFinished`，只观察不拦截 |
 
 ## 触达
 
@@ -201,6 +201,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | 协议转换网关、故障转移、用量账本 | OpenCode 的线层、Codex 的 `model_providers`、Amp 的路由顺序、Magpie 的路由组 | 三种客户端协议与七种上游协议共用一套适配层注册表，账本按账户落盘，密钥留在环境变量里，跨 provider 切换要过闸门 |
 | 会话导出与导入 | OpenCode 的 `session export` 与 `session import` | dump 保留条目 id，压缩摘要来回一趟仍然有效，事件日志一并带过来并改名为新会话 |
 | 带上限的权限模式 | Claude Code 的模式、Codex 的沙箱预设 | 每个工具声明自己的效果，子代理继承来的模式会被收窄到上限而不是被信任 |
+| 可选的 shell 系统级沙箱 | Claude Code 的 Bash 沙箱、Codex 的 Seatbelt 与 bubblewrap、build-wrap 的最小 Seatbelt profile | 不指定就不开；策略由权限模式推出（只读下只有临时目录可写，只有 `full-access` 才开网络）；真正信任前先探测沙箱能否启动；机器上没有沙箱时如实说明原因，而不是假装有 |
 | 检查点、`anvil undo`、`anvil diff` | Claude Code 的 `/rewind`、OpenCode 的快照、Aider 的 git | 不需要 git：每次写入前留一份副本，并按会话给出统一 diff |
 | worktree 委派 | Claude Code 的 `--worktree`、Codex 与 OpenCode 的 worktree 工具 | 委派、合并、丢弃都是模型可调用的工具，且子代理不能再次委派 |
 | 通过 ACP 驱动外部 agent | T3 Code 与 Orca 的 agent 托管、Goose 的 ACP provider | 外部 agent 在自己的 worktree 里干活，权限不超过发起委派的运行：读、写、执行命令都经由 Anvil，它的权限询问由本次运行的策略裁决；另有一份预设注册表记着每个 agent 怎么启动、怎么安装、怎么登录，`anvil agents check` 不发 prompt 就能证明握手成功，并且每次委派都会留下一个自己的会话，`anvil sessions`、`anvil events`、`anvil search` 与 `anvil export` 都能读 |
@@ -212,7 +213,10 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 
 ## Anvil 还落后在哪里
 
-- **没有系统级沙箱。** 策略闸门拒绝调用，但并不隔离调用。Codex CLI 是这方面的标杆，Anvil 还没开始做。
+- **沙箱是可选的、只覆盖一部分，而且在 Windows 上没有。** `--sandbox auto` 会把本地 shell 包进 Seatbelt 或
+  bubblewrap，但默认关闭；ACP 客户端在自己终端里跑的命令、MCP 工具的进程与外部 agent 的进程都不在沙箱里；
+  Windows 上 Node 进程没有任何可用的强制手段，所以计划恒为 `none`。Codex CLI 仍然领先：它的边界在预设里
+  默认开启，而且覆盖 Windows。
 - **没有桌面或移动客户端，也没有 IDE 插件。** `anvil ui` 只是一个本地页面。
 - **agent 托管还很薄。** `delegate` 可以把一个 worktree 交给另一个厂商的、通过 ACP 说话的 agent，这个
   agent 在发起委派的那次运行的策略之下通过 Anvil 读文件、写文件、执行命令。`anvil agents add` 能把六个

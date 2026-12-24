@@ -108,16 +108,28 @@ describe("anvil init", () => {
 });
 
 describe("anvil doctor", () => {
-	it("checks node, the workspace, config, model access, git and mcp", async () => {
+	it("checks node, the workspace, config, model access, git, the sandbox and mcp", async () => {
 		const { cwd, home } = await workspace();
 		const checks = await runDoctor({ cwd, homeDir: home, env: {}, fetchImpl: noGateway });
 
-		expect(checks.map((check) => check.name)).toEqual(["node", "workspace", "config", "model", "git", "mcp"]);
+		expect(checks.map((check) => check.name)).toEqual([
+			"node",
+			"workspace",
+			"config",
+			"model",
+			"git",
+			"sandbox",
+			"mcp",
+		]);
 		expect(checks[0].status).toBe("ok");
 		expect(checks[1].status).toBe("ok");
 		expect(checks[2].detail).toContain("no config file");
 		expect(checks[3].status).toBe("warn");
-		expect(formatChecks(checks).split("\n")).toHaveLength(6);
+		// Whether a sandbox exists depends on the machine, so the check may only warn about it.
+		expect(["ok", "warn"]).toContain(checks[5].status);
+		expect(checks[5].detail).not.toBe("");
+		expect(hasFailure(checks)).toBe(false);
+		expect(formatChecks(checks).split("\n")).toHaveLength(7);
 	});
 
 	it("fails without the provider key the config asks for", async () => {

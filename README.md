@@ -9,7 +9,7 @@ vertical slice: a gateway that speaks all three client protocols, a self-written
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
 tool exposure, prompt cache breakpoints, a run budget, bounded retries, an interactive chat, an event
 log, project configuration, memory, skills, code mode, extensions, lifecycle hooks, worktree
-delegation, permission modes and MCP in both directions.
+delegation, permission modes, an opt-in OS sandbox and MCP in both directions.
 
 How it compares with Claude Code, Codex CLI, OpenCode, Gemini CLI, Aider, Goose, Crush, Amp, Hermes
 Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is still behind:
@@ -67,7 +67,7 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   read, and an unknown key or a wrong type names the file and the key. `anvil config` prints what a
   run would read, `anvil init` writes a starter config, a `.anvil/.gitignore` and an `AGENTS.md`
   without touching what already exists, and `anvil doctor` checks node, the workspace, the config,
-  model access, git and MCP one item at a time.
+  model access, git, the sandbox and MCP one item at a time.
 - **Failover** — a request that gets a retryable status (429, 5xx) from one account moves to the next
   account serving the same model; the response carries `x-anvil-account` and `x-anvil-route-reason`.
 - **Usage** (`packages/gateway/src/usage.ts`) — every upstream attempt is counted per account and
@@ -210,6 +210,20 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   allows everything. A refused call never reaches the tool and comes back as an error the model can
   read. A sub-agent inherits its parent's mode and cannot widen it: an inherited mode above the
   ceiling is narrowed, a mode asked for above the ceiling is refused.
+- **OS sandbox** (`packages/sandbox`) — the permission gate decides which calls may happen; this
+  decides what a command that was allowed can still reach. `--sandbox auto` (or `"sandbox"` in
+  `.anvil/config.json`) wraps the shell the `bash` tool spawns in Seatbelt through `sandbox-exec` on
+  macOS or bubblewrap on Linux: the filesystem is read-only except the paths the run may write, and
+  the network is closed unless the permission mode is `full-access`. `read-only` leaves only the
+  temporary directories writable, a writable run also gets the repository's git directory so a
+  worktree delegation can commit, and `--sandbox required` refuses to start a run on a machine
+  without a sandbox instead of quietly running unsandboxed. An installed sandbox is still asked to
+  run nothing before a run trusts it, because bubblewrap needs unprivileged user namespaces that
+  some kernels turn off. Windows has no sandbox a Node process can enforce, so a plan there is
+  `none` with the reason, `anvil doctor` reports what the machine offers, and a run says which
+  sandbox it used. Sandboxing is `off` by default, and it only covers the local shell: a command an
+  ACP client runs in its own terminal, an MCP tool's process and an outside agent's process keep the
+  user's own permissions.
 - **MCP, both ways** (`packages/mcp`) — `anvil mcp` serves the workspace tools to another agent over
   stdio, so any MCP client can call them, along with the three read-only session tools
   (`--no-sessions` leaves those out). In the other direction, the servers listed under
@@ -406,7 +420,7 @@ pnpm anvil init --cwd .tmp-m0
 pnpm anvil config --cwd .tmp-m0
 pnpm anvil prices --cwd .tmp-m0
 
-# check the workspace before a run: node, config, model access, git, MCP
+# check the workspace before a run: node, config, model access, git, the sandbox, MCP
 pnpm anvil doctor --cwd .tmp-m0
 
 # terminal 1: scripted upstream (rate-limits the first account twice, then replays a fixed script)
@@ -424,6 +438,10 @@ pnpm anvil usage
 
 # a run that may look but not touch: the write is refused and nothing lands on disk
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
+
+# keep an allowed command inside the sandbox the machine offers, or refuse to run without one
+pnpm anvil run --cwd .tmp-m0 --prompt "build it" --sandbox auto
+pnpm anvil run --cwd .tmp-m0 --prompt "build it" --sandbox required
 
 # an interactive session: one turn per line, /help for commands, Ctrl+C cancels the turn in flight
 pnpm anvil chat --cwd .tmp-m0
@@ -514,6 +532,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |
 | `@anvil/worktrees` | Git worktrees on `anvil/*` branches: create, list, merge, remove. |
 | `@anvil/policy` | Permission modes, tool-effect classification, and the approval gate. |
+| `@anvil/sandbox` | The opt-in OS boundary for a shell command: Seatbelt and bubblewrap plans, the policy that says what may be written, and the probe that proves a sandbox starts. |
 | `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
 | `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, and the doctor checks. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
