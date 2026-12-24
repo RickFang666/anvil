@@ -1,124 +1,156 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createPolicy } from "@anvil/policy";
-import { createGlobTool, createGrepTool, createWorkspace, createWorkspaceTools } from "@anvil/tools";
+import type { AssistantMessage, Message, Usage } from "@anvil/llm";
+import { searchSession, searchSessions, Session } from "@anvil/session";
 
-async function fixture(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "anvil-search-"));
-	await mkdir(join(root, "src", "nested"), { recursive: true });
-	await mkdir(join(root, "node_modules", "dep"), { recursive: true });
-	await mkdir(join(root, ".git"), { recursive: true });
-	await writeFile(join(root, "src", "index.ts"), "export const answer = 42;\nconst TODO = 'first';\n");
-	await writeFile(join(root, "src", "nested", "deep.ts"), "// TODO: second\nexport const deep = true;\n");
-	await writeFile(join(root, "README.md"), "# Title\nTODO in prose\n");
-	await writeFile(join(root, "package.json"), "{}\n");
-	await writeFile(join(root, "node_modules", "dep", "index.ts"), "// TODO: ignored\n");
-	await writeFile(join(root, ".git", "config"), "TODO ignored\n");
-	await writeFile(join(root, "src", "blob.bin"), Buffer.from([0x54, 0x4f, 0x44, 0x4f, 0x00, 0x41]));
-	return root;
+function usage(): Usage {
+	return {
+		input: 10,
+		output: 20,
+		cacheRead: 0,
+		cacheWrite: 0,
+		totalTokens: 30,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+	};
 }
 
-describe("glob", () => {
-	it("finds files by pattern and skips dependency and git directories", async () => {
-		const workspace = createWorkspace(await fixture());
-		const glob = createGlobTool(workspace);
+function user(text: string, timestamp = 1): Message {
+	return { role: "user", content: text, timestamp };
+}
 
-		const all = await glob.execute("call-1", { pattern: "**/*.ts" });
-		expect(all.isError).toBeUndefined();
-		expect(all.details).toMatchObject({
-			matches: ["src/index.ts", "src/nested/deep.ts"],
-			truncated: false,
+function assistant(content: AssistantMessage["content"], timestamp = 2): Message {
+	return {
+		role: "assistant",
+		content,
+		api: "anthropic-messages",
+		provider: "p",
+		model: "m",
+		usage: usage(),
+		stopReason: "stop",
+		timestamp,
+	};
+}
+
+function toolResult(name: string, text: string, timestamp = 3): Message {
+	return {
+		role: "toolResult",
+		toolCallId: "call-1",
+		toolName: name,
+		content: [{ type: "text", text }],
+		isError: false,
+		timestamp,
+	};
+}
+
+async function scratch(): Promise<string> {
+	return await mkdtemp(join(tmpdir(), "anvil-search-"));
+}
+
+async function sessionIn(dir: string, messages: readonly Message[], title?: string): Promise<Session> {
+	const session = await Session.create({
+		dir,
+		cwd: dir,
+		model: { provider: "p", model: "m" },
+		...(title === undefined ? {} : { title }),
+	});
+	for (const message of messages) await session.appendMessage(message);
+	return session;
+}
+
+describe("session search", () => {
+	it("finds a phrase in a user message and names the entry it is in", async () => {
+		const dir = await scratch();
+		const session = await sessionIn(dir, [user("please refactor the parser"), assistant([{ type: "text", text: "on it" }])]);
+
+		const matches = await searchSession(session.file, "refactor");
+		expect(matches).toHaveLength(1);
+		expect(matches[0]).toMatchObject({
+			sessionId: session.id,
+			file: session.file,
+			role: "user",
+			snippet: "please refactor the parser",
 		});
-
-		const scoped = await glob.execute("call-2", { pattern: "src/**/*.ts" });
-		expect(scoped.details.matches).toEqual(["src/index.ts", "src/nested/deep.ts"]);
-
-		const byName = await glob.execute("call-3", { pattern: "*.json" });
-		expect(byName.details.matches).toEqual(["package.json"]);
-
-		const alternation = await glob.execute("call-4", { pattern: "**/*.{md,bin}" });
-		expect(alternation.details.matches).toEqual(["README.md", "src/blob.bin"]);
-
-		const none = await glob.execute("call-5", { pattern: "**/*.py" });
-		expect(none.details.matches).toEqual([]);
-		expect(none.content[0]).toMatchObject({ text: expect.stringContaining("No file matches") });
+		expect(matches[0]?.entryId).toBe(session.entries[1]?.id);
 	});
 
-	it("searches a subdirectory, truncates at the limit and refuses to leave the workspace", async () => {
-		const root = await fixture();
-		const glob = createGlobTool(createWorkspace(root));
-
-		const nested = await glob.execute("call-1", { pattern: "**/*.ts", path: "src/nested" });
-		expect(nested.details).toMatchObject({ path: "src/nested", matches: ["src/nested/deep.ts"] });
-
-		const limited = await glob.execute("call-2", { pattern: "**/*", limit: 2 });
-		expect(limited.details.matches).toHaveLength(2);
-		expect(limited.details.truncated).toBe(true);
-
-		const file = await glob.execute("call-3", { pattern: "*", path: "README.md" });
-		expect(file.isError).toBe(true);
-
-		const escaped = await glob.execute("call-4", { pattern: "*", path: "../" });
-		expect(escaped.isError).toBe(true);
-		expect(escaped.content[0]).toMatchObject({ text: expect.stringContaining("escapes the workspace root") });
-	});
-});
-
-describe("grep", () => {
-	it("reports path, line and text for every matching line", async () => {
-		const grep = createGrepTool(createWorkspace(await fixture()));
-
-		const found = await grep.execute("call-1", { pattern: "TODO" });
-		expect(found.isError).toBeUndefined();
-		expect(found.details.files).toBe(3);
-		expect(found.details.matches).toEqual([
-			{ path: "README.md", line: 2, text: "TODO in prose" },
-			{ path: "src/index.ts", line: 2, text: "const TODO = 'first';" },
-			{ path: "src/nested/deep.ts", line: 1, text: "// TODO: second" },
+	it("looks through assistant text, thinking and tool arguments", async () => {
+		const dir = await scratch();
+		const session = await sessionIn(dir, [
+			assistant([
+				{ type: "text", text: "writing the file" },
+				{ type: "thinking", thinking: "the parser needs a tokenizer" },
+				{ type: "toolCall", id: "call-1", name: "write", arguments: { path: "tokenizer.ts" } },
+			]),
 		]);
-		expect(found.content[0]).toMatchObject({ text: expect.stringContaining("src/index.ts:2: const TODO") });
 
-		const cased = await grep.execute("call-2", { pattern: "todo" });
-		expect(cased.details.matches).toEqual([]);
-		const insensitive = await grep.execute("call-3", { pattern: "todo", ignoreCase: true });
-		expect(insensitive.details.matches).toHaveLength(3);
+		for (const query of ["writing the file", "needs a tokenizer", "tokenizer.ts"]) {
+			const matches = await searchSession(session.file, query);
+			expect(matches).toHaveLength(1);
+			expect(matches[0]?.role).toBe("assistant");
+		}
 	});
 
-	it("filters by glob, searches one file, truncates and rejects a bad pattern", async () => {
-		const grep = createGrepTool(createWorkspace(await fixture()));
+	it("names the tool a result came from", async () => {
+		const dir = await scratch();
+		const session = await sessionIn(dir, [toolResult("read", "export function parse() {}")]);
 
-		const typed = await grep.execute("call-1", { pattern: "TODO", glob: "**/*.ts" });
-		expect(typed.details.files).toBe(2);
-
-		const one = await grep.execute("call-2", { pattern: "TODO", path: "README.md" });
-		expect(one.details.matches).toEqual([{ path: "README.md", line: 2, text: "TODO in prose" }]);
-
-		const limited = await grep.execute("call-3", { pattern: "TODO", limit: 1 });
-		expect(limited.details.matches).toHaveLength(1);
-		expect(limited.details.truncated).toBe(true);
-
-		const bad = await grep.execute("call-4", { pattern: "(" });
-		expect(bad.isError).toBe(true);
-		expect(bad.content[0]).toMatchObject({ text: expect.stringContaining("Invalid regular expression") });
-
-		const missing = await grep.execute("call-5", { pattern: "TODO", path: "nope" });
-		expect(missing.isError).toBe(true);
+		expect((await searchSession(session.file, "function parse"))[0]).toMatchObject({
+			role: "tool result: read",
+			snippet: "export function parse() {}",
+		});
 	});
 
-	it("joins the workspace tools as a read-only pair", async () => {
-		const workspace = createWorkspace(await fixture());
-		expect(createWorkspaceTools(workspace).map((tool) => tool.name)).toEqual([
-			"read",
-			"write",
-			"edit",
-			"bash",
-			"glob",
-			"grep",
-		]);
-		const policy = createPolicy({ mode: "read-only" });
-		expect(policy.effectOf({ name: "glob" })).toBe("read");
-		expect(policy.effectOf({ name: "grep" })).toBe("read");
+	it("finds a compaction summary and a session title", async () => {
+		const dir = await scratch();
+		const session = await sessionIn(dir, [user("one"), assistant([{ type: "text", text: "two" }])], "Parser cleanup");
+		const kept = session.entries.find((entry) => entry.kind === "message");
+		if (kept === undefined) throw new Error("the session has no message entry");
+		await session.compact("the user asked to clean up the parser", kept.id);
+
+		expect((await searchSession(session.file, "clean up the parser"))[0]?.role).toBe("summary");
+		expect((await searchSession(session.file, "Parser cleanup"))[0]?.role).toBe("title");
+	});
+
+	it("ignores case, and finds nothing without a match or a query", async () => {
+		const dir = await scratch();
+		const session = await sessionIn(dir, [user("please refactor the parser")]);
+
+		expect((await searchSession(session.file, "REFACTOR"))[0]?.role).toBe("user");
+		expect(await searchSession(session.file, "nothing like this")).toEqual([]);
+		expect(await searchSession(session.file, "")).toEqual([]);
+		expect(await searchSession(session.file, "   ")).toEqual([]);
+		expect(await searchSessions(join(dir, "missing"), "refactor")).toEqual([]);
+	});
+
+	it("searches a directory newest session first and stops at the limit", async () => {
+		const dir = await scratch();
+		const older = await sessionIn(dir, [user("shared phrase", 1)]);
+		const newer = await sessionIn(dir, [user("shared phrase", 2)]);
+
+		const matches = await searchSessions(dir, "shared phrase");
+		expect(matches.map((match) => match.sessionId)).toEqual([newer.id, older.id]);
+		expect(await searchSessions(dir, "shared phrase", { limit: 1 })).toHaveLength(1);
+		expect(await searchSessions(dir, "shared phrase", { limit: 0 })).toEqual([]);
+	});
+
+	it("skips a session file that does not parse", async () => {
+		const dir = await scratch();
+		await sessionIn(dir, [user("shared phrase")]);
+		await writeFile(join(dir, "broken.jsonl"), "{not json\n", "utf-8");
+
+		expect(await searchSessions(dir, "shared phrase")).toHaveLength(1);
+	});
+
+	it("cuts a long line down to a snippet around the match", async () => {
+		const dir = await scratch();
+		const session = await sessionIn(dir, [user(`${"x".repeat(200)} needle ${"y".repeat(200)}`)]);
+
+		const [match] = await searchSession(session.file, "needle");
+		expect(match?.snippet.startsWith("…")).toBe(true);
+		expect(match?.snippet.endsWith("…")).toBe(true);
+		expect(match?.snippet).toContain("needle");
+		expect(match?.snippet.length).toBeLessThan(200);
 	});
 });

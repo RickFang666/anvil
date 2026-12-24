@@ -78,7 +78,11 @@ delegation, permission modes and MCP in both directions.
   comes back as a synthetic error result, and a turn that never finished is dropped. `anvil export
   <id>` turns one branch into a Markdown transcript — the header, every message, the tool calls with
   their results, and what the run spent — or, with `--json`, into its entries and events; `--entry
-  <id>` exports the branch that ends at another entry and `--out <file>` writes to a file.
+  <id>` exports the branch that ends at another entry and `--out <file>` writes to a file. `anvil
+  search <text>` looks through every session in the directory — messages, thinking, tool calls, tool
+  results, compaction summaries and titles — and prints one line per entry that matches, with the
+  session, the entry's role and a snippet; `--json` returns the matches as data and `--limit <n>`
+  caps how many come back.
 - **Checkpoints** (`packages/checkpoints`) — before a `write` or an `edit` changes a file, the file
   as it was is copied into `.anvil/checkpoints/<sessionId>/` and one line is appended to the
   session's `index.jsonl`, so a run can be undone without git. The wrapper sits before the policy
@@ -263,6 +267,9 @@ pnpm anvil events <session-id> --cwd .tmp-m0
 pnpm anvil export <session-id> --cwd .tmp-m0
 pnpm anvil export <session-id> --cwd .tmp-m0 --json
 
+# the sessions that talked about something
+pnpm anvil search "hello.ts" --cwd .tmp-m0
+
 # what the last run changed, and putting one file back the way it was
 pnpm anvil checkpoints --cwd .tmp-m0
 pnpm anvil diff --cwd .tmp-m0
@@ -325,7 +332,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts, routing, failover, protocol translation, the model-switch gate, and the usage ledger. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil events`, `anvil export`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Contributing
 

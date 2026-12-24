@@ -9,7 +9,7 @@ repository and covered by tests; the rest is design intent, and no item carries 
 
 The gateway (three client protocols, failover, the model-switch gate, a per-account usage ledger
 that `anvil usage` prints), the kernel and its six
-workspace tools, the session tree with resume, fork and an event log, workspace checkpoints and
+workspace tools, the session tree with resume, fork, search and an event log, workspace checkpoints and
 undo, automatic compaction, deferred tool exposure, prompt cache breakpoints, a run budget, bounded
 client retries, memory, skills, code mode, extensions, lifecycle hooks, worktree delegation, permission
 modes, MCP in both directions, project configuration with `anvil init` and `anvil doctor`, provider

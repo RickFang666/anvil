@@ -12,7 +12,7 @@ import type { DomainEvent } from "@anvil/protocol";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
-import { eventFileFor, listSessions, loadExport, readEvents, renderJson, renderMarkdown, resolveSessionFile } from "@anvil/session";
+import { eventFileFor, listSessions, loadExport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
 
 const VERSION = "0.1.0";
@@ -45,6 +45,7 @@ Usage:
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
+  anvil search <text> [--cwd <dir>] [--session-dir <dir>] [--limit <n>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
   anvil export <id|file> [--cwd <dir>] [--session-dir <dir>] [--format markdown|json] [--json]
               [--entry <id>] [--no-events] [--out <file>]
@@ -462,6 +463,31 @@ async function mcp(flags: Record<string, string>): Promise<void> {
 	await serveStdio(createMcpServer({ name: "anvil", version: VERSION, tools }));
 }
 
+/** Every session whose entries say something the query matches, newest session first. */
+async function searchCommand(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
+	const query = positionals.slice(1).join(" ").trim();
+	if (query.length === 0) throw new Error("anvil search needs the text to look for");
+	const limit = flags.limit === undefined ? undefined : Number(flags.limit);
+	if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) throw new Error(`invalid --limit ${flags.limit}`);
+	const dir = sessionDirOf(flags);
+	const matches = await searchSessions(dir, query, limit === undefined ? {} : { limit });
+	if (flags.json === "true") {
+		console.log(JSON.stringify(matches, null, 2));
+		return;
+	}
+	if (matches.length === 0) {
+		console.log(`no session in ${dir} mentions ${JSON.stringify(query)}`);
+		return;
+	}
+	for (const match of matches) {
+		console.log(
+			`${match.sessionId}  ${new Date(match.timestamp).toISOString()}  ${match.role.padEnd(20, " ")}  ${match.snippet}`,
+		);
+	}
+	const sessions = new Set(matches.map((match) => match.sessionId)).size;
+	console.log(`\n${matches.length} match(es) in ${sessions} session(s) in ${dir}`);
+}
+
 /** Every session in the session directory, newest first. */
 async function sessions(flags: Record<string, string>): Promise<void> {
 	const dir = sessionDirOf(flags);
@@ -607,6 +633,8 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await chatCommand(flags);
 } else if (command === "sessions") {
 	await sessions(flags);
+} else if (command === "search") {
+	await searchCommand(flags, positionals);
 } else if (command === "events") {
 	await events(flags, positionals);
 } else if (command === "export") {

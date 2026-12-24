@@ -60,6 +60,8 @@ prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日�
   重跑工具：会话里没有结果的工具调用会补一条合成的错误结果，没跑完的那一轮会被丢弃。`anvil export <id>`
   把一个分支导出成 Markdown 对话记录——头部、每条消息、工具调用及其结果，以及本次运行的花费——加
   `--json` 则导出条目与事件；`--entry <id>` 导出以另一个条目结尾的分支，`--out <file>` 写到文件。
+  `anvil search <text>` 在目录里的所有会话中查找——消息、思考、工具调用、工具结果、压缩摘要与标题——
+  每个命中的条目打印一行，带会话、该条目的角色与片段；`--json` 返回结构化结果，`--limit <n>` 限制条数。
 - **检查点**（`packages/checkpoints`）—— `write` 或 `edit` 改动文件之前，文件原样会被复制到
   `.anvil/checkpoints/<sessionId>/`，并向该会话的 `index.jsonl` 追加一行，于是一次运行不必靠 git 也能撤销。
   包装层位于策略闸门之前，被策略拒绝的调用不会留下任何东西；id 逐个发放，并行的工具调用不会撞号。
@@ -222,6 +224,9 @@ pnpm anvil events <session-id> --cwd .tmp-m0
 pnpm anvil export <session-id> --cwd .tmp-m0
 pnpm anvil export <session-id> --cwd .tmp-m0 --json
 
+# 找出聊过某件事的会话
+pnpm anvil search "hello.ts" --cwd .tmp-m0
+
 # 上一次运行改了什么，以及把其中一个文件恢复原样
 pnpm anvil checkpoints --cwd .tmp-m0
 pnpm anvil diff --cwd .tmp-m0
@@ -284,7 +289,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门与用量账本。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil events`、`anvil export`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil export`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 参与贡献
 
