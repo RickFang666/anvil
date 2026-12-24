@@ -147,6 +147,11 @@ export class UsageLedger {
 		});
 	}
 
+	/** The tokens this account and model have spent, for a pool that spreads load by usage. */
+	tokensOf(accountId: string, model: string): number {
+		return this.#entries.get(`${accountId}\u0000${model}`)?.totalTokens ?? 0;
+	}
+
 	snapshot(): UsageSnapshot {
 		const entries = [...this.#entries.values()].map((entry) => ({ ...entry }));
 		entries.sort((left, right) => left.accountId.localeCompare(right.accountId) || left.model.localeCompare(right.model));

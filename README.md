@@ -54,6 +54,14 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   speaks, the models it serves and the environment variable that holds its key, so the file can be
   committed without a secret in it. Without such a file the gateway serves the mock accounts of
   `--upstream`. `anvil init` keeps `gateway.json` and the usage ledger out of git.
+- **Account pool** (`packages/gateway/src/pool.ts`) — the accounts that serve one model are a pool, not
+  a list: `--route order|round-robin|least-used|weighted` picks the account a request tries first
+  (`order`, the order of the file, is the default), an account may carry a `weight` and a
+  `maxConcurrent` in `.anvil/gateway.json`, an account that answers `429` or `5xx` is benched for
+  `--cooldown <seconds>` — or for as long as its `retry-after` asks — and skipped while another
+  account is ready, and a request that finds every account busy or benched still goes out rather than
+  waiting. `GET /pool` and `anvil pool` show the strategy, what each account is carrying and who is
+  benched until when.
 - **Per-protocol settings** (`packages/llm/src/canonical.ts`) — settings only one protocol has ride
   along the canonical request, and each translator sends the ones it understands: Cohere's `thinking`
   with an optional token budget, Mistral's `safe_prompt`, `random_seed` and `parallel_tool_calls`, and
@@ -430,6 +438,13 @@ express — `{"cohere":{"thinking":true,"thinkingTokenBudget":512}}`,
 request to that account, and a setting the request itself carries wins. When a run talks to a
 provider directly, the same settings belong in `providerOptions` in `.anvil/config.json`.
 
+An account may also carry `weight` — how much of the traffic it takes against the other accounts
+serving the same model, `1` by default — and `maxConcurrent`, how many requests it may carry at once
+before the pool looks elsewhere. `anvil gateway --route round-robin|least-used|weighted` spreads
+requests over the accounts that serve a model instead of always trying the first one, `--cooldown
+<seconds>` sets how long a rate limited or failing account stays out of the way, and `anvil pool`
+prints the pool as it stands.
+
 ## Try it
 
 ```bash
@@ -457,6 +472,10 @@ node scripts/assert-session.mjs .tmp-m0
 
 # what the gateway spent on those requests, per account and model — across restarts, too
 pnpm anvil usage
+
+# what the pool looks like right now: who is carrying what, and who is benched
+pnpm anvil pool
+pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799 --cwd .tmp-m0 --route round-robin
 
 # a run that may look but not touch: the write is refused and nothing lands on disk
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only

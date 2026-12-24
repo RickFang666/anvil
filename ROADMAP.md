@@ -47,6 +47,11 @@ budget and the citations its answers report, Mistral's `safe_prompt`, `random_se
 in `.anvil/config.json` or from `--thinking`, `--thinking-budget`, `--safe-prompt`, `--random-seed`,
 `--parallel-tool-calls` and `--cached-content`, a gateway account carries the same settings for a
 client protocol that cannot express them, and a protocol without such a setting drops it.
+The accounts that serve one model are now a pool: `--route order|round-robin|least-used|weighted`
+picks the account a request tries first, an account may carry a `weight` and a `maxConcurrent` in
+`.anvil/gateway.json`, an account that answers `429` or `5xx` is benched for `--cooldown <seconds>`
+or for as long as its `retry-after` asks, and `GET /pool` with `anvil pool` shows who is carrying
+what and who is benched.
 A command that cannot do what was asked now refuses in one line on stderr (`[anvil] invalid
 --sandbox bogus`) and exits `1` instead of printing a stack, and `--debug` or `ANVIL_DEBUG=1` prints
 the stack as well.
@@ -69,8 +74,8 @@ terminal and cost charts, on the same JSON API and the same run stream. Paused f
   today: a plan there stays `none` and says so.
 - Signing in to an outside agent from Anvil itself, instead of printing how to do it, and a view
   that shows several delegations side by side instead of one report at a time.
-- Pooling of keys and subscriptions across accounts, the way a routing gateway does, on top of the
-  usage ledger that already exists.
+- Signing in to a pooled account from the gateway and refreshing its token, so a subscription that
+  expires keeps serving without a restart.
 - Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.
 - A built-in price table, once a provider publishes prices in a form that can be read and checked
   instead of copied by hand.

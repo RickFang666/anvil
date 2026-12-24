@@ -22,6 +22,12 @@ function requiredString(value: unknown, message: string): string {
 	return value;
 }
 
+function positiveInteger(value: unknown, message: string): number | undefined {
+	if (value === undefined) return undefined;
+	if (typeof value !== "number" || !Number.isInteger(value) || value < 1) fail(message);
+	return value;
+}
+
 function keyOf(raw: Record<string, unknown>, id: string, env: Record<string, string | undefined>): string {
 	const fromEnv = typeof raw.apiKeyEnv === "string" && raw.apiKeyEnv.length > 0 ? env[raw.apiKeyEnv] : undefined;
 	if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv;
@@ -82,6 +88,8 @@ function accountOf(
 			fail(`account "${id}" has options that are not ${error instanceof Error ? error.message : String(error)}`);
 		}
 	}
+	const weight = positiveInteger(raw.weight, `account "${id}" has a weight that is not a positive integer`);
+	const maxConcurrent = positiveInteger(raw.maxConcurrent, `account "${id}" has a maxConcurrent that is not a positive integer`);
 	return {
 		id,
 		provider,
@@ -92,10 +100,12 @@ function accountOf(
 		...(auth === undefined ? {} : { auth }),
 		...(headers === undefined ? {} : { headers: headers as Record<string, string> }),
 		...(options === undefined ? {} : { options }),
+		...(weight === undefined ? {} : { weight }),
+		...(maxConcurrent === undefined ? {} : { maxConcurrent }),
 	};
 }
 
-/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey, options? } ] }`. */
+/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey, options?, weight?, maxConcurrent? } ] }`. */
 export function parseAccounts(text: string, env: Record<string, string | undefined> = process.env): GatewayAccount[] {
 	let parsed: unknown;
 	try {

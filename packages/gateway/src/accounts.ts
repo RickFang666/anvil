@@ -18,6 +18,10 @@ export interface GatewayAccount {
 	 * setting the request itself carries wins over the account's.
 	 */
 	options?: CanonicalProviderOptions;
+	/** How much of the traffic a pool spreads this account's way, against the others serving the same model. Default: 1. */
+	weight?: number;
+	/** How many requests this account may carry at once before a pool looks elsewhere. Default: no limit. */
+	maxConcurrent?: number;
 }
 
 /**

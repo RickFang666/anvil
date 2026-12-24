@@ -7,6 +7,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import {
 	authHeaders,
+	retryAfterMs,
 	upstreamAdapter,
 	WireFormatError,
 	wireAdapter,
@@ -18,6 +19,7 @@ import {
 } from "@anvil/llm";
 import type { ModelRef, ModelSwitchGate, RouteDecision, UpstreamProtocol, WireProtocol } from "@anvil/protocol";
 import type { GatewayAccount } from "./accounts.ts";
+import { AccountPool, type RouteStrategy } from "./pool.ts";
 import { GatewayState } from "./state.ts";
 import { openUsageFile, type UsageFile } from "./usage-file.ts";
 
@@ -31,6 +33,12 @@ export interface GatewayOptions {
 	/** Defaults to `globalThis.fetch`. */
 	fetch?: typeof globalThis.fetch;
 	logger?: (message: string) => void;
+	/** How the pool picks the account a request tries first. Default: `order`, the order of the accounts. */
+	strategy?: RouteStrategy;
+	/** How long a rate limited or failing account is kept out of the way. Default: 30 seconds. */
+	cooldownMs?: number;
+	/** The clock the pool reads. Default: `Date.now`. */
+	now?: () => number;
 }
 
 export interface StartGatewayOptions extends GatewayOptions {
@@ -162,6 +170,12 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 	const state = options.state ?? new GatewayState();
 	const fetchFn = options.fetch ?? globalThis.fetch;
 	const log = options.logger ?? (() => {});
+	const pool = new AccountPool(accounts, {
+		strategy: options.strategy,
+		cooldownMs: options.cooldownMs,
+		usage: state.usage,
+		now: options.now,
+	});
 
 	return async (req, res) => {
 		try {
@@ -176,6 +190,10 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 			}
 			if (req.method === "GET" && url.pathname === "/usage") {
 				json(res, 200, state.usage.snapshot());
+				return;
+			}
+			if (req.method === "GET" && url.pathname === "/pool") {
+				json(res, 200, pool.snapshot());
 				return;
 			}
 			const clientProtocol: WireProtocol | undefined =
@@ -244,19 +262,21 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				}
 			}
 
+			const first = pool.strategy === "order" ? reason : `${reason}:${pool.strategy}`;
 			let lastError: { status: number; message: string } | undefined;
-			for (const [index, account] of allowed.entries()) {
+			for (const [index, account] of pool.order(allowed, canonical.model).entries()) {
 				const decision: RouteDecision = {
 					accountId: account.id,
 					provider: account.provider,
 					model: canonical.model,
 					protocol: account.protocol,
-					reason: index === 0 ? reason : `failover:${lastError?.status ?? "error"}`,
+					reason: index === 0 ? first : `failover:${lastError?.status ?? "error"}`,
 					attempt: index + 1,
 				};
 				log(`route ${decision.accountId} via ${decision.protocol} (${decision.reason})`);
 				// Each account sends the request its own protocol understands, with its own settings.
 				const upstreamRequest = withProviderOptions(canonical, account.options);
+				pool.acquire(account);
 				let upstream: Response;
 				try {
 					upstream = await fetchFn(upstreamUrl(account, upstreamRequest), {
@@ -270,6 +290,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 						message: `upstream ${account.id} is unreachable: ${error instanceof Error ? error.message : String(error)}`,
 					};
 					state.usage.fail(account, canonical.model);
+					pool.release(account, { ok: false, status: 502 });
 					log(`failover from ${account.id}: ${lastError.message}`);
 					continue;
 				}
@@ -277,6 +298,12 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 					const text = await upstream.text().catch(() => "");
 					lastError = { status: upstream.status, message: text.slice(0, 2000) || upstream.statusText };
 					state.usage.fail(account, canonical.model);
+					const wait = retryAfterMs(upstream.headers);
+					pool.release(account, {
+						ok: false,
+						status: upstream.status,
+						...(wait === undefined ? {} : { retryAfterMs: wait }),
+					});
 					log(`failover from ${account.id}: HTTP ${upstream.status}`);
 					if (RETRYABLE_STATUSES.has(upstream.status)) continue;
 					break;
@@ -295,11 +322,13 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 						});
 					} finally {
 						state.usage.succeed(account, canonical.model, usage);
+						pool.release(account, { ok: true, status: upstream.status });
 					}
 				} else {
 					const usage = await pipeJson(res, upstream, account.protocol, clientProtocol);
 					if (usage === undefined) state.usage.fail(account, canonical.model);
 					else state.usage.succeed(account, canonical.model, usage);
+					pool.release(account, { ok: true, status: upstream.status });
 				}
 				return;
 			}

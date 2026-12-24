@@ -7,7 +7,15 @@ import { createAcpAgent, serveAcp } from "@anvil/acp";
 import { OUTSIDE_AGENT_PRESETS, installOutsideAgent, outsideAgentPreset, probeOutsideAgent } from "@anvil/acp-client";
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor, setOutsideAgent } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
-import { defaultAccounts, loadAccounts, startGateway, type UsageSnapshot } from "@anvil/gateway";
+import {
+	defaultAccounts,
+	isRouteStrategy,
+	loadAccounts,
+	ROUTE_STRATEGIES,
+	startGateway,
+	type PoolSnapshot,
+	type UsageSnapshot,
+} from "@anvil/gateway";
 import { isUpstreamProtocol, mergeProviderOptions, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
@@ -26,7 +34,9 @@ const USAGE = `anvil - agent kernel with a protocol-translating model gateway
 Usage:
   anvil gateway [--port 8787] [--host 127.0.0.1] [--upstream http://127.0.0.1:8799]
               [--cwd <dir>] [--accounts <file>] [--usage-file <file>] [--no-usage-file]
+              [--route order|round-robin|least-used|weighted] [--cooldown <seconds>]
   anvil usage [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--json]
+  anvil pool [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--json]
   anvil run --cwd <dir> --prompt "<text>" [--gateway http://127.0.0.1:8787] [--provider <id>]
               [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat]
               [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
@@ -200,6 +210,12 @@ function modelCostFlags(flags: Record<string, string>): RunModelCost | undefined
 async function gateway(flags: Record<string, string>): Promise<void> {
 	const port = Number(flags.port ?? "8787");
 	if (!Number.isInteger(port) || port < 0) throw new Error(`invalid --port ${flags.port}`);
+	const route = flags.route;
+	if (route !== undefined && !isRouteStrategy(route)) {
+		throw new Error(`invalid --route ${route}; expected ${ROUTE_STRATEGIES.join(", ")}`);
+	}
+	const cooldown = flags.cooldown;
+	if (cooldown !== undefined && !/^\d+(\.\d+)?$/.test(cooldown)) throw new Error(`invalid --cooldown ${cooldown}`);
 	const cwd = resolve(flags.cwd ?? process.cwd());
 	const upstream = flags.upstream ?? "http://127.0.0.1:8799";
 	const accountsPath = flags.accounts === undefined ? join(cwd, ".anvil", "gateway.json") : resolve(flags.accounts);
@@ -216,10 +232,13 @@ async function gateway(flags: Record<string, string>): Promise<void> {
 		...(flags.host === undefined ? {} : { host: flags.host }),
 		accounts,
 		...(usageFile === undefined ? {} : { usageFile }),
+		...(route === undefined ? {} : { strategy: route }),
+		...(cooldown === undefined ? {} : { cooldownMs: Number(cooldown) * 1000 }),
 		logger: (message) => console.log(`[gateway] ${message}`),
 	});
 	console.log(`[gateway] listening on ${url}, upstream ${upstream}`);
 	console.log(`[gateway] accounts: ${accounts.map((account) => `${account.id} (${account.protocol})`).join(", ")}`);
+	console.log(`[gateway] pool: ${route ?? "order"}${cooldown === undefined ? "" : `, cooldown ${cooldown}s`}`);
 	console.log(`[gateway] usage ledger: ${usageFile ?? "in memory"}`);
 }
 
@@ -539,6 +558,35 @@ async function usageCommand(flags: Record<string, string>): Promise<void> {
 	console.log(
 		`\n${totals.requests} request(s), ${totals.failures} failure(s), ${totals.totalTokens} tokens (in ${totals.inputTokens}, out ${totals.outputTokens}, cache read ${totals.cacheReadTokens}, cache write ${totals.cacheWriteTokens}) since ${since}`,
 	);
+}
+
+/** What the gateway's pool looks like right now: who is carrying what, and who is benched. */
+async function poolCommand(flags: Record<string, string>): Promise<void> {
+	const { config } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
+	const gatewayUrl = (flags.gateway ?? config.gatewayUrl ?? "http://127.0.0.1:8787").replace(/\/+$/, "");
+	let snapshot: PoolSnapshot;
+	try {
+		const response = await fetch(`${gatewayUrl}/pool`);
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		snapshot = (await response.json()) as PoolSnapshot;
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		throw new Error(`no pool from ${gatewayUrl}: ${reason}; start one with \`anvil gateway\``);
+	}
+	if (flags.json === "true") {
+		console.log(JSON.stringify(snapshot, null, 2));
+		return;
+	}
+	console.log(`pool: ${snapshot.strategy}, cooldown ${Math.round(snapshot.cooldownMs / 1000)}s`);
+	console.log(
+		`${"account".padEnd(12, " ")} ${"provider".padEnd(16, " ")} ${"weight".padStart(6, " ")} ${"in flight".padStart(9, " ")} ${"max".padStart(5, " ")} ${"last status".padStart(11, " ")}  cooling until`,
+	);
+	for (const account of snapshot.accounts) {
+		const cooling = account.coolingUntil > Date.now() ? new Date(account.coolingUntil).toISOString() : "-";
+		console.log(
+			`${account.id.padEnd(12, " ")} ${account.provider.padEnd(16, " ")} ${String(account.weight).padStart(6, " ")} ${String(account.inFlight).padStart(9, " ")} ${String(account.maxConcurrent ?? "-").padStart(5, " ")} ${String(account.lastStatus ?? "-").padStart(11, " ")}  ${cooling}`,
+		);
+	}
 }
 
 /** The local web UI: one page in front of the same runs `anvil run` starts. */
@@ -928,6 +976,8 @@ async function main(): Promise<void> {
 		await gateway(flags);
 	} else if (command === "usage") {
 		await usageCommand(flags);
+	} else if (command === "pool") {
+		await poolCommand(flags);
 	} else if (command === "run") {
 		await run(flags);
 	} else if (command === "chat") {

@@ -44,6 +44,12 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   （或 `--accounts <file>`）给出：每个账户写明它的上游、说哪种协议、服务哪些模型，以及密钥放在哪个
   环境变量里，因此文件本身不含秘密，可以放心提交。没有这个文件时，网关服务 `--upstream` 的模拟账户。
   `anvil init` 会把 `gateway.json` 与用量账本挡在 git 之外。
+- **账户池**（`packages/gateway/src/pool.ts`）—— 服务同一模型的账户是一个池，而不是一张列表：
+  `--route order|round-robin|least-used|weighted` 决定一次请求先试哪个账户（默认 `order`，即文件里的
+  顺序）；账户可以在 `.anvil/gateway.json` 里带 `weight` 与 `maxConcurrent`；回答 `429` 或 `5xx` 的账户
+  会被晾在一边 `--cooldown <seconds>`（或按它的 `retry-after` 要求的时间），只要还有别的账户可用就跳过
+  它；所有账户都忙或都在冷却时，请求照样发出而不是排队等待。`GET /pool` 与 `anvil pool` 会显示当前
+  策略、每个账户正在承载的请求数，以及谁被晾到什么时候。
 - **各协议专属设置**（`packages/llm/src/canonical.ts`）—— 只有某一家协议才有的设置会随规范化请求一起
   传递，由各翻译器只发送自己认识的那部分：Cohere 的 `thinking`（可带 token 预算）、Mistral 的
   `safe_prompt`、`random_seed` 与 `parallel_tool_calls`，以及 Gemini 的显式 `cachedContent`——它指的是
@@ -355,6 +361,11 @@ agent 不应答，退出码就不是 0。
 `{"gemini":{"cachedContent":"cachedContents/abc123"}}`。网关会把它们随发往该账户的每个请求一起送出，
 请求自身带了的设置优先。运行直连服务商时，同样的设置写在 `.anvil/config.json` 的 `providerOptions` 里。
 
+账户还可以带 `weight`（相对于服务同一模型的其他账户，它承担多少流量，默认 `1`）与 `maxConcurrent`
+（同时最多承载多少个请求，超过后池会去找别的账户）。`anvil gateway --route
+round-robin|least-used|weighted` 会把请求分散到服务该模型的各个账户，而不是永远先试第一个；
+`--cooldown <seconds>` 设定被限流或出错的账户要晾多久；`anvil pool` 打印当前池的状态。
+
 ## 试一试
 
 ```bash
@@ -382,6 +393,10 @@ node scripts/assert-session.mjs .tmp-m0
 
 # 网关在这些请求上花了多少，按账户与模型分列——重启之后也还在
 pnpm anvil usage
+
+# 池现在长什么样：谁在承载请求，谁被晾在一边
+pnpm anvil pool
+pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799 --cwd .tmp-m0 --route round-robin
 
 # 只读运行：能看不能改，写入会被拒绝，磁盘上不会留下文件
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
