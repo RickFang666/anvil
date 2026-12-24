@@ -86,6 +86,10 @@ delegation, permission modes and MCP in both directions.
   <id>` turns one branch into a Markdown transcript — the header, every message, the tool calls with
   their results, and what the run spent — or, with `--json`, into its entries and events; `--entry
   <id>` exports the branch that ends at another entry and `--out <file>` writes to a file. `anvil
+  import <file>` reads such a JSON dump back as a new session in this workspace: the entries keep
+  their ids, so compaction summaries still point at the right ones, the event log comes along
+  renamed for the new session, and a dump whose entries are out of order is written root first
+  (`--no-events` leaves the log out). `anvil
   search <text>` looks through every session in the directory — messages, thinking, tool calls, tool
   results, compaction summaries and titles — and prints one line per entry that matches, with the
   session, the entry's role and a snippet; `--json` returns the matches as data and `--limit <n>`
@@ -308,6 +312,7 @@ pnpm anvil events <session-id> --cwd .tmp-m0
 # a session as something to read elsewhere: a Markdown transcript, or its entries and events as JSON
 pnpm anvil export <session-id> --cwd .tmp-m0
 pnpm anvil export <session-id> --cwd .tmp-m0 --json
+pnpm anvil import session.json --cwd .tmp-m0
 
 # the sessions that talked about something
 pnpm anvil search "hello.ts" --cwd .tmp-m0
@@ -358,7 +363,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/llm` | Canonical request/response/stream shapes, wire translators for all three protocols, the adapter registry, provider presets, SSE, bounded retries, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`. |
-| `@anvil/session` | The session tree, its JSONL file, the event log, session listing, session search, the Markdown and JSON exports, and the read-only session tools. |
+| `@anvil/session` | The session tree, its JSONL file, the event log, session listing, session search, the Markdown and JSON exports, session import, and the read-only session tools. |
 | `@anvil/checkpoints` | A copy of every file a write or an edit is about to change, and the undo that puts it back. |
 | `@anvil/compaction` | When a transcript has to shrink, where to cut it, and the handoff note the summarizer is asked for. |
 | `@anvil/deferral` | `tool_search` and `tool_call`, which keep a large tool catalog out of the request, plus provider-legal tool names. |
@@ -374,7 +379,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Contributing
 

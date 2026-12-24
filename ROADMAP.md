@@ -16,7 +16,8 @@ client retries, memory, skills, code mode, extensions, lifecycle hooks, worktree
 modes, MCP in both directions (the workspace tools and the three read-only session tools served to
 another agent), project configuration with `anvil init` and `anvil doctor`, provider
 presets, the interactive `anvil chat`, the local web UI (`anvil ui`), `anvil export`
-(Markdown transcript, or entries and events as JSON), and `anvil diff` (every path a session
+(Markdown transcript, or entries and events as JSON) with `anvil import` to read such a dump back,
+and `anvil diff` (every path a session
 changed, as a unified diff). [README.md](README.md) describes each of them.
 
 ## Next

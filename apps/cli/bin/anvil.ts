@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createInterface } from "node:readline";
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
@@ -13,7 +13,7 @@ import type { DomainEvent } from "@anvil/protocol";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
-import { eventFileFor, listSessions, loadExport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, createSessionTools } from "@anvil/session";
+import { eventFileFor, importSession, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, createSessionTools } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
 
 const VERSION = "0.1.0";
@@ -51,6 +51,7 @@ Usage:
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
   anvil export <id|file> [--cwd <dir>] [--session-dir <dir>] [--format markdown|json] [--json]
               [--entry <id>] [--no-events] [--out <file>]
+  anvil import <file> [--cwd <dir>] [--session-dir <dir>] [--no-events] [--json]
   anvil checkpoints [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--json]
   anvil diff [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--json]
   anvil undo [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--id <n>]
@@ -599,6 +600,35 @@ async function exportCommand(flags: Record<string, string>, positionals: readonl
 	console.error(`[anvil] wrote ${out}`);
 }
 
+/** A JSON dump from `anvil export` becomes a session in this workspace, events included. */
+async function importCommand(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
+	const target = positionals[1];
+	if (target === undefined) throw new Error("anvil import needs the file to read");
+	const source = resolve(target);
+	const dump = parseImport(await readFile(source, "utf8"), source);
+	const imported = await importSession(dump, {
+		dir: sessionDirOf(flags),
+		...(flags["no-events"] === "true" ? { events: false } : {}),
+	});
+	if (flags.json === "true") {
+		console.log(
+			JSON.stringify(
+				{
+					id: imported.session.id,
+					file: imported.session.file,
+					entries: imported.entries,
+					events: imported.events,
+				},
+				null,
+				2,
+			),
+		);
+		return;
+	}
+	console.log(`${imported.session.id}  ${imported.entries} entries, ${imported.events} events`);
+	console.error(`[anvil] imported ${source} -> ${imported.session.file}`);
+}
+
 /** Every provider a run can talk to directly, with the protocol and key variable it needs. */
 function providers(): void {
 	for (const preset of Object.values(PROVIDER_PRESETS)) {
@@ -655,6 +685,8 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await events(flags, positionals);
 } else if (command === "export") {
 	await exportCommand(flags, positionals);
+} else if (command === "import") {
+	await importCommand(flags, positionals);
 } else if (command === "checkpoints") {
 	await checkpointsCommand(flags);
 } else if (command === "diff") {

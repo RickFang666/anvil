@@ -118,7 +118,7 @@ function replayable(messages: Message[]): Message[] {
 	return replayed;
 }
 
-function parseEntry(value: unknown, where: string): SessionEntry {
+export function parseEntry(value: unknown, where: string): SessionEntry {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		throw new SessionError(`${where} is not an object`);
 	}
