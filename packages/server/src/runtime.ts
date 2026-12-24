@@ -36,7 +36,7 @@ import {
 	renderExtensionPrompts,
 	resolveExtensionTools,
 } from "@anvil/extensions";
-import { runHooks, type HookConfig, type HookPayload } from "@anvil/hooks";
+import { firstDenial, runHooks, type HookConfig, type HookPayload, type HookRun } from "@anvil/hooks";
 import {
 	createStreamFn,
 	providerPreset,
@@ -339,10 +339,14 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 
 	const hookConfigs = options.hooks === false || options.hooks === undefined ? [] : [...options.hooks];
 	const hookFailures: string[] = [];
-	/** Runs the hooks of one event and records whatever they got wrong. A hook never stops the run. */
-	const fireHooks = async (payload: HookPayload, signal?: AbortSignal): Promise<void> => {
-		for (const run of await runHooks({ ...payload, hooks: hookConfigs, ...(signal === undefined ? {} : { signal }) })) {
-			if (run.ok) continue;
+	/**
+	 * Runs the hooks of one event and records whatever they got wrong. A hook never stops the run; a
+	 * gate that did not exit cleanly is a decision, reported as a denial instead of a failure.
+	 */
+	const fireHooks = async (payload: HookPayload, signal?: AbortSignal): Promise<HookRun[]> => {
+		const runs = await runHooks({ ...payload, hooks: hookConfigs, ...(signal === undefined ? {} : { signal }) });
+		for (const run of runs) {
+			if (run.ok || run.hook.gate === true) continue;
 			const failure = run.failure ?? "failed";
 			hookFailures.push(`${payload.tool === undefined ? payload.event : `${payload.event} ${payload.tool}`}: ${failure}`);
 			session.emit({
@@ -354,6 +358,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 				durationMs: run.durationMs,
 			});
 		}
+		return runs;
 	};
 
 	// Delegations that run side by side would otherwise ask the host at the same moment, and a host
@@ -711,7 +716,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 			? {}
 			: {
 					beforeToolCall: async (context: BeforeToolCallContext, signal?: AbortSignal) => {
-						await fireHooks(
+						const runs = await fireHooks(
 							{
 								event: "beforeTool",
 								sessionId: session.id,
@@ -722,7 +727,16 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 							},
 							signal,
 						);
-						return undefined;
+						const denial = firstDenial(runs);
+						if (denial === undefined) return undefined;
+						session.emit({
+							type: "hook.denied",
+							tool: context.toolCall.name,
+							command: denial.hook.command,
+							reason: denial.reason,
+							durationMs: denial.durationMs,
+						});
+						return { block: true, reason: `refused by a hook: ${denial.reason}` };
 					},
 					afterToolCall: async (context: AfterToolCallContext, signal?: AbortSignal) => {
 						await fireHooks(

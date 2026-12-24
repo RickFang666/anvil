@@ -409,9 +409,13 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   `cwd`, `tool`, `toolCallId`, `args`, `isError`, `stopReason`, `error`) and finds the same facts in
   `ANVIL_HOOK_EVENT`, `ANVIL_SESSION_ID`, `ANVIL_CWD`, `ANVIL_TOOL` and `ANVIL_TOOL_CALL_ID`; `tools`
   narrows a hook to the tools it names, `timeoutSeconds` (30 by default) kills one that hangs, and
-  what a hook printed is kept up to 8 KB. A hook only observes: it cannot block a tool call or fail a
-  run, so one that fails, times out or cannot start is recorded as a `hook.failed` event, reported by
-  the run and skipped. `--no-hooks` runs none of them.
+  what a hook printed is kept up to 8 KB. A hook observes: one that fails, times out or cannot start
+  is recorded as a `hook.failed` event, reported by the run and skipped. A `beforeTool` hook that
+  asks for it with `"gate": true` may refuse the call as well: when it exits non-zero, cannot start
+  or times out, the tool never runs, the model is told `refused by a hook:` with what the hook
+  printed (or why it did not exit cleanly), a `hook.denied` event records it and the run goes on —
+  a gate that cannot answer refuses, so a broken gate never lets a call through, and a refused call
+  runs no `afterTool` hook. `--no-hooks` runs none of them.
 
 ## Write an extension
 

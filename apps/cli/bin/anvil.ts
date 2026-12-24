@@ -1383,6 +1383,8 @@ function describeEvent(event: DomainEvent): string {
 			return `${event.tool} (${event.effect}) ${event.reason}`;
 		case "hook.failed":
 			return `${event.hook}${event.tool === undefined ? "" : ` ${event.tool}`}: ${event.failure}`;
+		case "hook.denied":
+			return `${event.tool} refused by a hook: ${event.reason}`;
 	}
 }
 

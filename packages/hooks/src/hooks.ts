@@ -1,7 +1,8 @@
 /**
  * Commands a workspace runs around the agent's own lifecycle: before and after every tool call, and
- * once the run is over. A hook only observes — it cannot block a tool call or fail a run — so a hook
- * that breaks is reported and skipped.
+ * once the run is over. A hook observes — it cannot block a tool call or fail a run — so a hook that
+ * breaks is reported and skipped. A `beforeTool` hook that asks to be a gate is the one exception:
+ * it may refuse the call.
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
@@ -22,6 +23,12 @@ export interface HookConfig {
 	tools?: readonly string[];
 	/** Kill the hook after this many seconds. Default: {@link DEFAULT_HOOK_TIMEOUT_SECONDS}. */
 	timeoutSeconds?: number;
+	/**
+	 * A `beforeTool` hook that may refuse the call: when it exits non-zero, cannot start or times
+	 * out, the tool never runs and the model is told what the hook said. Without it a hook only
+	 * observes.
+	 */
+	gate?: boolean;
 }
 
 export const DEFAULT_HOOK_TIMEOUT_SECONDS = 30;
@@ -50,6 +57,34 @@ export interface HookRun {
 	/** Why the hook failed, when it did. */
 	failure?: string;
 	durationMs: number;
+}
+
+/** The gate hook that refused a `beforeTool` event, and what the model is told about it. */
+export interface HookDenial {
+	hook: HookConfig;
+	/** What the hook printed, or why it did not exit cleanly when it printed nothing. */
+	reason: string;
+	/** Why the hook did not exit cleanly, when it did not. */
+	failure?: string;
+	durationMs: number;
+}
+
+/**
+ * The first gate hook that refused the call. A gate that failed, timed out or could not start
+ * refuses as well: a gate that cannot answer must not let the call through.
+ */
+export function firstDenial(runs: readonly HookRun[]): HookDenial | undefined {
+	for (const run of runs) {
+		if (run.hook.gate !== true || run.ok) continue;
+		const printed = run.output.trim();
+		return {
+			hook: run.hook,
+			reason: printed === "" ? (run.failure ?? "failed") : printed,
+			...(run.failure === undefined ? {} : { failure: run.failure }),
+			durationMs: run.durationMs,
+		};
+	}
+	return undefined;
 }
 
 export interface HookInvocation extends HookPayload {
@@ -129,11 +164,18 @@ export function parseHookConfigs(value: unknown): HookConfig[] {
 			}
 			hook.timeoutSeconds = seconds;
 		}
+		if (record.gate !== undefined) {
+			if (typeof record.gate !== "boolean") throw new Error(`${at}: "gate" must be true or false`);
+			if (record.gate && record.event !== "beforeTool") {
+				throw new Error(`${at}: "gate" is only for a beforeTool hook`);
+			}
+			hook.gate = record.gate;
+		}
 		return hook;
 	});
 }
 
-const HOOK_FIELDS = ["event", "command", "tools", "timeoutSeconds"];
+const HOOK_FIELDS = ["event", "command", "tools", "timeoutSeconds", "gate"];
 
 function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);

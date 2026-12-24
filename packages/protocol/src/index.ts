@@ -120,6 +120,13 @@ export type DomainEvent =
 			command: string;
 			failure: string;
 			durationMs: number;
+	  })
+	| (DomainEventBase & {
+			type: "hook.denied";
+			tool: string;
+			command: string;
+			reason: string;
+			durationMs: number;
 	  });
 
 // ---------------------------------------------------------------------------------------------

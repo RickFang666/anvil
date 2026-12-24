@@ -306,8 +306,11 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   钩子从 stdin 读 JSON 载荷（`event`、`sessionId`、`cwd`、`tool`、`toolCallId`、`args`、`isError`、
   `stopReason`、`error`），同样的信息也放在 `ANVIL_HOOK_EVENT`、`ANVIL_SESSION_ID`、`ANVIL_CWD`、
   `ANVIL_TOOL`、`ANVIL_TOOL_CALL_ID` 环境变量里；`tools` 把钩子限定到它点名的工具，`timeoutSeconds`
-  （默认 30）会杀掉挂住的钩子，钩子打印的内容最多保留 8 KB。钩子只观察：它不能拦下工具调用，也不会让
-  运行失败，所以失败、超时或起不来的钩子会被记成 `hook.failed` 事件、由运行汇报出来并跳过。`--no-hooks`
+  （默认 30）会杀掉挂住的钩子，钩子打印的内容最多保留 8 KB。钩子默认只观察：失败、超时或起不来的钩子
+  会被记成 `hook.failed` 事件、由运行汇报出来并跳过。写了 `"gate": true` 的 `beforeTool` 钩子还可以
+  拒绝这次调用：它以非零退出、起不来或超时时，工具根本不会执行，模型会收到 `refused by a hook:` 加上
+  钩子打印的内容（没打印就写它为什么没能正常退出），同时记一条 `hook.denied` 事件，运行继续——回答不了
+  的闸门也算拒绝，所以坏掉的闸门不会放行任何调用；被拒绝的调用不会触发 `afterTool` 钩子。`--no-hooks`
   一个钩子都不跑。
 
 ## 写一个扩展

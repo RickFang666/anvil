@@ -118,6 +118,11 @@ prompt；运行的 `result.todos` 带着最终清单，`todo.updated` 事件会�
 替换掉的旧文件留作 `<file>.anvil-backup`，`anvil route <name> --restore` 再把它放回去。网关没有应答
 `/health` 与 `/v1/models` 时什么都不写；网关提供多个模型时命令会拒绝，直到 `--model` 指明其中一个；
 `--home <dir>` 可以改写另一个主目录。
+钩子现在可以拒绝一次工具调用：`.anvil/config.json` 里带 `"gate": true` 的 `beforeTool` 钩子，只要以非零
+退出、起不来或超时，就否决这次调用。工具根本不会执行，模型会收到 `refused by a hook:` 加上钩子打印的
+内容（没打印就写它为什么没能正常退出），同时记一条 `hook.denied` 事件，运行继续；回答不了的闸门也算
+拒绝，所以坏掉的闸门不会放行任何调用，被拒绝的调用也不会触发 `afterTool` 钩子。其余钩子仍然只观察，
+`afterTool` 或 `runFinished` 钩子上写 `gate` 会在读配置时被拒绝。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

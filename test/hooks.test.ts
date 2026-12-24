@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseConfig } from "@anvil/config";
 import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { parseHookConfigs, runHooks, selectHooks, type HookConfig } from "@anvil/hooks";
+import { firstDenial, parseHookConfigs, runHooks, selectHooks, type HookConfig } from "@anvil/hooks";
 import type { DomainEvent } from "@anvil/protocol";
 import { runPrompt } from "@anvil/server";
 
@@ -71,6 +71,19 @@ describe("a hooks setting", () => {
 		expect(() => parseHookConfigs([{ event: "runFinished", command: "x", nope: 1 }])).toThrow(/hook 1 has an unknown field "nope"/);
 		expect(() => parseHookConfigs([{ event: "afterTool", command: "x", tools: "write" }])).toThrow(/hook 1: "tools" must be a list of tool names/);
 		expect(() => parseHookConfigs([{ event: "afterTool", command: "x", timeoutSeconds: 0 }])).toThrow(/hook 1: "timeoutSeconds" must be a number above 0/);
+	});
+
+	it("takes a gate on a beforeTool hook only", () => {
+		expect(parseHookConfigs([{ event: "beforeTool", command: "guard", gate: true }])).toEqual([
+			{ event: "beforeTool", command: "guard", gate: true },
+		]);
+		expect(parseHookConfigs([{ event: "afterTool", command: "note", gate: false }])).toEqual([
+			{ event: "afterTool", command: "note", gate: false },
+		]);
+
+		expect(() => parseHookConfigs([{ event: "beforeTool", command: "x", gate: "yes" }])).toThrow(/hook 1: "gate" must be true or false/);
+		expect(() => parseHookConfigs([{ event: "afterTool", command: "x", gate: true }])).toThrow(/hook 1: "gate" is only for a beforeTool hook/);
+		expect(() => parseHookConfigs([{ event: "runFinished", command: "x", gate: true }])).toThrow(/hook 1: "gate" is only for a beforeTool hook/);
 	});
 
 	it("is read from a configuration file", () => {
@@ -221,6 +234,29 @@ describe("running a hook", () => {
 		expect(runs).toEqual([]);
 		await expect(readFile(record, "utf-8")).rejects.toThrow();
 	});
+
+	it("names the gate that refused and what it said", async () => {
+		const cwd = await scratch();
+		const quiet = await script(cwd, "quiet.cjs", "process.exit(4);");
+		const loud = await script(cwd, "loud.cjs", 'process.stdout.write("  no secrets in .env  "); process.exit(1);');
+
+		const runs = await runHooks({
+			hooks: [
+				{ event: "beforeTool", command: quiet },
+				{ event: "beforeTool", command: loud, gate: true },
+				{ event: "beforeTool", command: quiet, gate: true },
+			],
+			event: "beforeTool",
+			sessionId: "session-1",
+			cwd,
+			tool: "write",
+		});
+
+		expect(runs.map((run) => run.ok)).toEqual([false, false, false]);
+		expect(firstDenial(runs.slice(0, 1))).toBeUndefined();
+		expect(firstDenial(runs)).toMatchObject({ reason: "no secrets in .env", failure: "exited with code 1" });
+		expect(firstDenial(runs)?.hook.command).toBe(loud);
+	});
 });
 
 function sse(frames: string[]): Response {
@@ -250,9 +286,10 @@ function writeStream(): Response {
 	]);
 }
 
-async function startTestGateway(reply: (turns: number) => Response): Promise<string> {
+async function startTestGateway(reply: (turns: number) => Response, seen: unknown[] = []): Promise<string> {
 	const fetchFn: typeof globalThis.fetch = async (_input, init) => {
 		const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { role: string }[] };
+		seen.push(body);
 		const turns = (body.messages ?? []).filter((message) => message.role === "user").length;
 		return reply(turns);
 	};
@@ -273,8 +310,9 @@ async function startTestGateway(reply: (turns: number) => Response): Promise<str
 async function runWith(
 	hooks: false | HookConfig[],
 	reply: (turns: number) => Response = (turns) => (turns > 1 ? textStream("done") : writeStream()),
-): Promise<{ cwd: string; result: Awaited<ReturnType<typeof runPrompt>>; events: DomainEvent[] }> {
-	const gatewayUrl = await startTestGateway(reply);
+): Promise<{ cwd: string; result: Awaited<ReturnType<typeof runPrompt>>; events: DomainEvent[]; seen: unknown[] }> {
+	const seen: unknown[] = [];
+	const gatewayUrl = await startTestGateway(reply, seen);
 	const cwd = await scratch("anvil-hooks-run-");
 	const events: DomainEvent[] = [];
 	const result = await runPrompt({
@@ -292,7 +330,7 @@ async function runWith(
 		hooks,
 		onDomainEvent: (event) => events.push(event),
 	});
-	return { cwd, result, events };
+	return { cwd, result, events, seen };
 }
 
 describe("a run with hooks", () => {
@@ -347,5 +385,75 @@ describe("a run with hooks", () => {
 
 		expect(result.hookFailures).toEqual([]);
 		expect(events.some((event) => event.type === "hook.failed")).toBe(false);
+	}, 30_000);
+});
+
+describe("a run with a gate hook", () => {
+	it("refuses the call the gate turns down and tells the model why", async () => {
+		const scratchDir = await scratch();
+		const deny = await script(scratchDir, "deny.cjs", 'process.stdout.write("no secrets in .env"); process.exit(2);');
+
+		const { cwd, result, events, seen } = await runWith([{ event: "beforeTool", command: deny, gate: true }]);
+
+		expect(result.stopReason).toBe("stop");
+		expect(result.hookFailures).toEqual([]);
+		await expect(readFile(join(cwd, "hello.ts"), "utf-8")).rejects.toThrow();
+		expect(events.filter((event) => event.type === "hook.denied")).toMatchObject([
+			{ tool: "write", command: deny, reason: "no secrets in .env" },
+		]);
+		expect(events.some((event) => event.type === "hook.failed")).toBe(false);
+		expect(JSON.stringify(seen.at(-1))).toContain("refused by a hook: no secrets in .env");
+	}, 30_000);
+
+	it("lets the call through when the gate is happy", async () => {
+		const scratchDir = await scratch();
+		const allow = await script(scratchDir, "allow.cjs", 'process.stdout.write("fine");');
+
+		const { cwd, result, events } = await runWith([{ event: "beforeTool", command: allow, gate: true }]);
+
+		expect(result.stopReason).toBe("stop");
+		expect(await readFile(join(cwd, "hello.ts"), "utf-8")).toBe("hi");
+		expect(events.some((event) => event.type === "hook.denied")).toBe(false);
+	}, 30_000);
+
+	it("refuses the call when the gate cannot answer", async () => {
+		const scratchDir = await scratch();
+		const hang = await script(scratchDir, "hang.cjs", "setTimeout(() => {}, 60000);");
+
+		const { cwd, result, events } = await runWith([
+			{ event: "beforeTool", command: hang, gate: true, timeoutSeconds: 0.5 },
+		]);
+
+		expect(result.stopReason).toBe("stop");
+		expect(result.hookFailures).toEqual([]);
+		await expect(readFile(join(cwd, "hello.ts"), "utf-8")).rejects.toThrow();
+		expect(events.filter((event) => event.type === "hook.denied")).toMatchObject([
+			{ tool: "write", reason: "timed out after 0.5s" },
+		]);
+	}, 30_000);
+
+	it("gates the tools it names only", async () => {
+		const scratchDir = await scratch();
+		const deny = await script(scratchDir, "deny.cjs", "process.exit(2);");
+
+		const { cwd, result, events } = await runWith([
+			{ event: "beforeTool", command: deny, gate: true, tools: ["bash"] },
+		]);
+
+		expect(result.stopReason).toBe("stop");
+		expect(await readFile(join(cwd, "hello.ts"), "utf-8")).toBe("hi");
+		expect(events.some((event) => event.type === "hook.denied")).toBe(false);
+	}, 30_000);
+
+	it("still only observes when the hook is not a gate", async () => {
+		const scratchDir = await scratch();
+		const deny = await script(scratchDir, "deny.cjs", 'process.stdout.write("no secrets in .env"); process.exit(2);');
+
+		const { cwd, result, events } = await runWith([{ event: "beforeTool", command: deny }]);
+
+		expect(result.stopReason).toBe("stop");
+		expect(await readFile(join(cwd, "hello.ts"), "utf-8")).toBe("hi");
+		expect(result.hookFailures).toEqual(["beforeTool write: exited with code 2"]);
+		expect(events.some((event) => event.type === "hook.denied")).toBe(false);
 	}, 30_000);
 });

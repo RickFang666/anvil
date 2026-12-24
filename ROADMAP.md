@@ -155,6 +155,13 @@ it replaced as `<file>.anvil-backup`, and `anvil route <name> --restore` puts it
 written unless a gateway answers `/health` and `/v1/models`, a gateway that serves several models
 makes the command refuse until `--model` names one, and `--home <dir>` routes another home
 directory.
+A hook can now refuse a tool call: a `beforeTool` hook that carries `"gate": true` in
+`.anvil/config.json` turns the call down when it exits non-zero, cannot start or times out. The tool
+never runs, the model is told `refused by a hook:` with what the hook printed (or why it did not
+exit cleanly), a `hook.denied` event records it and the run goes on; a gate that cannot answer
+refuses, so a broken gate never lets a call through, and a refused call runs no `afterTool` hook.
+Every other hook still only observes, and `gate` on an `afterTool` or `runFinished` hook is refused
+when the configuration is read.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
