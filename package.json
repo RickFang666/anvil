@@ -41,6 +41,7 @@
 		"@anvil/skills": "workspace:*",
 		"@anvil/subagents": "workspace:*",
 		"@anvil/tools": "workspace:*",
+		"@anvil/todo": "workspace:*",
 		"@anvil/ui": "workspace:*",
 		"@anvil/web": "workspace:*",
 		"@anvil/worktrees": "workspace:*",

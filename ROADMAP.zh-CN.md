@@ -85,6 +85,11 @@ provider 的切换按目标账户提供的模型过闸门。
 一次运行现在可以看图片：`read` 遇到 `.png`、`.jpg`、`.jpeg`、`.gif` 或 `.webp` 时返回图片块而不是带行号的
 文字，上限 5 MB；`--image <file>`（可重复）把图片随 prompt 一起发出去。图片以 base64 内容块传输，所以
 每一种 wire 协议都能带上它，接管工作区的宿主则通过 `readBytes` 提供图片。
+一次运行现在可以自己维护一份待办清单：`todo_write` 工具一次调用替换整张清单（每一项是 `content` 加上
+`pending`、`in_progress` 或 `completed`，同时最多只能有一项在进行中），模型每改一次，运行就打一行。写清单
+算“读”，所以只读运行也可以列计划；续跑时会话里最后一次写的清单会从它的消息里读回来，再次放进 system
+prompt；运行的 `result.todos` 带着最终清单，`todo.updated` 事件会送到每个监听者，`--no-todos`
+（或 `.anvil/config.json` 里的 `"todos": false`）则把这个工具拿走。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

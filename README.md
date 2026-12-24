@@ -8,7 +8,7 @@ An agent kernel with a protocol-translating model gateway in front of it. This r
 vertical slice: a gateway that speaks all three client protocols, a self-written agent loop with six
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
 tool exposure, prompt cache breakpoints, a run budget, bounded retries, an interactive chat, an event
-log, project configuration, your own slash commands, memory, skills, code mode, extensions, lifecycle hooks, worktree
+log, project configuration, your own slash commands, a per-run todo list, memory, skills, code mode, extensions, lifecycle hooks, worktree
 delegation, permission modes, an opt-in OS sandbox and MCP in both directions.
 
 How it compares with Claude Code, Codex CLI, OpenCode, Gemini CLI, Aider, Goose, Crush, Amp, Hermes
@@ -242,6 +242,14 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   more. Images travel as base64 content blocks, so every wire protocol carries them, and a host
   that owns the workspace serves one through `readBytes`. A compaction summary and an export name
   an image rather than carrying its bytes.
+- **Todo list** (`packages/todo`) — a run can keep a checklist of its own. The `todo_write` tool
+  replaces the whole list in one call (each item is `content` plus `pending`, `in_progress` or
+  `completed`, and at most one item may be in progress), and the run prints a line as the model
+  changes it (`[todo] 2 of 3 left · in progress: port the parser`). Writing a list counts as a read,
+  so a `read-only` run may plan; the list survives a resume — the last one a session wrote is read
+  back out of its messages and put into the system prompt again — the run's `result.todos` carries
+  the final list, a `todo.updated` event reaches every listener, and `--no-todos` (or `"todos":
+  false` in `.anvil/config.json`) takes the tool away.
 - **Commands** (`packages/config/src/commands.ts`) — every `.md` file under a project's
   `.anvil/commands` is a slash command of its own: the file name is the name, the body is the prompt
   the turn runs, and `$ARGUMENTS` and `$1` to `$9` in it are replaced with what was typed after the
@@ -765,6 +773,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "research the release notes" --no-web
 # the run sees the pictures --image names, and any picture the read tool returns
 pnpm anvil run --cwd .tmp-m0 --prompt "what is wrong in this screenshot?" --image shot.png
 pnpm anvil run --cwd .tmp-m0 --prompt "compare these two" --image before.png --image after.png
+
+# the run keeps a checklist of its own and prints it as it changes; --no-todos takes the tool away
+pnpm anvil run --cwd .tmp-m0 --prompt "port the parser and make the tests pass"
+pnpm anvil run --cwd .tmp-m0 --prompt "port the parser" --no-todos
 ```
 
 Protocol translation, without the kernel:
@@ -795,6 +807,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/memory` | Project and user instructions, plus the `remember` tool and its notes file. |
 | `@anvil/skills` | Skill discovery, the system-prompt catalog, and the `skill` tool. |
 | `@anvil/subagents` | The subagent profiles a project defines: their front matter, their instructions, and the directory they live in. |
+| `@anvil/todo` | The `todo_write` tool, how a checklist is rendered, and the list a resumed session picks back up. |
 | `@anvil/jobs` | The runs a workspace left to work on their own: one record and one log per job, the detached start, and the stop that takes a job's children with it. |
 | `@anvil/codemode` | The `code` tool: a program that calls the run's tools from a worker thread. |
 | `@anvil/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |

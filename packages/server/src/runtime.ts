@@ -78,6 +78,7 @@ import {
 } from "@anvil/skills";
 import { loadSubagents, type SubagentProfile } from "@anvil/subagents";
 import { createWorkspace, createWorkspaceTools, errorMessage, type WorkspaceHost } from "@anvil/tools";
+import { createTodoTool, renderTodos, todosFromMessages, type TodoItem } from "@anvil/todo";
 import { createWebTools, type WebToolOptions } from "@anvil/web";
 import { gitCommonDir, repoRoot } from "@anvil/worktrees";
 import { createOrchestrationTools } from "./orchestration.ts";
@@ -148,6 +149,8 @@ export interface RunOptions {
 	web?: boolean | WebToolOptions;
 	/** The `code` tool, which runs a program against the run's tools. Default: on. */
 	codemode?: boolean;
+	/** The `todo_write` tool, which keeps the task list of the run. Default: on. */
+	todos?: boolean;
 	/** Which tools the request lists. Default: every MCP tool is deferred behind `tool_search`. */
 	deferTools?: DeferToolsOption;
 	/** Compact the transcript when it approaches the context window. Default: on. */
@@ -217,6 +220,8 @@ export interface RunResult {
 	extensionFailures: string[];
 	/** Names of the worktrees delegations created during the run. */
 	worktrees: string[];
+	/** The task list the run ended with; empty when the run kept none. */
+	todos: TodoItem[];
 	/** Names of the MCP servers whose tools joined the run. */
 	mcpServers: string[];
 	/** Names of the tools the request did not list: they sit behind `tool_search` and `tool_call`. */
@@ -406,6 +411,15 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	const sandbox = await planRunSandbox(sandboxMode, workspace.root, permissionMode);
 	const tools: AgentTool<any>[] = [...createWorkspaceTools(workspace, options.host, { sandbox })];
 	const promptSections: string[] = [options.systemPrompt ?? SYSTEM_PROMPT];
+	const todos: TodoItem[] = options.todos === false ? [] : todosFromMessages(session.messages());
+	if (options.todos !== false) {
+		tools.push(
+			createTodoTool(todos, (items) => {
+				session.emit({ type: "todo.updated", items: items.map((item) => ({ ...item })) });
+			}),
+		);
+		if (todos.length > 0) promptSections.push(`# Todo list\n\n${renderTodos(todos)}`);
+	}
 	const extensionFailures = new Set<string>();
 	const extensionHooks: ((event: AgentEvent) => void | Promise<void>)[] = [];
 
@@ -834,6 +848,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		extensions: extensionNames,
 		extensionFailures: [...extensionFailures],
 		worktrees,
+		todos,
 		mcpServers,
 		mcpFailures,
 		deferredTools,

@@ -43,6 +43,7 @@ export interface AnvilConfig {
 	/** Which search backend a run may ask, and how far a fetch may reach. */
 	web?: WebConfig;
 	codemode?: boolean;
+	todos?: boolean;
 	deferTools?: boolean;
 	delegate?: boolean;
 	mcp?: boolean;
@@ -99,6 +100,7 @@ const KINDS: Record<keyof AnvilConfig, Kind> = {
 	extensions: "boolean",
 	web: "web",
 	codemode: "boolean",
+	todos: "boolean",
 	deferTools: "boolean",
 	delegate: "boolean",
 	mcp: "boolean",

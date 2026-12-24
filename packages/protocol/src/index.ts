@@ -90,6 +90,10 @@ export type DomainEvent =
 	  })
 	| (DomainEventBase & { type: "tool.started"; tool: string; toolCallId: string })
 	| (DomainEventBase & {
+			type: "todo.updated";
+			items: { content: string; status: "pending" | "in_progress" | "completed" }[];
+	  })
+	| (DomainEventBase & {
 			type: "tool.finished";
 			tool: string;
 			toolCallId: string;

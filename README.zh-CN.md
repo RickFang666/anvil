@@ -6,7 +6,7 @@
 
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
 一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
-prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置、自定义斜杠命令，以及记忆、Skills、代码模式、扩展、
+prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置、自定义斜杠命令、每次运行的待办清单，以及记忆、Skills、代码模式、扩展、
 生命周期钩子、worktree 委派、权限模式、可选的操作系统沙箱与双向 MCP。
 
 它与 Claude Code、Codex CLI、OpenCode、Gemini CLI、Aider、Goose、Crush、Amp、Hermes Agent、T3 Code、
@@ -184,6 +184,12 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   直接看的图片块，而不是带行号的文字，上限 5 MB（超限会指名拒绝）；`--image <file>` 则把图片随 prompt
   一起发出去，重复这个参数可以发多张。图片以 base64 内容块传输，所以每一种 wire 协议都能带上它；接管
   工作区的宿主通过 `readBytes` 提供图片。压缩摘要与导出会写出图片的名字，而不会带上它的字节。
+- **待办清单**（`packages/todo`）—— 一次运行可以自己维护一份清单。`todo_write` 工具一次调用替换整张清单
+  （每一项是 `content` 加上 `pending`、`in_progress` 或 `completed`，同时最多只能有一项在进行中），模型每改
+  一次，运行就打一行（`[todo] 2 of 3 left · in progress: port the parser`）。写清单算“读”，所以 `read-only`
+  的运行也可以列计划；清单能跨续跑保留——会话里最后一次写的清单会从它的消息里读回来，再次放进 system
+  prompt——运行的 `result.todos` 带着最终清单，`todo.updated` 事件会送到每个监听者，`--no-todos`
+  （或 `.anvil/config.json` 里的 `"todos": false`）则把这个工具拿走。
 - **自定义命令**（`packages/config/src/commands.ts`）—— 项目 `.anvil/commands` 下每个 `.md` 文件就是一个
   斜杠命令：文件名就是命令名，正文就是这一轮要跑的 prompt，正文里的 `$ARGUMENTS` 与 `$1` 到 `$9` 会
   换成命令名后面敲的内容（正文没点名参数时，参数会追加在末尾）。front matter 可以写 `description`、
@@ -652,6 +658,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "research the release notes" --no-web
 # 一次运行能看见 --image 指名的图片，以及 read 工具返回的任何图片
 pnpm anvil run --cwd .tmp-m0 --prompt "what is wrong in this screenshot?" --image shot.png
 pnpm anvil run --cwd .tmp-m0 --prompt "compare these two" --image before.png --image after.png
+
+# 一次运行自己维护一份待办清单，并在清单变化时打印出来；--no-todos 会把这个工具拿走
+pnpm anvil run --cwd .tmp-m0 --prompt "port the parser and make the tests pass"
+pnpm anvil run --cwd .tmp-m0 --prompt "port the parser" --no-todos
 ```
 
 只验证协议转换，不启动内核：
@@ -682,6 +692,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/memory` | 项目与用户指令，以及 `remember` 工具和它的笔记文件。 |
 | `@anvil/skills` | skill 发现、system prompt 目录、`skill` 工具。 |
 | `@anvil/subagents` | 项目定义的子代理档案：front matter、指令正文，以及它们所在的目录。 |
+| `@anvil/todo` | `todo_write` 工具、清单如何渲染，以及续跑的会话如何把清单接回来。 |
 | `@anvil/jobs` | 工作区留在后台的运行：每个作业一份记录与一个日志、脱离终端的启动，以及连同子进程一起停掉作业。 |
 | `@anvil/codemode` | `code` 工具：在 worker 线程里调用本次运行工具的程序。 |
 | `@anvil/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |

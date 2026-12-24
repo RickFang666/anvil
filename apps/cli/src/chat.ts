@@ -7,8 +7,10 @@
 import { renderCommand, type PromptCommand } from "@anvil/config";
 import { checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import { type Approver, isPermissionMode } from "@anvil/policy";
+import type { DomainEvent } from "@anvil/protocol";
 import { runPrompt, type RunOptions, type RunResult } from "@anvil/server";
 import { createWorkspace, errorMessage } from "@anvil/tools";
+import { todoSummary } from "@anvil/todo";
 
 export interface ChatIO {
 	/** Lines the user submits, in order. The chat ends when the iterable ends. */
@@ -123,6 +125,12 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 			const answer = await readLine();
 			return answer !== undefined && /^(y|yes)$/i.test(answer.trim()) ? "allow" : "deny";
 		});
+
+	// Every turn reports what the run did; the todo list is the one thing worth a line of its own.
+	const onDomainEvent = (event: DomainEvent): void => {
+		options.onDomainEvent?.(event);
+		if (event.type === "todo.updated") io.write(`\n[todo] ${todoSummary(event.items)}\n`);
+	};
 
 	io.write("[anvil] chat: /help for commands, /exit to leave\n");
 	try {
@@ -247,6 +255,7 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 					prompt,
 					...(sessionId === undefined ? {} : { resume: sessionId }),
 					onApproval: approve,
+					onDomainEvent,
 					...(signal === undefined ? {} : { signal }),
 					onTextDelta: (delta) => io.write(delta),
 					onEvent: (event) => {

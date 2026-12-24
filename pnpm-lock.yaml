@@ -244,6 +244,9 @@ importers:
       '@anvil/subagents':
         specifier: workspace:*
         version: link:packages/subagents
+      '@anvil/todo':
+        specifier: workspace:*
+        version: link:packages/todo
       '@anvil/tools':
         specifier: workspace:*
         version: link:packages/tools
@@ -313,6 +316,9 @@ importers:
       '@anvil/subagents':
         specifier: workspace:*
         version: link:../../packages/subagents
+      '@anvil/todo':
+        specifier: workspace:*
+        version: link:../../packages/todo
       '@anvil/tools':
         specifier: workspace:*
         version: link:../../packages/tools
@@ -585,6 +591,9 @@ importers:
       '@anvil/subagents':
         specifier: workspace:*
         version: link:../subagents
+      '@anvil/todo':
+        specifier: workspace:*
+        version: link:../todo
       '@anvil/tools':
         specifier: workspace:*
         version: link:../tools
@@ -626,6 +635,21 @@ importers:
         version: link:../tools
 
   packages/subagents: {}
+
+  packages/todo:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
+      '@anvil/llm':
+        specifier: workspace:*
+        version: link:../llm
+      '@anvil/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@anvil/tools':
+        specifier: workspace:*
+        version: link:../tools
 
   packages/tools:
     dependencies:

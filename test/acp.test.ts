@@ -55,6 +55,7 @@ function result(overrides: Partial<RunResult> = {}): RunResult {
 		extensions: [],
 		extensionFailures: [],
 		worktrees: [],
+		todos: [],
 		mcpServers: [],
 		deferredTools: [],
 		mcpFailures: [],

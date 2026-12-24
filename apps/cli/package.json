@@ -28,6 +28,7 @@
 		"@anvil/session": "workspace:*",
 		"@anvil/subagents": "workspace:*",
 		"@anvil/tools": "workspace:*",
+		"@anvil/todo": "workspace:*",
 		"@anvil/ui": "workspace:*"
 	},
 	"files": [

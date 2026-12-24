@@ -110,6 +110,13 @@ A run can now see pictures: `read` returns a `.png`, `.jpg`, `.jpeg`, `.gif` or 
 image block instead of numbered lines, up to 5 MB, and `--image <file>` (repeatable) sends pictures
 with the prompt. Images travel as base64 content blocks through every wire protocol, and a host
 that owns the workspace serves one through `readBytes`.
+A run can now keep a checklist of its own: the `todo_write` tool replaces the whole list in one call
+(each item is `content` plus `pending`, `in_progress` or `completed`, and at most one item may be in
+progress), and the run prints a line as the model changes it. Writing a list counts as a read, so a
+read-only run may plan; the last list a session wrote is read back out of its messages on a resume and
+put into the system prompt again, the run's `result.todos` carries the final list, a `todo.updated`
+event reaches every listener, and `--no-todos` (or `"todos": false` in `.anvil/config.json`) takes the
+tool away.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

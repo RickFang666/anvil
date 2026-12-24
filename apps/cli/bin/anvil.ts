@@ -41,6 +41,7 @@ import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
 import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, transcriptUsage, watchDelegations, createSessionTools, type DelegationRecord, type TranscriptUsage } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools, readImageFile } from "@anvil/tools";
+import { todoSummary } from "@anvil/todo";
 
 const VERSION = "0.1.0";
 
@@ -58,7 +59,7 @@ Usage:
               [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat]
               [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
               [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
-              [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
+              [--no-codemode] [--no-todos] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
               [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp]
               [--no-checkpoints] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
@@ -77,7 +78,7 @@ Usage:
               [--model mock-anthropic]
               [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat] [--session-dir <dir>]
               [--resume <id|file>] [--title <text>] [--no-events] [--no-memory] [--no-skills]
-              [--no-extensions] [--no-codemode] [--no-compaction] [--context-window <tokens>]
+              [--no-extensions] [--no-codemode] [--no-todos] [--no-compaction] [--context-window <tokens>]
               [--keep-recent <tokens>] [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long]
               [--no-delegate] [--no-mcp] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
@@ -421,6 +422,7 @@ async function runOptionsOf(
 		extensions: off("no-extensions", config.extensions),
 		web: flags["no-web"] === "true" ? false : config.web,
 		codemode: off("no-codemode", config.codemode),
+		todos: off("no-todos", config.todos),
 		...(compaction === undefined ? {} : { compaction }),
 		deferTools: off("no-deferral", config.deferTools),
 		...(promptCache === undefined ? {} : { promptCache }),
@@ -444,6 +446,9 @@ async function runTurn(flags: Record<string, string>, repeated: Record<string, s
 		...(await runOptionsOf(flags, repeated)),
 		prompt,
 		onTextDelta: (delta) => process.stdout.write(delta),
+		onDomainEvent: (event) => {
+			if (event.type === "todo.updated") console.error(`[todo] ${todoSummary(event.items)}`);
+		},
 		onEvent: (event) => {
 			if (event.type === "tool_execution_start") console.error(`[tool] ${event.toolName}`);
 			if (event.type === "tool_execution_end" && event.isError) {
@@ -1088,6 +1093,8 @@ function describeEvent(event: DomainEvent): string {
 			return `attempt ${event.attempt} in ${event.delayMs}ms (${event.status === undefined ? event.reason : `HTTP ${event.status}`})`;
 		case "tool.started":
 			return `${event.tool} ${event.toolCallId}`;
+		case "todo.updated":
+			return todoSummary(event.items);
 		case "tool.finished":
 			return `${event.tool} ${event.isError ? "failed" : "ok"}${event.durationMs === undefined ? "" : ` ${event.durationMs}ms`}`;
 		case "policy.denied":
