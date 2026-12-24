@@ -143,7 +143,8 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `session/set_config_option`、`session/request_permission` 与 `session/cancel`。每段消息、思考、工具调用
   与用量报告都在 prompt 的响应之前送达客户端，工具调用带着它碰过的路径，权限询问给出本次允许、始终允许、
   拒绝与始终拒绝四种会话级选择，`session/cancel` 用 `cancelled` 而不是错误结束这一轮，`session/load`
-  会回放已保存会话的消息与工具调用。agent 自己在工作区里读写与执行，所以不声明 `fs` 与 `terminal` 方法。
+  会回放已保存会话的消息与工具调用。声明了 `fs.readTextFile`、`fs.writeTextFile` 或 `terminal` 的客户端
+  接管这些调用：读能看到编辑器未保存的缓冲区，写会落进它的历史，命令在它的终端里跑。
   线上的细节与 Zed 的配置项见 [docs/ACP.zh-CN.md](docs/ACP.zh-CN.md)。
 - **钩子**（`packages/hooks`）—— 围绕一次运行的生命周期执行的命令，写在 `.anvil/config.json` 的 `hooks` 里：
   `beforeTool` 与 `afterTool` 包住每次工具调用，`runFinished` 在运行结束（无论结果如何）时执行一次。
@@ -355,7 +356,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/schema` | JSON Schema 构造与校验。 |
 | `@anvil/llm` | 规范化的请求/响应/流结构、三种客户端协议、Gemini `generateContent` 与 Bedrock Converse 的线格式互转、适配层注册表、provider 预设、SSE、AWS 事件流读取、有界重试，以及内核调用的流函数。 |
 | `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
-| `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`。 |
+| `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`，每一个都可以改走接管文件与 shell 的宿主。 |
 | `@anvil/session` | 会话树、它的 JSONL 文件、事件日志、会话列表、会话搜索、Markdown 与 JSON 导出、会话导入，以及只读的会话工具。 |
 | `@anvil/checkpoints` | 每次 write 或 edit 即将改动的文件的副本，以及把它恢复原样的撤销。 |
 | `@anvil/compaction` | 会话何时必须收缩、从哪里切，以及交给摘要模型的手记请求。 |
@@ -369,7 +370,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
 | `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
-| `@anvil/acp` | Agent Client Protocol agent：换行分隔的 JSON-RPC 传输、v1 的报文形状，以及会话与权限处理。 |
+| `@anvil/acp` | Agent Client Protocol agent：换行分隔的 JSON-RPC 传输、v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |

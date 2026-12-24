@@ -51,7 +51,8 @@ stdio 上换行分隔的 JSON-RPC 2.0：一行一条消息，没有 `Content-Len
 
 agent 声明 `loadSession`、`promptCapabilities`（`image` 与 `audio` 为关，`embeddedContext` 为开）、
 `mcpCapabilities`（`http` 与 `sse` 为关）与 `sessionCapabilities.list`。它向客户端发起
-`session/request_permission`，并发送 `session/update`。
+`session/request_permission`，并发送 `session/update`；客户端若把自己的文件与终端交出来，还会收到
+`fs/read_text_file`、`fs/write_text_file` 与 `terminal/*` 请求。
 
 其余一律 `-32601`：`session/resume`、`session/close`、`session/delete`、`session/set_title`、
 `session/options`、`logout` 与 `auth/status` 都未实现；`authenticate` 是 `-32602`，因为没有声明任何
@@ -69,6 +70,23 @@ agent 声明 `loadSession`、`promptCapabilities`（`image` 与 `audio` 为关�
 
 客户端在 `mcpServers` 里传来的 stdio MCP 服务器会与项目 `.anvil/mcp.json` 里的服务器合并，同名时以
 客户端的为准。`http` 或 `sse` 条目会被忽略，并在 stderr 上记一行。
+
+## 文件与终端
+
+在 `initialize` 里声明了 `fs.readTextFile`、`fs.writeTextFile` 或 `terminal` 的客户端接管这些调用，
+agent 会向它请求，而不是碰本机的磁盘与 shell。一个都没声明的客户端，整次运行仍然完全在本地。
+
+| 工具 | 发给客户端的请求 | 为什么要这么做 |
+| --- | --- | --- |
+| `read`，以及 `edit` 的读那一半 | 带绝对路径的 `fs/read_text_file` | agent 能看到编辑器未保存的缓冲区 |
+| `write`，以及 `edit` 的写那一半 | 带完整新文本的 `fs/write_text_file` | 改动落进编辑器自己的历史 |
+| `bash` | `terminal/create`、`terminal/wait_for_exit`、`terminal/output`、`terminal/release` | 命令在编辑器的终端里跑 |
+
+工具超时或这一轮被取消、而客户端还没报出退出状态时，会发出 `terminal/kill`。`glob` 与 `grep` 仍然遍历
+本地目录树，因为客户端无法列举目录；被委派的运行不记录检查点：客户端自己保存了它写下的历史，本地副本
+只会还原出客户端从未有过的文本。worktree 里的子 agent 不管客户端提供什么都用本机。由于
+`terminal/create` 收的是程序与参数，shell 命令行会交给 agent 所在机器的 shell——`cmd.exe /d /s /c` 或
+`/bin/sh -c`。
 
 ## 更新
 
@@ -113,8 +131,6 @@ prompt 是内容块列表。文本、`resource_link` 与内嵌的 `resource` 块
 
 ## 未实现
 
-- **文件与终端委派。** agent 自己在工作区里读、写与执行，并把每次调用连同位置和文本一起报出来，所以它
-  既不声明也不调用 `fs` 与 `terminal` 方法。
 - **计划、子 agent、斜杠命令与会话标题**这些协议特性。
 - **第 2 版**仍是预览版；客户端要 v2 时拿到的是 v1。
 

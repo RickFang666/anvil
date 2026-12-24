@@ -189,8 +189,9 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   before the prompt's response, a tool call carries the paths it touches, a permission request
   offers allow once, always allow, reject and never allow for the session, `session/cancel` ends the
   turn with `cancelled` instead of an error, and `session/load` replays a stored session's messages
-  and tool calls. The agent reads, writes and runs in the workspace itself, so it advertises no
-  `fs` or `terminal` methods. [docs/ACP.md](docs/ACP.md) covers the wire details and the Zed
+  and tool calls. A client that advertises `fs.readTextFile`, `fs.writeTextFile` or `terminal` owns
+  those calls: reads see the editor's unsaved buffers, writes land in its history and commands run in
+  its terminal. [docs/ACP.md](docs/ACP.md) covers the wire details and the Zed
   settings entry.
 - **Hooks** (`packages/hooks`) — commands that run around a run's lifecycle, listed under `hooks` in
   `.anvil/config.json`: `beforeTool` and `afterTool` around every tool call, `runFinished` once the
@@ -406,7 +407,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/schema` | JSON Schema builders and validation. |
 | `@anvil/llm` | Canonical request/response/stream shapes, wire translators for the three client protocols, Gemini `generateContent` and Bedrock Converse, the adapter registry, provider presets, the price catalog, SSE, the AWS event stream reader, bounded retries, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
-| `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`. |
+| `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`, each of them able to go through a host that owns the files and the shell. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, session listing, session search, the Markdown and JSON exports, session import, and the read-only session tools. |
 | `@anvil/checkpoints` | A copy of every file a write or an edit is about to change, and the undo that puts it back. |
 | `@anvil/compaction` | When a transcript has to shrink, where to cut it, and the handoff note the summarizer is asked for. |
@@ -420,7 +421,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
 | `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, and the doctor checks. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
-| `@anvil/acp` | The Agent Client Protocol agent: the newline-delimited JSON-RPC transport, the v1 shapes, and the session and permission handlers. |
+| `@anvil/acp` | The Agent Client Protocol agent: the newline-delimited JSON-RPC transport, the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |

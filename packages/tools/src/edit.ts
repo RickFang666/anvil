@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import type { AgentTool } from "@anvil/agent-core";
 import { arr, obj, str } from "@anvil/schema";
+import type { WorkspaceHost } from "./host.ts";
 import { errorMessage, errorResult, textResult } from "./result.ts";
 import { splitBom } from "./text.ts";
 import {
@@ -26,7 +27,10 @@ export interface EditDetails {
 	firstChangedLine?: number;
 }
 
-export function createEditTool(workspace: Workspace): AgentTool<typeof parameters, EditDetails> {
+export function createEditTool(
+	workspace: Workspace,
+	host?: WorkspaceHost,
+): AgentTool<typeof parameters, EditDetails> {
 	return {
 		name: "edit",
 		label: "Edit",
@@ -38,7 +42,11 @@ export function createEditTool(workspace: Workspace): AgentTool<typeof parameter
 				const absolutePath = workspace.assertInside(params.path);
 				const shown = workspace.relative(absolutePath);
 				return await withFileMutationQueue(absolutePath, async () => {
-					const { bom, text } = splitBom(await readFile(absolutePath, "utf-8"));
+					const original =
+						host?.readText === undefined
+							? await readFile(absolutePath, "utf-8")
+							: await host.readText(absolutePath);
+					const { bom, text } = splitBom(original);
 					const usesCrlf = text.includes("\r\n");
 					const { baseContent, newContent, replacements } = applyEditsToNormalizedContent(
 						normalizeToLF(text),
@@ -46,7 +54,9 @@ export function createEditTool(workspace: Workspace): AgentTool<typeof parameter
 						shown,
 					);
 					const { diff, patch, firstChangedLine } = generateEditDiff(shown, baseContent, newContent, replacements);
-					await writeFile(absolutePath, bom + (usesCrlf ? newContent.replaceAll("\n", "\r\n") : newContent), "utf-8");
+					const content = bom + (usesCrlf ? newContent.replaceAll("\n", "\r\n") : newContent);
+					if (host?.writeText === undefined) await writeFile(absolutePath, content, "utf-8");
+					else await host.writeText(absolutePath, content);
 					return textResult(`Edited ${shown} (${params.edits.length} edit(s)).\n${diff}`, {
 						path: shown,
 						diff,

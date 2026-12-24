@@ -54,7 +54,8 @@ the stream, whatever the agent still waits for is rejected.
 
 The agent advertises `loadSession`, `promptCapabilities` (`image` and `audio` off, `embeddedContext`
 on), `mcpCapabilities` (`http` and `sse` off) and `sessionCapabilities.list`. It asks the client for
-`session/request_permission` and sends `session/update`.
+`session/request_permission` and sends `session/update`; a client that offers its own files and
+terminal gets `fs/read_text_file`, `fs/write_text_file` and `terminal/*` requests as well.
 
 Anything else is `-32601`: `session/resume`, `session/close`, `session/delete`, `session/set_title`,
 `session/options`, `logout` and `auth/status` are not implemented, and `authenticate` is `-32602`
@@ -75,6 +76,26 @@ response. `session/list` reports the sessions of a workspace and does not pagina
 The stdio MCP servers a client passes in `mcpServers` join the servers of the project's
 `.anvil/mcp.json`, and a client server replaces a project server of the same name. An `http` or `sse`
 entry is ignored, with a line on stderr.
+
+## Files and terminal
+
+A client that advertises `fs.readTextFile`, `fs.writeTextFile` or `terminal` in `initialize` owns
+those calls, and the agent asks it instead of touching this machine's disk and shell. A client that
+advertises none of them keeps the run entirely local.
+
+| The tool | Reaches the client as | Why it matters |
+| --- | --- | --- |
+| `read`, and the read half of `edit` | `fs/read_text_file` with the absolute path | the agent sees the editor's unsaved buffer |
+| `write`, and the write half of `edit` | `fs/write_text_file` with the whole new text | the change lands in the editor's own history |
+| `bash` | `terminal/create`, `terminal/wait_for_exit`, `terminal/output`, `terminal/release` | the command runs in the editor's terminal |
+
+`terminal/kill` goes out when the tool's timeout or a cancelled turn ends the command before the
+client reports an exit. `glob` and `grep` keep walking the local tree, because a client cannot list
+one, and a delegated run records no checkpoints: the client keeps its own history of what it wrote,
+so a local copy could only restore text the client never had. A sub-agent in a worktree works on
+this machine whatever the client offers. Since `terminal/create` takes a program and its arguments,
+a shell command line runs through the shell of the machine the agent runs on — `cmd.exe /d /s /c` or
+`/bin/sh -c`.
 
 ## Updates
 
@@ -123,9 +144,6 @@ cancelled turn is never answered with a JSON-RPC error.
 
 ## Not implemented
 
-- **File and terminal delegation.** The agent reads, writes and runs in the workspace itself and
-  reports each call with its locations and text, so it advertises no `fs` or `terminal` methods and
-  calls none.
 - **Plans, sub-agents, slash commands and session titles** as protocol features.
 - **Version 2**, which is still a preview; a client that asks for it gets version 1.
 

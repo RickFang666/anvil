@@ -334,6 +334,9 @@ importers:
       '@anvil/session':
         specifier: workspace:*
         version: link:../session
+      '@anvil/tools':
+        specifier: workspace:*
+        version: link:../tools
 
   packages/agent-core:
     dependencies:

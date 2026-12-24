@@ -32,6 +32,7 @@ import {
 	RESOURCE_NOT_FOUND,
 	TURN_IN_FLIGHT,
 } from "./connection.ts";
+import { createClientHost } from "./host.ts";
 import {
 	ACP_PROTOCOL_VERSION,
 	type AcpClientCapabilities,
@@ -400,9 +401,11 @@ export function createAcpAgent(options: AcpAgentOptions): AcpHandlers {
 		session.turn = turn;
 		try {
 			const mcp = await mcpOptionOf(session);
+			const host = createClientHost(connection, session.id, capabilities);
 			const result = await runner({
 				...run,
 				...mcp,
+				...(host === undefined ? {} : { host }),
 				cwd: session.cwd,
 				sessionDir: session.dir,
 				resume: session.id,

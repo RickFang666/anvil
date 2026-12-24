@@ -64,7 +64,7 @@ import {
 	type DiscoverSkillsOptions,
 	renderSkillCatalog,
 } from "@anvil/skills";
-import { createWorkspace, createWorkspaceTools, errorMessage } from "@anvil/tools";
+import { createWorkspace, createWorkspaceTools, errorMessage, type WorkspaceHost } from "@anvil/tools";
 import { repoRoot } from "@anvil/worktrees";
 import { createOrchestrationTools } from "./orchestration.ts";
 
@@ -147,6 +147,8 @@ export interface RunOptions {
 	delegate?: boolean;
 	/** Record a checkpoint before every write and edit, so the run can be undone. Default: on. */
 	checkpoints?: boolean;
+	/** Who owns the workspace's files and shell, when it is not this process. */
+	host?: WorkspaceHost;
 	/** Send a provider request again when the provider rate limits or fails. Default: on. */
 	retry?: boolean | { maxRetries?: number; maxRetryDelayMs?: number };
 	/** Commands that run around every tool call and once the run is over. Default: none. */
@@ -346,7 +348,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		});
 
 	const workspace = createWorkspace(options.cwd);
-	const tools: AgentTool<any>[] = [...createWorkspaceTools(workspace)];
+	const tools: AgentTool<any>[] = [...createWorkspaceTools(workspace, options.host)];
 	const promptSections: string[] = [options.systemPrompt ?? SYSTEM_PROMPT];
 	const extensionFailures = new Set<string>();
 	const extensionHooks: ((event: AgentEvent) => void | Promise<void>)[] = [];
@@ -483,9 +485,10 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	}
 
 	// Checkpointing wraps the tools before the policy gate, so a call the policy refuses leaves no
-	// checkpoint behind.
+	// checkpoint behind. A host that owns the files keeps its own history, and a local copy would
+	// not match what it wrote.
 	let checkpointCount = 0;
-	if (options.checkpoints !== false) {
+	if (options.checkpoints !== false && options.host?.writeText === undefined) {
 		const store = createCheckpointStore(checkpointDir(options.cwd, session.id), workspace);
 		for (const [index, tool] of tools.entries()) {
 			if (!CHECKPOINTED_TOOLS.has(tool.name)) continue;

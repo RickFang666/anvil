@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { AgentTool } from "@anvil/agent-core";
 import { obj, str } from "@anvil/schema";
+import type { WorkspaceHost } from "./host.ts";
 import { errorMessage, errorResult, textResult } from "./result.ts";
 import { withFileMutationQueue } from "./vendor/file-mutation-queue.ts";
 import { pathExists } from "./vendor/path-utils.ts";
@@ -18,7 +19,10 @@ export interface WriteDetails {
 	created: boolean;
 }
 
-export function createWriteTool(workspace: Workspace): AgentTool<typeof parameters, WriteDetails> {
+export function createWriteTool(
+	workspace: Workspace,
+	host?: WorkspaceHost,
+): AgentTool<typeof parameters, WriteDetails> {
 	return {
 		name: "write",
 		label: "Write",
@@ -30,8 +34,12 @@ export function createWriteTool(workspace: Workspace): AgentTool<typeof paramete
 				const shown = workspace.relative(absolutePath);
 				return await withFileMutationQueue(absolutePath, async () => {
 					const created = !(await pathExists(absolutePath));
-					await mkdir(dirname(absolutePath), { recursive: true });
-					await writeFile(absolutePath, params.content, "utf-8");
+					if (host?.writeText !== undefined) {
+						await host.writeText(absolutePath, params.content);
+					} else {
+						await mkdir(dirname(absolutePath), { recursive: true });
+						await writeFile(absolutePath, params.content, "utf-8");
+					}
 					const bytes = Buffer.byteLength(params.content, "utf-8");
 					return textResult(`${created ? "Created" : "Overwrote"} ${shown} (${bytes} bytes).`, {
 						path: shown,

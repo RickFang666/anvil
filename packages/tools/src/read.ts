@@ -1,6 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import type { AgentTool } from "@anvil/agent-core";
 import { int, obj, opt, str } from "@anvil/schema";
+import type { WorkspaceHost } from "./host.ts";
 import { errorMessage, errorResult, textResult } from "./result.ts";
 import { splitBom } from "./text.ts";
 import { truncateHead } from "./vendor/truncate.ts";
@@ -19,7 +20,10 @@ export interface ReadDetails {
 	truncated: boolean;
 }
 
-export function createReadTool(workspace: Workspace): AgentTool<typeof parameters, ReadDetails> {
+export function createReadTool(
+	workspace: Workspace,
+	host?: WorkspaceHost,
+): AgentTool<typeof parameters, ReadDetails> {
 	return {
 		name: "read",
 		label: "Read",
@@ -29,17 +33,22 @@ export function createReadTool(workspace: Workspace): AgentTool<typeof parameter
 			try {
 				const absolutePath = workspace.assertInside(params.path);
 				const shown = workspace.relative(absolutePath);
-				const stats = await stat(absolutePath);
-				if (stats.isDirectory()) {
-					return errorResult(`${shown} is a directory, not a file.`, {
-						path: shown,
-						totalLines: 0,
-						returnedLines: 0,
-						truncated: false,
-					});
+				let text: string;
+				if (host?.readText !== undefined) {
+					text = await host.readText(absolutePath);
+				} else {
+					const stats = await stat(absolutePath);
+					if (stats.isDirectory()) {
+						return errorResult(`${shown} is a directory, not a file.`, {
+							path: shown,
+							totalLines: 0,
+							returnedLines: 0,
+							truncated: false,
+						});
+					}
+					text = await readFile(absolutePath, "utf-8");
 				}
-				const { text } = splitBom(await readFile(absolutePath, "utf-8"));
-				const lines = text.split(/\r?\n/);
+				const lines = splitBom(text).text.split(/\r?\n/);
 				if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
 				const start = (params.offset ?? 1) - 1;
 				const end = params.limit === undefined ? lines.length : start + params.limit;

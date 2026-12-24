@@ -1,7 +1,8 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import type { AgentTool } from "@anvil/agent-core";
+import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
 import { int, obj, opt, str } from "@anvil/schema";
-import { errorResult, textResult } from "./result.ts";
+import type { HostCommandResult, WorkspaceHost } from "./host.ts";
+import { errorMessage, errorResult, textResult } from "./result.ts";
 import { truncateTail } from "./vendor/truncate.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -32,7 +33,35 @@ function killTree(child: ChildProcess): void {
 	child.kill("SIGKILL");
 }
 
-export function createBashTool(workspace: Workspace): AgentTool<typeof parameters, BashDetails> {
+/** The tool result of a finished command, wherever it ran. */
+function bashResult(
+	command: string,
+	timeoutMs: number,
+	outcome: HostCommandResult & { spawnError?: string },
+): AgentToolResult<BashDetails> {
+	const combined = [outcome.stdout, outcome.stderr].filter((part) => part.length > 0).join("\n");
+	const tail = truncateTail(combined, { maxBytes: MAX_OUTPUT_BYTES });
+	const header = [
+		`exit code: ${outcome.exitCode ?? "null"}`,
+		...(outcome.signal === null ? [] : [`signal: ${outcome.signal}`]),
+		...(outcome.timedOut ? [`timed out after ${timeoutMs}ms`] : []),
+		...(outcome.spawnError === undefined ? [] : [`error: ${outcome.spawnError}`]),
+	].join(", ");
+	const details: BashDetails = {
+		command,
+		exitCode: outcome.exitCode,
+		signal: outcome.signal,
+		timedOut: outcome.timedOut,
+		truncated: tail.truncated,
+	};
+	const body = tail.content.length > 0 ? `${header}\n${tail.content}` : header;
+	return outcome.exitCode === 0 && !outcome.timedOut ? textResult(body, details) : errorResult(body, details);
+}
+
+export function createBashTool(
+	workspace: Workspace,
+	host?: WorkspaceHost,
+): AgentTool<typeof parameters, BashDetails> {
 	return {
 		name: "bash",
 		label: "Bash",
@@ -41,6 +70,28 @@ export function createBashTool(workspace: Workspace): AgentTool<typeof parameter
 		executionMode: "sequential",
 		async execute(_toolCallId, params, signal) {
 			const timeoutMs = params.timeout ?? DEFAULT_TIMEOUT_MS;
+			if (host?.run !== undefined) {
+				try {
+					return bashResult(
+						params.command,
+						timeoutMs,
+						await host.run({
+							command: params.command,
+							cwd: workspace.root,
+							timeoutMs,
+							...(signal === undefined ? {} : { signal }),
+						}),
+					);
+				} catch (error) {
+					return errorResult(`Could not run ${params.command}: ${errorMessage(error)}`, {
+						command: params.command,
+						exitCode: null,
+						signal: null,
+						timedOut: false,
+						truncated: false,
+					});
+				}
+			}
 			return await new Promise((resolve) => {
 				const child = spawn(params.command, { shell: true, cwd: workspace.root, windowsHide: true });
 				let stdout = "";
@@ -70,23 +121,16 @@ export function createBashTool(workspace: Workspace): AgentTool<typeof parameter
 					settled = true;
 					clearTimeout(timer);
 					signal?.removeEventListener("abort", onAbort);
-					const combined = [stdout, stderr].filter((part) => part.length > 0).join("\n");
-					const tail = truncateTail(combined, { maxBytes: MAX_OUTPUT_BYTES });
-					const header = [
-						`exit code: ${exitCode ?? "null"}`,
-						...(exitSignal === null ? [] : [`signal: ${exitSignal}`]),
-						...(timedOut ? [`timed out after ${timeoutMs}ms`] : []),
-						...(spawnError === undefined ? [] : [`error: ${spawnError}`]),
-					].join(", ");
-					const details: BashDetails = {
-						command: params.command,
-						exitCode,
-						signal: exitSignal,
-						timedOut,
-						truncated: tail.truncated,
-					};
-					const body = tail.content.length > 0 ? `${header}\n${tail.content}` : header;
-					resolve(exitCode === 0 && !timedOut ? textResult(body, details) : errorResult(body, details));
+					resolve(
+						bashResult(params.command, timeoutMs, {
+							stdout,
+							stderr,
+							exitCode,
+							signal: exitSignal,
+							timedOut,
+							...(spawnError === undefined ? {} : { spawnError }),
+						}),
+					);
 				};
 
 				child.on("error", (error) => {
