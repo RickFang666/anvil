@@ -12,8 +12,9 @@ workspace tools, the session tree with resume, fork and an event log, workspace 
 undo, automatic compaction, deferred tool exposure, prompt cache breakpoints, a run budget, bounded
 client retries, memory, skills, code mode, extensions, lifecycle hooks, worktree delegation, permission
 modes, MCP in both directions, project configuration with `anvil init` and `anvil doctor`, provider
-presets, the interactive `anvil chat`, the local web UI (`anvil ui`), and `anvil export`
-(Markdown transcript, or entries and events as JSON). [README.md](README.md) describes each of them.
+presets, the interactive `anvil chat`, the local web UI (`anvil ui`), `anvil export`
+(Markdown transcript, or entries and events as JSON), and `anvil diff` (every path a session
+changed, as a unified diff). [README.md](README.md) describes each of them.
 
 ## Next
 

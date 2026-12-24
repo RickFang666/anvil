@@ -325,6 +325,13 @@ importers:
       '@anvil/tools':
         specifier: workspace:*
         version: link:../tools
+      diff:
+        specifier: 8.0.4
+        version: 8.0.4
+    devDependencies:
+      '@types/diff':
+        specifier: 8.0.0
+        version: 8.0.0
 
   packages/codemode:
     dependencies:

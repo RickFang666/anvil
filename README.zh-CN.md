@@ -60,8 +60,10 @@ prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日�
 - **检查点**（`packages/checkpoints`）—— `write` 或 `edit` 改动文件之前，文件原样会被复制到
   `.anvil/checkpoints/<sessionId>/`，并向该会话的 `index.jsonl` 追加一行，于是一次运行不必靠 git 也能撤销。
   包装层位于策略闸门之前，被策略拒绝的调用不会留下任何东西；id 逐个发放，并行的工具调用不会撞号。
-  `anvil checkpoints` 列出某个会话记录了什么，`anvil undo [--id <n>]` 把文件恢复原样（或删除运行新建的
-  文件），`anvil chat` 里的 `/undo` 做同一件事，`--no-checkpoints` 则完全不记录。
+  `anvil checkpoints` 列出某个会话记录了什么，`anvil diff` 把该会话改动过的每个路径打印成统一 diff，
+  基准是会话第一次给它打检查点之前的样子（`--json` 输出同样的内容但结构化），`anvil undo [--id <n>]`
+  把文件恢复原样（或删除运行新建的文件），`anvil chat` 里的 `/undo` 做同一件事，`--no-checkpoints`
+  则完全不记录。
 - **自动压缩**（`packages/compaction`）—— 一轮结束时会话超出模型上下文窗口时，最早的若干个完整轮次会被一条
   摘要条目替换，运行从摘要继续。切点永远落在 user 消息上，工具调用不会丢掉自己的结果，原始条目全部留在
   会话文件里。`--context-window <tokens>` 指定本次运行据以规划的窗口，`--keep-recent <tokens>` 指定
@@ -216,6 +218,7 @@ pnpm anvil export <session-id> --cwd .tmp-m0 --json
 
 # 上一次运行改了什么，以及把其中一个文件恢复原样
 pnpm anvil checkpoints --cwd .tmp-m0
+pnpm anvil diff --cwd .tmp-m0
 pnpm anvil undo --cwd .tmp-m0 --id 1
 
 # 窗口足够小且不保留近期原文时就会压缩：旧的轮次变成一条摘要条目
@@ -275,7 +278,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil events`、`anvil export`、`anvil checkpoints`、`anvil undo`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil events`、`anvil export`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 参与贡献
 

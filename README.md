@@ -78,9 +78,11 @@ delegation, permission modes and MCP in both directions.
   as it was is copied into `.anvil/checkpoints/<sessionId>/` and one line is appended to the
   session's `index.jsonl`, so a run can be undone without git. The wrapper sits before the policy
   gate, so a call the policy refuses leaves nothing behind, and ids are handed out one at a time, so
-  parallel tool calls cannot collide. `anvil checkpoints` lists what a session recorded, `anvil
-  undo [--id <n>]` puts a file back (or removes one the run created), `/undo` does the same inside
-  `anvil chat`, and `--no-checkpoints` records nothing.
+  parallel tool calls cannot collide. `anvil checkpoints` lists what a session recorded, `anvil diff`
+  prints every path the session changed as a unified diff against the file as it was before the
+  session's first checkpoint of it (`--json` for the same thing as data), `anvil undo [--id <n>]`
+  puts a file back (or removes one the run created), `/undo` does the same inside `anvil chat`, and
+  `--no-checkpoints` records nothing.
 - **Automatic compaction** (`packages/compaction`) — when a turn ends and the transcript no longer
   fits the model's context window, the oldest whole turns are replaced by one summary entry and the
   run continues from it. The cut always lands on a user message, so no tool call loses its result,
@@ -255,6 +257,7 @@ pnpm anvil export <session-id> --cwd .tmp-m0 --json
 
 # what the last run changed, and putting one file back the way it was
 pnpm anvil checkpoints --cwd .tmp-m0
+pnpm anvil diff --cwd .tmp-m0
 pnpm anvil undo --cwd .tmp-m0 --id 1
 
 # a tiny window with no recent tail kept forces a compaction: the old turns become one summary entry
@@ -314,7 +317,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts, routing, failover, protocol translation, and the model-switch gate. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil events`, `anvil export`, `anvil checkpoints`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil events`, `anvil export`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Contributing
 

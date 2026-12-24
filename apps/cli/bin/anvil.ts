@@ -3,7 +3,7 @@ import { createInterface } from "node:readline";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor } from "@anvil/config";
-import { type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
+import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import { defaultAccounts, startGateway } from "@anvil/gateway";
 import { isWireProtocol, PROVIDER_PRESETS, providerPreset } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
@@ -48,6 +48,7 @@ Usage:
   anvil export <id|file> [--cwd <dir>] [--session-dir <dir>] [--format markdown|json] [--json]
               [--entry <id>] [--no-events] [--out <file>]
   anvil checkpoints [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--json]
+  anvil diff [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--json]
   anvil undo [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--id <n>]
   anvil ui [--cwd <dir>] [--port 8788] [--host 127.0.0.1] [--gateway http://127.0.0.1:8787]
           [--provider <id>] [--model mock-anthropic] [--permission read-only|approval-required|auto-edit|full-access]
@@ -365,6 +366,29 @@ async function checkpointsCommand(flags: Record<string, string>): Promise<void> 
 	console.log(`\n${found.length} checkpoint(s) in ${store.dir}`);
 }
 
+/** What a session changed, as a unified diff of every checkpointed path against the file as it is now. */
+async function diffCommand(flags: Record<string, string>): Promise<void> {
+	const store = await checkpointStoreOf(flags);
+	const diffs = await diffCheckpoints(store, createWorkspace(resolve(flags.cwd ?? process.cwd())));
+	if (flags.json === "true") {
+		console.log(JSON.stringify(diffs, null, 2));
+		return;
+	}
+	if (diffs.length === 0) {
+		console.log(`no changes in ${store.dir}`);
+		return;
+	}
+	for (const entry of diffs) {
+		const state = entry.created ? "  (created)" : entry.deleted ? "  (deleted)" : "";
+		console.log(`${entry.path}  +${entry.added} -${entry.removed}${state}`);
+	}
+	console.log("");
+	for (const entry of diffs) console.log(entry.patch.trimEnd());
+	const added = diffs.reduce((total, entry) => total + entry.added, 0);
+	const removed = diffs.reduce((total, entry) => total + entry.removed, 0);
+	console.log(`\n${diffs.length} file(s) changed, +${added} -${removed}`);
+}
+
 /** Put a file back the way a run found it. */
 async function undoCommand(flags: Record<string, string>): Promise<void> {
 	const store = await checkpointStoreOf(flags);
@@ -550,6 +574,8 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await exportCommand(flags, positionals);
 } else if (command === "checkpoints") {
 	await checkpointsCommand(flags);
+} else if (command === "diff") {
+	await diffCommand(flags);
 } else if (command === "undo") {
 	await undoCommand(flags);
 } else if (command === "ui") {

@@ -12,6 +12,10 @@
 	},
 	"dependencies": {
 		"@anvil/agent-core": "workspace:*",
-		"@anvil/tools": "workspace:*"
+		"@anvil/tools": "workspace:*",
+		"diff": "8.0.4"
+	},
+	"devDependencies": {
+		"@types/diff": "8.0.0"
 	}
 }
