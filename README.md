@@ -11,6 +11,10 @@ tool exposure, prompt cache breakpoints, a run budget, bounded retries, an inter
 log, project configuration, memory, skills, code mode, extensions, lifecycle hooks, worktree
 delegation, permission modes and MCP in both directions.
 
+How it compares with Claude Code, Codex CLI, OpenCode, Gemini CLI, Aider, Goose, Crush, Amp, Hermes
+Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is still behind:
+[docs/COMPARISON.md](docs/COMPARISON.md).
+
 ## What works today
 
 - **Chat** (`apps/cli`) — `anvil chat` keeps one session open and runs one turn per submitted line,

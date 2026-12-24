@@ -9,6 +9,10 @@
 prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置，以及记忆、Skills、代码模式、扩展、
 生命周期钩子、worktree 委派、权限模式与双向 MCP。
 
+它与 Claude Code、Codex CLI、OpenCode、Gemini CLI、Aider、Goose、Crush、Amp、Hermes Agent、T3 Code、
+pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/COMPARISON.zh-CN.md)，Anvil 落后在
+哪些地方也写在那一页里。
+
 ## 目前可用的能力
 
 - **交互式会话**（`apps/cli`）—— `anvil chat` 让一个会话保持打开，每提交一行就跑一轮，工具、记忆、Skills、
