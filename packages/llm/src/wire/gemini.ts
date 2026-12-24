@@ -38,6 +38,8 @@ export interface GeminiRequest {
 	tools?: { functionDeclarations: { name: string; description: string; parameters: object }[] }[];
 	toolConfig?: { functionCallingConfig: { mode: "AUTO" | "ANY" | "NONE"; allowedFunctionNames?: string[] } };
 	generationConfig?: { maxOutputTokens?: number; temperature?: number; stopSequences?: string[] };
+	/** A context cache the request reads its prefix from, named as the API names it. */
+	cachedContent?: string;
 }
 
 /** Finish reasons that mean Gemini refused or could not produce the answer. */
@@ -145,6 +147,9 @@ export function toGeminiRequest(request: CanonicalRequest): GeminiRequest {
 				}),
 		...(request.toolChoice === undefined ? {} : { toolConfig: toolConfigOf(request.toolChoice) }),
 		...(Object.keys(generationConfig).length === 0 ? {} : { generationConfig }),
+		...(request.providerOptions?.gemini?.cachedContent === undefined
+			? {}
+			: { cachedContent: request.providerOptions.gemini.cachedContent }),
 	};
 }
 

@@ -18,7 +18,7 @@ import type {
 import { mergeClientIdentity, ANVIL_ATTRIBUTION, getIdentityHeaders } from "../identity.ts";
 import { AssistantMessageEventStream as EventStream } from "../vendor/event-stream.ts";
 import { ToolCallArgumentsStream } from "../vendor/streaming-json.ts";
-import { transcriptToCanonical, type CanonicalRequest, type CanonicalStreamEvent, type CanonicalUsage } from "../canonical.ts";
+import { transcriptToCanonical, type CanonicalProviderOptions, type CanonicalRequest, type CanonicalStreamEvent, type CanonicalUsage } from "../canonical.ts";
 import {
 	DEFAULT_MAX_RETRIES,
 	isRetryableError,
@@ -43,6 +43,8 @@ export interface StreamFnOptions {
 	auth?: WireAuth;
 	/** Headers merged into every request. */
 	headers?: Record<string, string>;
+	/** Settings of the upstream's own protocol; the protocols that lack them ignore them. */
+	providerOptions?: CanonicalProviderOptions;
 }
 
 /** Structurally the agent loop's `StreamFn`, without depending on the package that declares it. */
@@ -83,6 +85,7 @@ async function run(
 			...(streamOptions?.temperature === undefined ? {} : { temperature: streamOptions.temperature }),
 			...(streamOptions?.reasoning === undefined ? {} : { reasoning: streamOptions.reasoning }),
 			...(streamOptions?.toolChoice === undefined ? {} : { toolChoice: streamOptions.toolChoice }),
+			...(options.providerOptions === undefined ? {} : { providerOptions: options.providerOptions }),
 		});
 		const fetchFn = streamOptions?.fetch ?? globalThis.fetch;
 		const sent = await send(

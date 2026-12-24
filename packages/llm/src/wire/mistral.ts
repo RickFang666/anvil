@@ -47,6 +47,9 @@ export interface MistralRequest {
 	max_tokens?: number;
 	temperature?: number;
 	stop?: string[];
+	safe_prompt?: boolean;
+	random_seed?: number;
+	parallel_tool_calls?: boolean;
 	stream: boolean;
 }
 
@@ -168,6 +171,7 @@ export function toMistralRequest(request: CanonicalRequest): MistralRequest {
 	}
 	if (systemParts.length > 0) messages.unshift({ role: "system", content: systemParts.join("\n\n") });
 	const tools = request.tools ?? [];
+	const options = request.providerOptions?.mistral;
 	return {
 		model: request.model,
 		messages,
@@ -187,6 +191,9 @@ export function toMistralRequest(request: CanonicalRequest): MistralRequest {
 		...(request.stopSequences === undefined || request.stopSequences.length === 0
 			? {}
 			: { stop: request.stopSequences }),
+		...(options?.safePrompt === undefined ? {} : { safe_prompt: options.safePrompt }),
+		...(options?.randomSeed === undefined ? {} : { random_seed: options.randomSeed }),
+		...(options?.parallelToolCalls === undefined ? {} : { parallel_tool_calls: options.parallelToolCalls }),
 		stream: request.stream,
 	};
 }

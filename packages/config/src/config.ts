@@ -9,7 +9,16 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseOutsideAgents, type OutsideAgentConfig } from "@anvil/acp-client";
 import { parseHookConfigs, type HookConfig } from "@anvil/hooks";
-import { isUpstreamProtocol, parsePriceCatalog, providerPreset, type PriceCatalog, type UpstreamProtocolId } from "@anvil/llm";
+import {
+	isUpstreamProtocol,
+	parsePriceCatalog,
+	parseProviderOptions,
+	providerPreset,
+	UPSTREAM_PROTOCOLS,
+	type CanonicalProviderOptions,
+	type PriceCatalog,
+	type UpstreamProtocolId,
+} from "@anvil/llm";
 import { isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { SandboxMode } from "@anvil/sandbox";
 
@@ -41,6 +50,8 @@ export interface AnvilConfig {
 	costOutput?: number;
 	/** USD per million tokens, per model id. A run prices the model it uses from here. */
 	prices?: PriceCatalog;
+	/** Settings of the upstream's own protocol; a protocol that lacks them ignores them. */
+	providerOptions?: CanonicalProviderOptions;
 	maxRetries?: number;
 	hooks?: HookConfig[];
 	/** Outside agents a delegation can hand a worktree to, by name. */
@@ -63,6 +74,7 @@ type Kind =
 	| "cacheTtl"
 	| "hooks"
 	| "prices"
+	| "providerOptions"
 	| "agents";
 
 const KINDS: Record<keyof AnvilConfig, Kind> = {
@@ -91,6 +103,7 @@ const KINDS: Record<keyof AnvilConfig, Kind> = {
 	costInput: "nonNegativeNumber",
 	costOutput: "nonNegativeNumber",
 	prices: "prices",
+	providerOptions: "providerOptions",
 	maxRetries: "nonNegativeInteger",
 	hooks: "hooks",
 	agents: "agents",
@@ -124,9 +137,7 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 		case "protocol":
 			return typeof value === "string" && isUpstreamProtocol(value)
 				? value
-				: fail(
-						"anthropic-messages, openai-chat-completions, openai-responses, gemini-generate-content, or bedrock-converse",
-					);
+				: fail(UPSTREAM_PROTOCOLS.join(", "));
 		case "provider":
 			return typeof value === "string" && providerPreset(value) !== undefined
 				? value
@@ -150,6 +161,12 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 		case "prices":
 			try {
 				return parsePriceCatalog(value);
+			} catch (error) {
+				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
+			}
+		case "providerOptions":
+			try {
+				return parseProviderOptions(value);
 			} catch (error) {
 				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
 			}

@@ -128,6 +128,17 @@ describe("gateway accounts from a file", () => {
 		expect(account).toMatchObject({ auth: "bearer", headers: { "x-tenant": "team-a" } });
 	});
 
+	it("keeps the settings of the account's own protocol", () => {
+		const [account] = parseAccounts(accountsFile({ options: { cohere: { thinking: true, thinkingTokenBudget: 256 } } }), {
+			ARK_KEY: "sk-from-env",
+		});
+
+		expect(account?.options).toEqual({ cohere: { thinking: true, thinkingTokenBudget: 256 } });
+		expect(() => parseAccounts(accountsFile({ options: { cohere: { thinking: "yes" } } }), { ARK_KEY: "k" })).toThrow(
+			'account "ark" has options that are not "providerOptions.cohere.thinking" must be true or false',
+		);
+	});
+
 	it("says what is wrong with a file it cannot use", () => {
 		expect(() => parseAccounts("not json", {})).toThrow("the file is not JSON");
 		expect(() => parseAccounts('{"accounts":[]}', {})).toThrow('non-empty "accounts" array');

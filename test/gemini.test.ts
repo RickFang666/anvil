@@ -109,6 +109,15 @@ describe("the Gemini generateContent protocol", () => {
 		expect(wire.generationConfig).toEqual({ maxOutputTokens: 512 });
 	});
 
+	it("names a context cache the request reads its prefix from", () => {
+		expect(toGeminiRequest(request).cachedContent).toBeUndefined();
+		expect(toGeminiRequest({ ...request, providerOptions: { mistral: { safePrompt: true } } }).cachedContent).toBeUndefined();
+		expect(
+			toGeminiRequest({ ...request, providerOptions: { gemini: { cachedContent: "cachedContents/abc123" } } })
+				.cachedContent,
+		).toBe("cachedContents/abc123");
+	});
+
 	it("maps every tool choice onto functionCallingConfig", () => {
 		expect(toGeminiRequest({ ...request, toolChoice: "none" }).toolConfig).toEqual({
 			functionCallingConfig: { mode: "NONE" },

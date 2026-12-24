@@ -44,6 +44,16 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   （或 `--accounts <file>`）给出：每个账户写明它的上游、说哪种协议、服务哪些模型，以及密钥放在哪个
   环境变量里，因此文件本身不含秘密，可以放心提交。没有这个文件时，网关服务 `--upstream` 的模拟账户。
   `anvil init` 会把 `gateway.json` 与用量账本挡在 git 之外。
+- **各协议专属设置**（`packages/llm/src/canonical.ts`）—— 只有某一家协议才有的设置会随规范化请求一起
+  传递，由各翻译器只发送自己认识的那部分：Cohere 的 `thinking`（可带 token 预算）、Mistral 的
+  `safe_prompt`、`random_seed` 与 `parallel_tool_calls`，以及 Gemini 的显式 `cachedContent`——它指的是
+  调用方事先建好的缓存。一次运行可以从 `.anvil/config.json` 的 `providerOptions` 读取，也可以用
+  `--thinking enabled|disabled`、`--thinking-budget <tokens>`、`--safe-prompt true|false`、
+  `--random-seed <n>`、`--parallel-tool-calls true|false` 与 `--cached-content <name>` 指定；命令行参数
+  逐项覆盖配置文件。客户端协议无法表达这些设置时，网关账户可以在 `.anvil/gateway.json` 里带上同样的
+  设置；请求自身带了的设置优先于账户的。没有这类设置的协议会直接丢弃它们。Cohere 的回答还会报告引用
+  （区间、原文与来源文档），以规范化事件的形式出现，非流式响应则放在 `citations` 里；客户端协议没有
+  对应字段，因此网关在出口处会把它们丢掉。
 - **Provider 预设**（`packages/llm/src/providers.ts`）—— 一次运行并不需要网关：`--provider <id>` 直接
   连服务商，base URL、线协议与密钥环境变量都由预设给出（`anthropic`、`openai`、`openai-chat`、
   `openrouter`、`deepseek`、`moonshot`、`zhipu`、`volcengine-ark`、`volcengine-ark-anthropic`、
@@ -335,6 +345,12 @@ agent 不应答，退出码就不是 0。
 `anvil gateway` 会从 `--cwd` 读这个文件（或用 `--accounts` 指定的文件），并服务其中每个账户：服务同一
 模型的两个账户互为故障转移目标，跨 provider 的切换仍然要过闸门。密钥在网关启动时从环境变量读取，
 文件里不必放任何秘密。网关的花费会追加到 `.anvil/gateway-usage.jsonl`，下次启动时重放。
+
+账户还可以带 `options`：它自己协议里那些客户端协议无法表达的设置——
+`{"cohere":{"thinking":true,"thinkingTokenBudget":512}}`、
+`{"mistral":{"safePrompt":true,"randomSeed":42,"parallelToolCalls":false}}` 或
+`{"gemini":{"cachedContent":"cachedContents/abc123"}}`。网关会把它们随发往该账户的每个请求一起送出，
+请求自身带了的设置优先。运行直连服务商时，同样的设置写在 `.anvil/config.json` 的 `providerOptions` 里。
 
 ## 试一试
 

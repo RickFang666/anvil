@@ -10,6 +10,7 @@ import {
 	EMPTY_USAGE,
 	mergeCanonicalUsage,
 	withUsageTotal,
+	type CanonicalCitation,
 	type CanonicalContentPart,
 	type CanonicalFinishReason,
 	type CanonicalMessage,
@@ -45,6 +46,8 @@ export interface CohereRequest {
 	max_tokens?: number;
 	temperature?: number;
 	stop_sequences?: string[];
+	/** Reasoning models think before they answer; `type` defaults to `enabled` on Cohere's side. */
+	thinking?: { type?: "enabled" | "disabled"; token_budget?: number };
 	stream: boolean;
 }
 
@@ -107,6 +110,16 @@ function toolChoiceOf(choice: CanonicalToolChoice | undefined): "REQUIRED" | "NO
 	return undefined;
 }
 
+function thinkingOf(request: CanonicalRequest): CohereRequest["thinking"] {
+	const options = request.providerOptions?.cohere;
+	if (options === undefined) return undefined;
+	if (options.thinking === undefined && options.thinkingTokenBudget === undefined) return undefined;
+	return {
+		...(options.thinking === undefined ? {} : { type: options.thinking ? ("enabled" as const) : ("disabled" as const) }),
+		...(options.thinkingTokenBudget === undefined ? {} : { token_budget: options.thinkingTokenBudget }),
+	};
+}
+
 /** A canonical request into a Cohere v2 chat body. */
 export function toCohereRequest(request: CanonicalRequest): CohereRequest {
 	const messages: CohereMessage[] = [];
@@ -119,6 +132,7 @@ export function toCohereRequest(request: CanonicalRequest): CohereRequest {
 	}
 	const toolChoice = toolChoiceOf(request.toolChoice);
 	const tools = request.tools ?? [];
+	const thinking = thinkingOf(request);
 	return {
 		model: request.model,
 		messages,
@@ -136,6 +150,7 @@ export function toCohereRequest(request: CanonicalRequest): CohereRequest {
 		...(request.stopSequences === undefined || request.stopSequences.length === 0
 			? {}
 			: { stop_sequences: request.stopSequences }),
+		...(thinking === undefined ? {} : { thinking }),
 		stream: request.stream,
 	};
 }
@@ -196,6 +211,35 @@ function partsOfMessage(message: Record<string, unknown>): CanonicalContentPart[
 	return parts;
 }
 
+/** A citation the answer's text points at; Cohere sends one object per frame, or a list in a body. */
+function citationOf(raw: unknown): CanonicalCitation | undefined {
+	const record = asRecord(raw);
+	if (record === undefined) return undefined;
+	const start = asNumber(record.start);
+	const end = asNumber(record.end);
+	const text = asString(record.text);
+	if (start === undefined || end === undefined || text === undefined) return undefined;
+	const documentIds = (asArray(record.document_ids) ?? []).filter((id): id is string => typeof id === "string");
+	const sources = asArray(record.sources) ?? [];
+	return {
+		start,
+		end,
+		text,
+		...(documentIds.length === 0 ? {} : { documentIds }),
+		...(sources.length === 0 ? {} : { sources }),
+	};
+}
+
+function citationsOf(raw: unknown): CanonicalCitation[] {
+	const entries = asArray(raw) ?? (asRecord(raw) === undefined ? [] : [raw]);
+	const citations: CanonicalCitation[] = [];
+	for (const entry of entries) {
+		const citation = citationOf(entry);
+		if (citation !== undefined) citations.push(citation);
+	}
+	return citations;
+}
+
 /** A non-streaming Cohere chat response body into a canonical response. */
 export function fromCohereResponse(response: unknown): CanonicalResponse {
 	const root = requireRecord(response, "response");
@@ -206,6 +250,7 @@ export function fromCohereResponse(response: unknown): CanonicalResponse {
 		return { id, model: "", content: [], finishReason: "error", usage: EMPTY_USAGE, error: failure };
 	}
 	const content = partsOfMessage(message);
+	const citations = citationsOf(message.citations ?? root.citations);
 	const reason = asString(root.finish_reason);
 	const finishReason = finishOf(reason, content.some((part) => part.type === "toolCall"));
 	return {
@@ -214,6 +259,7 @@ export function fromCohereResponse(response: unknown): CanonicalResponse {
 		content,
 		finishReason,
 		usage: withUsageTotal(mergeCanonicalUsage(EMPTY_USAGE, usageOf(root))),
+		...(citations.length === 0 ? {} : { citations }),
 		...(finishReason === "error" ? { error: `cohere stopped the response: ${reason ?? "unknown"}` } : {}),
 	};
 }
@@ -305,6 +351,12 @@ export class CohereStreamDecoder {
 				this.#tool = undefined;
 				return tool === undefined ? [] : [endOf(tool)];
 			}
+			case "citation-start": {
+				const citations = citationsOf(message?.citations);
+				return [...this.#start(""), ...citations.map((citation) => ({ type: "citation" as const, citation }))];
+			}
+			case "citation-end":
+				return [];
 			case "message-end": {
 				const reason = asString(delta?.finish_reason);
 				this.#finishReason = finishOf(reason, this.#sawToolCall);

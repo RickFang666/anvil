@@ -54,6 +54,18 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   speaks, the models it serves and the environment variable that holds its key, so the file can be
   committed without a secret in it. Without such a file the gateway serves the mock accounts of
   `--upstream`. `anvil init` keeps `gateway.json` and the usage ledger out of git.
+- **Per-protocol settings** (`packages/llm/src/canonical.ts`) — settings only one protocol has ride
+  along the canonical request, and each translator sends the ones it understands: Cohere's `thinking`
+  with an optional token budget, Mistral's `safe_prompt`, `random_seed` and `parallel_tool_calls`, and
+  Gemini's explicit `cachedContent`, which names a cache the caller created beforehand. A run takes
+  them from `providerOptions` in `.anvil/config.json` or from `--thinking enabled|disabled`,
+  `--thinking-budget <tokens>`, `--safe-prompt true|false`, `--random-seed <n>`,
+  `--parallel-tool-calls true|false` and `--cached-content <name>`; a flag wins over the file, setting
+  by setting. A gateway account carries the same settings in `.anvil/gateway.json`, for a client
+  protocol that cannot express them, and a setting the request itself carries wins over the account's.
+  A protocol without such a setting drops it. Cohere's answers also report citations — the span, its
+  text and the documents it came from — as canonical events and as `citations` on a non-streaming
+  response; no client protocol has a field for them, so a gateway drops them on the way out.
 - **Providers** (`packages/llm/src/providers.ts`) — a run does not need the gateway: `--provider
   <id>` talks to a service directly, with the base URL, wire protocol and key variable the preset
   names (`anthropic`, `openai`, `openai-chat`, `openrouter`, `deepseek`, `moonshot`, `zhipu`,
@@ -407,6 +419,13 @@ account in it: two accounts that serve the same model are failover targets for e
 switch between providers still goes through the gate. The key is read from the environment when the
 gateway starts, so nothing secret has to live in the file. What the gateway spends is appended to
 `.anvil/gateway-usage.jsonl` and replayed on the next start.
+
+An account may also carry `options`: the settings of its own protocol that no client protocol can
+express — `{"cohere":{"thinking":true,"thinkingTokenBudget":512}}`,
+`{"mistral":{"safePrompt":true,"randomSeed":42,"parallelToolCalls":false}}` or
+`{"gemini":{"cachedContent":"cachedContents/abc123"}}`. The gateway sends them upstream with every
+request to that account, and a setting the request itself carries wins. When a run talks to a
+provider directly, the same settings belong in `providerOptions` in `.anvil/config.json`.
 
 ## Try it
 

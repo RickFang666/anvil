@@ -40,6 +40,7 @@ import {
 	createStreamFn,
 	providerPreset,
 	type Api,
+	type CanonicalProviderOptions,
 	type ClientProtocol,
 	type Message,
 	type Model,
@@ -152,6 +153,8 @@ export interface RunOptions {
 	modelCost?: RunModelCost;
 	/** USD per million tokens per model id; `modelCost` wins over the entry for this run's model. */
 	prices?: PriceCatalog;
+	/** Settings of the upstream's own protocol; a protocol that lacks them ignores them. */
+	providerOptions?: CanonicalProviderOptions;
 	/** Context window the model is planned against. Default: 200000. */
 	contextWindow?: number;
 	/** Sub-agents in git worktrees. Default: on when the workspace is inside a git repository. */
@@ -333,7 +336,10 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		},
 	});
 
-	const upstream = createStreamFn(protocol, { ...(preset?.auth === undefined ? {} : { auth: preset.auth }) });
+	const upstream = createStreamFn(protocol, {
+		...(preset?.auth === undefined ? {} : { auth: preset.auth }),
+		...(options.providerOptions === undefined ? {} : { providerOptions: options.providerOptions }),
+	});
 	const cacheRetention =
 		options.promptCache === false
 			? "none"
@@ -487,6 +493,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						...(options.codemode === undefined ? {} : { codemode: options.codemode }),
 						...(options.deferTools === undefined ? {} : { deferTools: options.deferTools }),
 						...(options.promptCache === undefined ? {} : { promptCache: options.promptCache }),
+						...(options.providerOptions === undefined ? {} : { providerOptions: options.providerOptions }),
 						...(options.mcp === undefined ? {} : { mcp: options.mcp }),
 						...(options.retry === undefined ? {} : { retry: options.retry }),
 						...(options.hooks === undefined ? {} : { hooks: options.hooks }),

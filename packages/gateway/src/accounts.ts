@@ -1,3 +1,4 @@
+import type { CanonicalProviderOptions } from "@anvil/llm";
 import type { UpstreamProtocol, WireAuth } from "@anvil/protocol";
 
 export interface GatewayAccount {
@@ -12,6 +13,11 @@ export interface GatewayAccount {
 	auth?: WireAuth;
 	/** Headers every request to this account needs. */
 	headers?: Record<string, string>;
+	/**
+	 * Settings of this account's own protocol, for a client protocol that cannot carry them. A
+	 * setting the request itself carries wins over the account's.
+	 */
+	options?: CanonicalProviderOptions;
 }
 
 /**

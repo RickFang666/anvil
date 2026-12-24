@@ -8,7 +8,7 @@ import { OUTSIDE_AGENT_PRESETS, installOutsideAgent, outsideAgentPreset, probeOu
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor, setOutsideAgent } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import { defaultAccounts, loadAccounts, startGateway, type UsageSnapshot } from "@anvil/gateway";
-import { isUpstreamProtocol, PROVIDER_PRESETS, providerPreset } from "@anvil/llm";
+import { isUpstreamProtocol, mergeProviderOptions, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
@@ -39,6 +39,8 @@ Usage:
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
               [--sandbox off|auto|required]
+              [--thinking enabled|disabled] [--thinking-budget <tokens>] [--safe-prompt true|false]
+              [--random-seed <n>] [--parallel-tool-calls true|false] [--cached-content <name>]
   anvil chat [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--provider <id>]
               [--model mock-anthropic]
               [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat] [--session-dir <dir>]
@@ -51,6 +53,8 @@ Usage:
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
               [--sandbox off|auto|required]
+              [--thinking enabled|disabled] [--thinking-budget <tokens>] [--safe-prompt true|false]
+              [--random-seed <n>] [--parallel-tool-calls true|false] [--cached-content <name>]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
   anvil search <text> [--cwd <dir>] [--session-dir <dir>] [--limit <n>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
@@ -127,6 +131,46 @@ function sandboxFlag(flags: Record<string, string>, config: AnvilConfig): "off" 
 	if (value === undefined) return undefined;
 	if (value !== "off" && value !== "auto" && value !== "required") throw new Error(`invalid --sandbox ${value}`);
 	return value;
+}
+
+function booleanFlag(flags: Record<string, string>, name: string): boolean | undefined {
+	const value = flags[name];
+	if (value === undefined) return undefined;
+	if (value !== "true" && value !== "false") throw new Error(`invalid --${name} ${value}; expected true or false`);
+	return value === "true";
+}
+
+/** The per-protocol settings the flags ask for; a protocol that has none of them ignores them. */
+function providerOptionsFlags(flags: Record<string, string>): CanonicalProviderOptions | undefined {
+	const thinking = flags.thinking;
+	if (thinking !== undefined && thinking !== "enabled" && thinking !== "disabled") {
+		throw new Error(`invalid --thinking ${thinking}; expected enabled or disabled`);
+	}
+	const thinkingBudget = flags["thinking-budget"];
+	if (thinkingBudget !== undefined && !/^\d+$/.test(thinkingBudget)) {
+		throw new Error(`invalid --thinking-budget ${thinkingBudget}`);
+	}
+	const safePrompt = booleanFlag(flags, "safe-prompt");
+	const randomSeed = flags["random-seed"];
+	if (randomSeed !== undefined && !/^\d+$/.test(randomSeed)) throw new Error(`invalid --random-seed ${randomSeed}`);
+	const parallelToolCalls = booleanFlag(flags, "parallel-tool-calls");
+	const cachedContent = flags["cached-content"];
+	const cohere = {
+		...(thinking === undefined ? {} : { thinking: thinking === "enabled" }),
+		...(thinkingBudget === undefined ? {} : { thinkingTokenBudget: Number(thinkingBudget) }),
+	};
+	const mistral = {
+		...(safePrompt === undefined ? {} : { safePrompt }),
+		...(randomSeed === undefined ? {} : { randomSeed: Number(randomSeed) }),
+		...(parallelToolCalls === undefined ? {} : { parallelToolCalls }),
+	};
+	const gemini = { ...(cachedContent === undefined ? {} : { cachedContent }) };
+	const options: CanonicalProviderOptions = {
+		...(Object.keys(cohere).length === 0 ? {} : { cohere }),
+		...(Object.keys(mistral).length === 0 ? {} : { mistral }),
+		...(Object.keys(gemini).length === 0 ? {} : { gemini }),
+	};
+	return Object.keys(options).length === 0 ? undefined : options;
 }
 
 function budgetFlags(flags: Record<string, string>): RunBudget | undefined {
@@ -246,6 +290,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 		flags["no-retry"] === "true" ? false : maxRetries === undefined ? undefined : { maxRetries: Number(maxRetries) };
 	const gatewayUrl = flags.gateway ?? config.gatewayUrl ?? (provider === undefined ? "http://127.0.0.1:8787" : undefined);
 	const hooks = flags["no-hooks"] === "true" ? false : config.hooks;
+	const providerOptions = mergeProviderOptions(config.providerOptions, providerOptionsFlags(flags));
 	const model = flags.model ?? config.model ?? "mock-anthropic";
 	return {
 		cwd,
@@ -273,6 +318,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 		...(budgetOf(flags, config) === undefined ? {} : { budget: budgetOf(flags, config) }),
 		...(modelCostOf(flags, config) === undefined ? {} : { modelCost: modelCostOf(flags, config) }),
 		...(config.prices === undefined ? {} : { prices: config.prices }),
+		...(providerOptions === undefined ? {} : { providerOptions }),
 		delegate: off("no-delegate", config.delegate),
 		mcp: off("no-mcp", config.mcp),
 		checkpoints: off("no-checkpoints", undefined),

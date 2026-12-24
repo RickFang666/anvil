@@ -812,6 +812,9 @@ export class OpenAIResponsesSSEEncoder {
 				return "";
 			case "finish":
 				return this.#finish(event);
+			default:
+				// A citation has no place in this protocol's stream, so it is dropped.
+				return "";
 		}
 	}
 

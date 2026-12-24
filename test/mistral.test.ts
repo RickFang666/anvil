@@ -133,6 +133,23 @@ describe("the Mistral chat protocol", () => {
 		expect(wire.stop).toEqual(["</done>"]);
 	});
 
+	it("sends the settings Mistral has of its own, and only those it is given", () => {
+		expect(toMistralRequest(request)).not.toHaveProperty("safe_prompt");
+		expect(toMistralRequest(request)).not.toHaveProperty("random_seed");
+		expect(toMistralRequest(request)).not.toHaveProperty("parallel_tool_calls");
+		expect(toMistralRequest({ ...request, providerOptions: { cohere: { thinking: true } } })).not.toHaveProperty(
+			"safe_prompt",
+		);
+
+		const wire = toMistralRequest({
+			...request,
+			providerOptions: { mistral: { safePrompt: true, randomSeed: 42, parallelToolCalls: false } },
+		});
+		expect(wire.safe_prompt).toBe(true);
+		expect(wire.random_seed).toBe(42);
+		expect(wire.parallel_tool_calls).toBe(false);
+	});
+
 	it("maps the tool choices it can, carries an image and drops a thought", () => {
 		expect(toMistralRequest({ ...request, toolChoice: "required" }).tool_choice).toBe("any");
 		expect(toMistralRequest({ ...request, toolChoice: "none" }).tool_choice).toBe("none");

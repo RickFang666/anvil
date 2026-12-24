@@ -9,6 +9,7 @@ import {
 	parseCohereStream,
 	toCohereRequest,
 	upstreamAdapter,
+	type CanonicalProviderOptions,
 	type CanonicalRequest,
 	type CanonicalStreamEvent,
 } from "@anvil/llm";
@@ -191,6 +192,80 @@ describe("the Cohere v2 chat protocol", () => {
 		expect(failed.error).toBe("invalid api token");
 	});
 
+	it("asks a reasoning model to think, and only when it is told to", () => {
+		expect(toCohereRequest(request).thinking).toBeUndefined();
+		expect(toCohereRequest({ ...request, providerOptions: { mistral: { safePrompt: true } } }).thinking).toBeUndefined();
+		expect(toCohereRequest({ ...request, providerOptions: { cohere: { thinking: true } } }).thinking).toEqual({
+			type: "enabled",
+		});
+		expect(
+			toCohereRequest({ ...request, providerOptions: { cohere: { thinking: false, thinkingTokenBudget: 256 } } }).thinking,
+		).toEqual({ type: "disabled", token_budget: 256 });
+		expect(toCohereRequest({ ...request, providerOptions: { cohere: { thinkingTokenBudget: 64 } } }).thinking).toEqual({
+			token_budget: 64,
+		});
+	});
+
+	it("reads the citations a body reports", () => {
+		const response = fromCohereResponse({
+			id: "resp_1",
+			message: {
+				role: "assistant",
+				content: [{ type: "text", text: "the sky is blue" }],
+				citations: [
+					{
+						start: 4,
+						end: 15,
+						text: "sky is blue",
+						document_ids: ["doc_1"],
+						sources: [{ type: "document", id: "doc_1" }],
+					},
+					{ start: 0, end: 3, text: "the" },
+					{ start: 1, end: 2 },
+				],
+			},
+			finish_reason: "COMPLETE",
+		});
+
+		expect(response.citations).toEqual([
+			{
+				start: 4,
+				end: 15,
+				text: "sky is blue",
+				documentIds: ["doc_1"],
+				sources: [{ type: "document", id: "doc_1" }],
+			},
+			{ start: 0, end: 3, text: "the" },
+		]);
+		expect(fromCohereResponse({ message: { role: "assistant", content: [] } }).citations).toBeUndefined();
+	});
+
+	it("reports a citation the stream announces", async () => {
+		const { events, response } = await collect(
+			[
+				sse("message-start", { id: "resp_1" }),
+				sse("content-start", { index: 0, delta: { message: { content: { type: "text", text: "" } } } }),
+				sse("content-delta", { index: 0, delta: { message: { content: { text: "blue sky" } } } }),
+				sse("citation-start", {
+					index: 0,
+					delta: {
+						message: {
+							citations: { start: 0, end: 4, text: "blue", sources: [{ type: "document", id: "doc_1" }] },
+						},
+					},
+				}),
+				sse("citation-end", { index: 0 }),
+				sse("content-end", { index: 0 }),
+				sse("message-end", { delta: { finish_reason: "COMPLETE" } }),
+			].join(""),
+		);
+
+		const citation = { start: 0, end: 4, text: "blue", sources: [{ type: "document", id: "doc_1" }] };
+		expect(events.filter((event) => event.type === "citation")).toEqual([{ type: "citation", citation }]);
+		expect(response.citations).toEqual([citation]);
+		expect(response.content).toEqual([{ type: "text", text: "blue sky" }]);
+	});
+
 	it("reassembles text, a plan, a tool call and usage from the event stream", async () => {
 		const { response } = await collect(
 			[
@@ -317,7 +392,7 @@ afterEach(async () => {
 	);
 });
 
-async function startCohereGateway(calls: UpstreamCall[]): Promise<string> {
+async function startCohereGateway(calls: UpstreamCall[], options?: CanonicalProviderOptions): Promise<string> {
 	const handler = createGatewayHandler({
 		accounts: [
 			{
@@ -327,6 +402,7 @@ async function startCohereGateway(calls: UpstreamCall[]): Promise<string> {
 				baseUrl: "http://upstream.test",
 				apiKey: "key-c",
 				models: [MODEL],
+				...(options === undefined ? {} : { options }),
 			},
 		],
 		fetch: async (input, init) => {
@@ -403,5 +479,14 @@ describe("a Cohere upstream behind the gateway", () => {
 		expect(calls[0].accept).toBe("application/json");
 		const body = (await response.json()) as { content: unknown };
 		expect(body.content).toEqual([{ type: "text", text: "done" }]);
+	});
+
+	it("sends the settings the account carries, which no client protocol can", async () => {
+		const calls: UpstreamCall[] = [];
+		const base = await startCohereGateway(calls, { cohere: { thinking: true, thinkingTokenBudget: 128 } });
+		const response = await messagesRequest(`${base}/v1/messages`, false);
+
+		expect(response.status).toBe(200);
+		expect(calls[0].body.thinking).toEqual({ type: "enabled", token_budget: 128 });
 	});
 });

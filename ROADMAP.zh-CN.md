@@ -33,6 +33,11 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 可选的操作系统沙箱（`--sandbox off|auto|required`，或 `.anvil/config.json` 里的 `"sandbox"`）会把 `bash`
 工具启动的 shell 包进 macOS 上的 Seatbelt 或 Linux 上的 bubblewrap：除本次运行可写的路径外文件系统只读，
 除非权限模式是 `full-access` 否则关闭网络，真正信任它之前先探测一遍，并在机器没有沙箱时说明原因。
+只有某一家协议才有的设置现在会随规范化请求一起传递：Cohere 的 `thinking`（可带 token 预算）与它回答里的
+引用、Mistral 的 `safe_prompt`、`random_seed` 与 `parallel_tool_calls`，以及 Gemini 的显式
+`cachedContent`。一次运行从 `.anvil/config.json` 的 `providerOptions` 或 `--thinking`、`--thinking-budget`、
+`--safe-prompt`、`--random-seed`、`--parallel-tool-calls`、`--cached-content` 读取它们；客户端协议无法表达时
+由网关账户带上同样的设置；没有这类设置的协议会直接丢弃。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见
@@ -40,19 +45,14 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 
 ## 下一步
 
-### 1. 规范化结构还带不上的东西
-
-请求里没有对应字段的那些各协议设置：Cohere 的 `thinking` 开关与引用、Mistral 的 `safe_prompt`、
-`random_seed` 与 `parallel_tool_calls`，以及 Gemini 的显式缓存内容——它指的是调用方事先建好的缓存，
-而不是在请求里给一段前缀打标记。
-
-### 2. 完整 Web UI —— 暂停中
+### 1. 完整 Web UI —— 暂停中
 
 用 React + Vite 取代现在 `anvil ui` 的单页：文件树、diff 视图、终端与成本图表，沿用同一套 JSON API
-与同一条运行流。目前暂停，先做上面这一项。
+与同一条运行流。目前暂停。
 
 ## 更远
 
+- 命令行参数写错时只回一行拒绝，而不是像现在这样打印堆栈。
 - 给工作区工具加 Windows 沙箱：今天 Node 进程在那里没有任何可用的强制手段，所以计划恒为 `none` 并如实说明。
 - 由 Anvil 自己登录外部 agent，而不只是把做法打印出来；以及一个把多次委派并排展示的视图，而不是
   一次只给一份报告。

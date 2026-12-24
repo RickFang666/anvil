@@ -10,6 +10,7 @@ import {
 	upstreamAdapter,
 	WireFormatError,
 	wireAdapter,
+	withProviderOptions,
 	type CanonicalRequest,
 	type CanonicalResponse,
 	type CanonicalStreamEvent,
@@ -254,12 +255,14 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 					attempt: index + 1,
 				};
 				log(`route ${decision.accountId} via ${decision.protocol} (${decision.reason})`);
+				// Each account sends the request its own protocol understands, with its own settings.
+				const upstreamRequest = withProviderOptions(canonical, account.options);
 				let upstream: Response;
 				try {
-					upstream = await fetchFn(upstreamUrl(account, canonical), {
+					upstream = await fetchFn(upstreamUrl(account, upstreamRequest), {
 						method: "POST",
-						headers: upstreamHeaders(account, canonical),
-						body: JSON.stringify(upstreamAdapter(account.protocol).buildBody(canonical)),
+						headers: upstreamHeaders(account, upstreamRequest),
+						body: JSON.stringify(upstreamAdapter(account.protocol).buildBody(upstreamRequest)),
 					});
 				} catch (error) {
 					lastError = {

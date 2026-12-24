@@ -5,7 +5,7 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { isUpstreamProtocol } from "@anvil/llm";
+import { isUpstreamProtocol, parseProviderOptions, UPSTREAM_PROTOCOLS } from "@anvil/llm";
 import type { GatewayAccount } from "./accounts.ts";
 
 function fail(message: string): never {
@@ -47,10 +47,7 @@ function accountOf(
 	const provider = requiredString(raw.provider, `account "${id}" needs a provider`);
 	const protocol = raw.protocol;
 	if (typeof protocol !== "string" || !isUpstreamProtocol(protocol)) {
-		fail(
-			`account "${id}" has an unknown protocol ${JSON.stringify(protocol)}; expected anthropic-messages, ` +
-				"openai-chat-completions, openai-responses, gemini-generate-content or bedrock-converse",
-		);
+		fail(`account "${id}" has an unknown protocol ${JSON.stringify(protocol)}; expected ${UPSTREAM_PROTOCOLS.join(", ")}`);
 	}
 	const baseUrl = requiredString(raw.baseUrl, `account "${id}" needs a baseUrl`);
 	let url: URL;
@@ -77,6 +74,14 @@ function accountOf(
 	) {
 		fail(`account "${id}" has headers that are not a map of strings`);
 	}
+	let options: GatewayAccount["options"];
+	if (raw.options !== undefined) {
+		try {
+			options = parseProviderOptions(raw.options);
+		} catch (error) {
+			fail(`account "${id}" has options that are not ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
 	return {
 		id,
 		provider,
@@ -86,10 +91,11 @@ function accountOf(
 		models: models as string[],
 		...(auth === undefined ? {} : { auth }),
 		...(headers === undefined ? {} : { headers: headers as Record<string, string> }),
+		...(options === undefined ? {} : { options }),
 	};
 }
 
-/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey } ] }`. */
+/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey, options? } ] }`. */
 export function parseAccounts(text: string, env: Record<string, string | undefined> = process.env): GatewayAccount[] {
 	let parsed: unknown;
 	try {

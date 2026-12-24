@@ -41,6 +41,12 @@ An opt-in OS sandbox (`--sandbox off|auto|required`, or `"sandbox"` in `.anvil/c
 the shell the `bash` tool spawns in Seatbelt on macOS or bubblewrap on Linux, keeps the filesystem
 read-only outside the paths the run may write, closes the network unless the permission mode is
 `full-access`, probes the sandbox before a run trusts it, and says why a machine has none.
+Settings only one protocol has now ride along the canonical request: Cohere's `thinking` with a token
+budget and the citations its answers report, Mistral's `safe_prompt`, `random_seed` and
+`parallel_tool_calls`, and Gemini's explicit `cachedContent`. A run reads them from `providerOptions`
+in `.anvil/config.json` or from `--thinking`, `--thinking-budget`, `--safe-prompt`, `--random-seed`,
+`--parallel-tool-calls` and `--cached-content`, a gateway account carries the same settings for a
+client protocol that cannot express them, and a protocol without such a setting drops it.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
@@ -49,21 +55,14 @@ libraries and the CLI can be used outside this repository.
 
 ## Next
 
-### 1. What the canonical shape cannot carry yet
-
-The per-protocol settings a request has no field for: Cohere's `thinking` flag and its citations,
-Mistral's `safe_prompt`, `random_seed` and `parallel_tool_calls`, and Gemini's explicit cached
-content, which names a cache the caller created beforehand instead of marking a prefix of the
-request.
-
-### 2. A full web UI — on hold
+### 1. A full web UI — on hold
 
 React and Vite in place of the single page `anvil ui` serves today: a file tree, a diff view, a
-terminal and cost charts, on the same JSON API and the same run stream. Paused for now; the work
-above comes first.
+terminal and cost charts, on the same JSON API and the same run stream. Paused for now.
 
 ## Later
 
+- A one-line refusal for a flag the CLI cannot use, instead of the stack it prints today.
 - A Windows sandbox for the workspace tools, where a Node process has nothing to enforce with
   today: a plan there stays `none` and says so.
 - Signing in to an outside agent from Anvil itself, instead of printing how to do it, and a view
