@@ -5,12 +5,17 @@
 //   FAKE_ACP_KIND             kind of the tool call it asks permission for (default: edit)
 //   FAKE_ACP_SKIP_PERMISSION  ask for nothing and write straight away
 //   FAKE_ACP_READ             path to read through the client, whole and as one line
+//   FAKE_ACP_TERMINAL         node program to run through the client's terminal, and report on
+//   FAKE_ACP_TERMINAL_HANG    run a terminal that writes its pid and never exits, then wait for it
 //   FAKE_ACP_VERSION          protocol version to answer initialize with (default: 1)
 //   FAKE_ACP_CRASH            die in the middle of the turn
 //   FAKE_ACP_HANG             never finish the turn
 //   FAKE_ACP_IGNORE_CANCEL    keep hanging after session/cancel
 
 const KIND = process.env.FAKE_ACP_KIND ?? "edit";
+
+/** A command that records its own pid and then never exits, so a test can see it being stopped. */
+const HANG = 'require("fs").writeFileSync("pid.txt", String(process.pid)); setInterval(() => {}, 1000);';
 
 let buffer = "";
 let nextId = 1;
@@ -93,7 +98,29 @@ async function turn(params) {
 		status: written ? "completed" : "failed",
 	});
 	text(sessionId, written ? "world" : "no write");
+	const note = await terminal(sessionId);
+	if (note !== "") text(sessionId, note);
 	return { stopReason: "end_turn" };
+}
+
+/** Runs a command through the client's terminal and reports what came back, or why it could not. */
+async function terminal(sessionId) {
+	const script = process.env.FAKE_ACP_TERMINAL_HANG === "1" ? HANG : process.env.FAKE_ACP_TERMINAL;
+	if (script === undefined) return "";
+	try {
+		const created = await request("terminal/create", { sessionId, command: process.execPath, args: ["-e", script] });
+		const terminalId = created?.terminalId;
+		if (process.env.FAKE_ACP_TERMINAL_HANG === "1") {
+			await request("terminal/wait_for_exit", { sessionId, terminalId });
+			return "the command ended";
+		}
+		const waited = await request("terminal/wait_for_exit", { sessionId, terminalId });
+		const output = await request("terminal/output", { sessionId, terminalId });
+		await request("terminal/release", { sessionId, terminalId });
+		return `[${output.output}|${output.truncated}|${JSON.stringify(waited.exitStatus ?? null)}]`;
+	} catch (error) {
+		return `[terminal failed: ${error?.message ?? error}]`;
+	}
 }
 
 async function dispatch(method, params) {

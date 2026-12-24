@@ -21,6 +21,9 @@ import {
 	METHOD_NOT_FOUND,
 	serveAcp,
 } from "./connection.ts";
+import { ALLOW_KINDS, disposition, effectOf, optionFor, REJECT_KINDS } from "./permissions.ts";
+import { recordOf } from "./record.ts";
+import { createTerminalHost } from "./terminal.ts";
 
 /** How long a finished or cancelled agent gets to exit before it is killed. */
 const GRACE_MS = 2000;
@@ -65,50 +68,6 @@ export interface OutsidePromptResult {
 	error?: string;
 }
 
-const EFFECTS: Record<string, ToolEffect> = {
-	read: "read",
-	search: "read",
-	fetch: "read",
-	think: "read",
-	edit: "write",
-	delete: "write",
-	move: "write",
-	execute: "execute",
-	switch_mode: "execute",
-	other: "execute",
-};
-
-const ALLOW_KINDS = ["allow_once", "allow_always"];
-const REJECT_KINDS = ["reject_once", "reject_always"];
-
-function recordOf(value: unknown): Record<string, unknown> {
-	return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-}
-
-/** What a tool call does, from the kind the agent gave it. An unknown kind executes. */
-function effectOf(kind: unknown): ToolEffect {
-	return (typeof kind === "string" ? EFFECTS[kind] : undefined) ?? "execute";
-}
-
-/** The same verdicts the policy gate gives Anvil's own tools. */
-function disposition(mode: PermissionMode, effect: ToolEffect): "allow" | "approve" | "deny" {
-	if (effect === "read" || mode === "full-access") return "allow";
-	if (mode === "read-only") return "deny";
-	if (mode === "auto-edit" && effect === "write") return "allow";
-	return "approve";
-}
-
-/** The first option of the wanted kinds, in the order they are preferred. */
-function optionFor(options: unknown[], kinds: string[]): string | undefined {
-	for (const kind of kinds) {
-		for (const option of options) {
-			const record = recordOf(option);
-			if (record.kind === kind && typeof record.optionId === "string") return record.optionId;
-		}
-	}
-	return undefined;
-}
-
 export async function promptOutsideAgent(input: OutsidePromptInput): Promise<OutsidePromptResult> {
 	const log = input.logger ?? (() => {});
 	const result: OutsidePromptResult = {
@@ -119,8 +78,16 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 		permissions: [],
 	};
 	const toolCalls = new Map<string, OutsideToolCall>();
-	// Read-only never writes; every other mode may, and approval-required asks before each write.
+	// Read-only never writes and never runs a command; every other mode may, and asks first when the
+	// mode does not allow the call on its own.
 	const mayWrite = input.mode !== "read-only";
+	const terminals = createTerminalHost({
+		cwd: input.cwd,
+		mode: input.mode,
+		enabled: mayWrite,
+		...(input.approve === undefined ? {} : { approve: input.approve }),
+		onPermission: (permission) => result.permissions.push(permission),
+	});
 
 	const child = spawn(input.agent.command, input.agent.args ?? [], {
 		cwd: input.cwd,
@@ -217,6 +184,12 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 					if (optionId === undefined) return { outcome: { outcome: "cancelled" } };
 					return { outcome: { outcome: "selected", optionId } };
 				}
+				case "terminal/create":
+				case "terminal/wait_for_exit":
+				case "terminal/output":
+				case "terminal/kill":
+				case "terminal/release":
+					return await terminals.handle(method, record);
 				default:
 					throw new AcpError(METHOD_NOT_FOUND, `this client does not serve ${method}`);
 			}
@@ -276,8 +249,10 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 		if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
 	};
 
-	// A cancelled turn is asked to stop first; an agent that ignores the request is killed.
+	// A cancelled turn is asked to stop first; an agent that ignores the request is killed. Whatever
+	// command the agent started goes with it.
 	const cancel = (): void => {
+		terminals.close();
 		if (sessionId !== "") connection?.notify("session/cancel", { sessionId });
 		setTimeout(() => {
 			if (child.exitCode === null && child.signalCode === null) child.kill();
@@ -290,7 +265,7 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 		const initialize = recordOf(
 			await connection!.request("initialize", {
 				protocolVersion: ACP_PROTOCOL_VERSION,
-				clientCapabilities: { fs: { readTextFile: true, writeTextFile: mayWrite }, terminal: false },
+				clientCapabilities: { fs: { readTextFile: true, writeTextFile: mayWrite }, terminal: mayWrite },
 			}),
 		);
 		if (typeof initialize.protocolVersion === "number" && initialize.protocolVersion !== ACP_PROTOCOL_VERSION) {
@@ -307,11 +282,14 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 			await connection!.request("session/prompt", { sessionId, prompt: [{ type: "text", text: input.prompt }] }),
 		);
 		result.stopReason = typeof answer.stopReason === "string" ? answer.stopReason : "end_turn";
+		// An agent that answered after the run was abandoned still ran a cancelled turn.
+		if (input.signal?.aborted === true) result.stopReason = "cancelled";
 	} catch (error) {
 		result.error = errorText(error);
 		if (input.signal?.aborted === true) result.stopReason = "cancelled";
 	} finally {
 		input.signal?.removeEventListener("abort", cancel);
+		terminals.close();
 		await stop();
 	}
 

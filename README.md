@@ -172,11 +172,12 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   worktree goes to an outside agent instead of Anvil's own kernel.
 - **Outside agents** (`packages/acp-client`) — the agents listed under `agents` in
   `.anvil/config.json` are started as child processes and driven over version 1 of the Agent Client
-  Protocol, each in a worktree of its own. An outside agent reads and writes through Anvil, so it
-  never gets more authority than the run that delegated: in `read-only` it is not offered writing at
-  all, in `approval-required` every write is asked about by the delegating run, and a permission
-  request it sends is answered by the same policy that governs Anvil's own tools. Cancelling the run
-  cancels the agent, and one that ignores the cancellation is stopped. `anvil agents` prints what is
+  Protocol, each in a worktree of its own. An outside agent reads, writes and runs commands through
+  Anvil, so it never gets more authority than the run that delegated: in `read-only` it is offered
+  neither writing nor a terminal, in `approval-required` every write and every command is asked about
+  by the delegating run, and a permission request it sends is answered by the same policy that
+  governs Anvil's own tools. Cancelling the run cancels the agent and kills whatever command it
+  started, and one that ignores the cancellation is stopped. `anvil agents` prints what is
   configured (`--json` for the same thing as data).
 - **Permission modes** (`packages/policy`) — every tool call is classified as a read, a write or an
   execute, and the run's mode decides what happens: `read-only` refuses changes, `approval-required`
@@ -291,11 +292,13 @@ them, and the `delegate` tool can then name one in `agent`:
 The agent works in its own worktree on an `anvil/<name>` branch, so its result is a diff the parent
 run merges with `worktree_merge` or throws away with `worktree_discard`. It never sees the parent's
 transcript and cannot delegate further. The run's permission mode applies to it unchanged: a
-`read-only` run is not offered a way to write, an `approval-required` run asks before each write the
-agent asks for, and a permission request the agent sends is decided by the same policy as Anvil's
-own tools. The report that comes back names the agent, the tool calls it reported and every permission
-that was refused. An agent that cannot be started, speaks another protocol version or dies mid-turn
-comes back as a failed delegation with what it printed on stderr.
+`read-only` run is offered neither a way to write nor a terminal, an `approval-required` run asks
+before each write the agent asks for and before each command it starts, and a permission request the
+agent sends is decided by the same policy as Anvil's own tools. A command runs in the worktree, its
+newest output is kept up to a byte limit the agent names, and it is killed when the delegation ends.
+The report that comes back names the agent, the tool calls it reported and every permission that was
+refused. An agent that cannot be started, speaks another protocol version or dies mid-turn comes
+back as a failed delegation with what it printed on stderr.
 
 ## Serve real accounts
 

@@ -228,7 +228,7 @@ gateway.
 | Permission modes with a ceiling | Claude Code's modes, Codex's sandbox presets | Every tool declares an effect, and a sub-agent's inherited mode is narrowed to the ceiling instead of trusted |
 | Checkpoints, `anvil undo`, `anvil diff` | Claude Code's `/rewind`, OpenCode's snapshots, Aider's git | No git required: a copy before every write, and a unified diff per session |
 | Worktree delegation | Claude Code's `--worktree`, Codex's and OpenCode's worktree tools | Delegation, merge and discard are tools the model calls, and a sub-agent cannot delegate again |
-| Outside agents over ACP | T3 Code's and Orca's host of agents, Goose's ACP providers | An outside agent works in a worktree of its own and gets no more authority than the run that delegated: its reads and writes go through Anvil, and its permission requests are answered by the run's policy |
+| Outside agents over ACP | T3 Code's and Orca's host of agents, Goose's ACP providers | An outside agent works in a worktree of its own and gets no more authority than the run that delegated: its reads, writes and commands go through Anvil, and its permission requests are answered by the run's policy |
 | Compaction that never rewrites history | Every tool here | The cut always lands on a user message, and every original entry stays in the file |
 | Deferred tool catalog | The cost of large MCP catalogs | `tool_search` and `tool_call` keep schemas out of the request until they are asked for |
 | Prompt cache breakpoints, run budget | Claude Code's cost controls, Codex's `/status` | Three breakpoints per request on both wire formats, and a budget that stops the run between turns |
@@ -240,10 +240,11 @@ gateway.
 - **No OS sandbox.** The policy gate refuses calls; it does not contain them. Codex CLI is the model
   here, and Anvil has not started.
 - **No desktop or mobile client, and no IDE extension.** `anvil ui` is one local page.
-- **A thin host of agents.** `delegate` can hand a worktree to another vendor's agent over ACP, but
-  that agent is configured by hand in `.anvil/config.json`, runs no commands through Anvil, leaves no
-  Anvil transcript, and cannot delegate further. T3 Code and Orca ship a provider registry and a view
-  of several agents side by side; Anvil has neither yet.
+- **A thin host of agents.** `delegate` can hand a worktree to another vendor's agent over ACP, and
+  that agent reads, writes and runs commands through Anvil under the delegating run's policy. It is
+  still configured by hand in `.anvil/config.json`, there is no provider registry, it leaves no Anvil
+  transcript, and it cannot delegate further. T3 Code and Orca also show several agents side by side;
+  Anvil has no such view.
 - **No key or subscription pooling.** Accounts come from a file with their keys in the environment;
   Magpie pools Claude, ChatGPT, Copilot, Gemini and Grok subscriptions and rewrites each installed
   agent's config to point at its gateway.

@@ -159,15 +159,25 @@ one text block, and collects the answer. The agents come from the `agents` secti
 }
 ```
 
-As a client Anvil advertises `fs.readTextFile`, `fs.writeTextFile` — unless the run is `read-only` —
-and no terminal, so an outside agent runs no commands through Anvil.
+As a client Anvil advertises `fs.readTextFile`, `fs.writeTextFile` and `terminal` — the last two unless
+the run is `read-only` — so an outside agent's writes and commands go through Anvil.
 
 | The agent asks | Anvil answers |
 | --- | --- |
 | `fs/read_text_file` | the file from the worktree; `line` and `limit` are honoured and a relative path resolves against the worktree |
 | `fs/write_text_file` | writes into the worktree; in `approval-required` the delegating run's approver is asked first, even when the agent already asked for permission itself |
+| `terminal/create` | starts the program and its arguments in the worktree (a relative `cwd` resolves against it) and returns a terminal id; the mode decides whether it may start |
+| `terminal/wait_for_exit` | `{ exitStatus }` once the command has ended |
+| `terminal/output` | the newest output up to `outputByteLimit` (100 KB by default), `truncated`, and the exit status once there is one |
+| `terminal/kill`, `terminal/release` | kills the command, and kills it if it still runs and forgets it |
 | `session/request_permission` | the tool call's kind decides the effect, and the run's policy decides the answer |
 | `session/update` | `agent_message_chunk` text is collected and streamed to the parent run; `tool_call` and `tool_call_update` are recorded |
+
+A command is an execute, whatever the agent calls it: `full-access` starts it, `read-only` is offered
+no terminal at all (`-32601`), and `auto-edit` and `approval-required` ask the run's approver, who
+sees `{ tool: "bash", effect: "execute", params: { command, args, cwd } }`. Without an approver a
+command is refused with `the run that delegated refused this command`. Everything a delegation
+started is killed when it ends, and at once when the run is cancelled.
 
 A permission request is classified by the tool call's kind: `read`, `search`, `fetch` and `think`
 are reads, `edit`, `delete` and `move` are writes, anything else is an execute. Reads are allowed,

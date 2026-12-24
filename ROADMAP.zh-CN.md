@@ -22,8 +22,8 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 `generateContent` 或 Bedrock
 Converse，走网关或 `--provider gemini`、`--provider bedrock` 都能直连。同一个协议也能反过来用：写在
 `.anvil/config.json` 的 `agents` 里的 agent 会被当作子进程启动，由 `delegate` 通过 ACP 驱动，各自独占一个
-worktree，读写都经由 Anvil，能做什么由本次运行的权限模式决定（`anvil agents` 会列出它们）。每个包还会
-构建出自己的 `dist`，
+worktree，读、写、执行命令都经由 Anvil，能做什么由本次运行的权限模式决定（`anvil agents` 会列出它们）。
+每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见
 [README.zh-CN.md](README.zh-CN.md)。

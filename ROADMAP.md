@@ -26,9 +26,9 @@ buffers, its own file history and its own terminal. An
 upstream account can also speak Gemini `generateContent` or Bedrock Converse, through the gateway or
 through `--provider gemini` and `--provider bedrock`. The same protocol runs the other way: the
 agents listed under `agents` in `.anvil/config.json` are started as child processes and driven over
-ACP by `delegate`, each in a worktree of its own, with reads and writes going through Anvil and the
-run's permission mode deciding what they may do (`anvil agents` lists them). Every package also
-builds to its own `dist` and
+ACP by `delegate`, each in a worktree of its own, with reads, writes and commands going through Anvil
+and the run's permission mode deciding what they may do (`anvil agents` lists them). Every package
+also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
 libraries and the CLI can be used outside this repository.
 [README.md](README.md) describes each of them.

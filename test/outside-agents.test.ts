@@ -41,6 +41,19 @@ function prompt(cwd: string, mode: PermissionMode, env: Record<string, string> =
 	return promptOutsideAgent({ agent: fakeAgent(env), cwd, prompt: "edit outside.txt", mode });
 }
 
+/** Whether a process has gone, allowing a moment for the kill to land. */
+async function gone(pid: number): Promise<boolean> {
+	for (let attempt = 0; attempt < 40; attempt++) {
+		try {
+			process.kill(pid, 0);
+		} catch {
+			return true;
+		}
+		await new Promise((settled) => setTimeout(settled, 50));
+	}
+	return false;
+}
+
 describe("outside agents over ACP", () => {
 	it("streams the agent's words, reports its tool calls and lets it write through the client", async () => {
 		const cwd = await workspace();
@@ -139,6 +152,75 @@ describe("outside agents over ACP", () => {
 
 		const execute = await prompt(cwd, "auto-edit", { FAKE_ACP_KIND: "execute" });
 		expect(execute.permissions).toEqual([{ title: "Edit outside.txt", effect: "execute", decision: "deny" }]);
+	}, 30_000);
+
+	it("runs a command the agent asks for, and reports what it printed and how it ended", async () => {
+		const cwd = await workspace();
+		const result = await promptOutsideAgent({
+			agent: fakeAgent({
+				FAKE_ACP_SKIP_PERMISSION: "1",
+				FAKE_ACP_TERMINAL: "process.stdout.write('out'); process.stderr.write('err'); process.exit(3)",
+			}),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "full-access",
+		});
+
+		expect(result.error).toBeUndefined();
+		expect(result.text).toBe('hello world[outerr|false|{"exitCode":3}]');
+		expect(result.permissions).toEqual([
+			{ title: expect.stringContaining("-e"), effect: "execute", decision: "allow" },
+		]);
+	}, 30_000);
+
+	it("asks the delegating run before a command, and refuses one in read-only mode", async () => {
+		const cwd = await workspace();
+		const asked: ApprovalRequest[] = [];
+		const script = "process.stdout.write('hi')";
+		const denied = await promptOutsideAgent({
+			agent: fakeAgent({ FAKE_ACP_SKIP_PERMISSION: "1", FAKE_ACP_TERMINAL: script }),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "approval-required",
+			approve: (request) => {
+				asked.push(request);
+				return "deny";
+			},
+		});
+		expect(asked).toContainEqual({
+			tool: "bash",
+			effect: "execute",
+			mode: "approval-required",
+			params: { command: process.execPath, args: ["-e", script], cwd },
+		});
+		expect(denied.text).toContain("terminal failed: the run that delegated refused this command");
+		expect(denied.permissions).toContainEqual({
+			title: expect.stringContaining("-e"),
+			effect: "execute",
+			decision: "deny",
+		});
+
+		const readOnly = await prompt(cwd, "read-only", { FAKE_ACP_SKIP_PERMISSION: "1", FAKE_ACP_TERMINAL: script });
+		expect(readOnly.text).toContain("terminal failed: this client runs no commands in read-only mode");
+		expect(readOnly.permissions.some((permission) => permission.effect === "execute")).toBe(false);
+	}, 30_000);
+
+	it("stops a command the run abandons", async () => {
+		const cwd = await workspace();
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), 400);
+		const result = await promptOutsideAgent({
+			agent: fakeAgent({ FAKE_ACP_SKIP_PERMISSION: "1", FAKE_ACP_TERMINAL_HANG: "1" }),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "full-access",
+			signal: controller.signal,
+		});
+
+		expect(result.stopReason).toBe("cancelled");
+		const pid = Number(await readFile(join(cwd, "pid.txt"), "utf8"));
+		expect(pid).toBeGreaterThan(0);
+		expect(await gone(pid)).toBe(true);
 	}, 30_000);
 
 	it("reads files the agent asks for, whole and as a line range", async () => {

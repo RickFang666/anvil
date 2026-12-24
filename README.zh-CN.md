@@ -130,10 +130,11 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `worktree_merge` 合并结果，`worktree_discard` 丢弃它，子代理不能再继续委派。带上 `agent` 时，这个
   worktree 交给的是外部 agent，而不是 Anvil 自己的内核。
 - **外部 agent**（`packages/acp-client`）—— `.anvil/config.json` 的 `agents` 里列出的 agent 会被当作子进程
-  启动，用 Agent Client Protocol 的第 1 版驱动，各自独占一个 worktree。外部 agent 通过 Anvil 读写，所以
-  它的权限永远不会超过发起委派的那次运行：`read-only` 下根本不向它提供写的能力，`approval-required` 下它
-  的每次写入都由发起委派的运行来审批，它发来的权限询问由管辖 Anvil 自己工具的同一套策略裁决。取消运行会
-  取消它，无视取消的 agent 会被强制停掉。`anvil agents` 打印当前配置（`--json` 输出同样的数据）。
+  启动，用 Agent Client Protocol 的第 1 版驱动，各自独占一个 worktree。外部 agent 通过 Anvil 读、写与执行
+  命令，所以它的权限永远不会超过发起委派的那次运行：`read-only` 下既不向它提供写的能力，也不提供终端，
+  `approval-required` 下它的每次写入与每条命令都要由发起委派的运行审批，它发来的权限询问由管辖 Anvil 自己
+  工具的同一套策略裁决。取消运行会取消它，并杀掉它启动的命令；无视取消的 agent 会被强制停掉。
+  `anvil agents` 打印当前配置（`--json` 输出同样的数据）。
 - **权限模式**（`packages/policy`）—— 每次工具调用都被归类为读、写或执行，由运行所处的模式决定结果：
   `read-only` 拒绝一切改动，`approval-required` 每次改动前都要审批，`auto-edit` 放行写入、命令仍需审批，
   `full-access` 全部放行。被拒绝的调用不会进入工具，而是作为模型可读的错误返回。子代理继承父运行的模式且
@@ -239,8 +240,9 @@ export default {
 
 这个 agent 在自己的 worktree 与 `anvil/<name>` 分支上工作，所以它的结果是一份 diff，由父运行决定用
 `worktree_merge` 合并还是用 `worktree_discard` 丢弃。它看不到父运行的对话记录，也不能继续委派。本次运行的
-权限模式原样适用于它：`read-only` 的运行不会给它写入的途径，`approval-required` 的运行会逐个审批它请求的
-写入，它发来的权限询问由与 Anvil 自己工具相同的策略裁决。返回的报告会写明用的是哪个 agent、它报告了哪些
+权限模式原样适用于它：`read-only` 的运行既不给它写入的途径，也不给它终端，`approval-required` 的运行会逐个
+审批它请求的写入与它启动的命令，它发来的权限询问由与 Anvil 自己工具相同的策略裁决。命令在 worktree 里执行，
+只保留它指定字节数以内的最新输出，并在委派结束时被杀掉。返回的报告会写明用的是哪个 agent、它报告了哪些
 工具调用，以及每一次被拒绝的权限。起不来、讲着别的协议版本或中途退出的 agent，会作为
 一次失败的委派返回，并带上它在 stderr 上打印的内容。
 

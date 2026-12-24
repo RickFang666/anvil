@@ -145,15 +145,25 @@ agent 来自 `.anvil/config.json` 的 `agents` 段，`anvil agents` 会列出它
 }
 ```
 
-作为客户端，Anvil 声明 `fs.readTextFile`、`fs.writeTextFile`（本次运行是 `read-only` 时不声明），
-不声明终端，所以外部 agent 不能通过 Anvil 执行命令。
+作为客户端，Anvil 声明 `fs.readTextFile`、`fs.writeTextFile` 与 `terminal`（后两者在本次运行是 `read-only`
+时不声明），所以外部 agent 的写入与命令都要经过 Anvil。
 
 | agent 请求 | Anvil 的回答 |
 | --- | --- |
 | `fs/read_text_file` | 从 worktree 里读出文件；支持 `line` 与 `limit`，相对路径按 worktree 解析 |
 | `fs/write_text_file` | 写进 worktree；`approval-required` 下会先问发起委派的运行的审批方，即使 agent 自己已经问过权限 |
+| `terminal/create` | 在 worktree 里启动这个程序及其参数（相对 `cwd` 按 worktree 解析），返回终端 id；能否启动由模式决定 |
+| `terminal/wait_for_exit` | 命令结束后返回 `{ exitStatus }` |
+| `terminal/output` | `outputByteLimit`（默认 100 KB）以内的最新输出、`truncated`，以及有退出状态后的退出状态 |
+| `terminal/kill`、`terminal/release` | 杀掉命令；后者在命令还在跑时先杀掉再忘掉它 |
 | `session/request_permission` | 由工具调用的 kind 决定效果，再由本次运行的策略决定答案 |
 | `session/update` | `agent_message_chunk` 的文本会被收集并流式送回父运行；`tool_call` 与 `tool_call_update` 会被记录下来 |
+
+命令一律按“执行”归类，不管 agent 自己怎么叫它：`full-access` 直接启动，`read-only` 根本不提供终端
+（`-32601`），`auto-edit` 与 `approval-required` 会问本次运行的审批方，审批方看到的是
+`{ tool: "bash", effect: "execute", params: { command, args, cwd } }`。没有审批方时命令会被拒绝，报
+`the run that delegated refused this command`。委派启动的一切都会在委派结束时被杀掉，运行被取消时则立刻
+杀掉。
 
 权限询问按工具调用的 kind 归类：`read`、`search`、`fetch` 与 `think` 是读，`edit`、`delete` 与 `move`
 是写，其余都是执行。读一律放行，`full-access` 全部放行，`read-only` 拒绝一切改动，`auto-edit` 放行写入，
