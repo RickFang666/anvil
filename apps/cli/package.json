@@ -14,6 +14,7 @@
 		}
 	},
 	"dependencies": {
+		"@anvil/checkpoints": "workspace:*",
 		"@anvil/config": "workspace:*",
 		"@anvil/gateway": "workspace:*",
 		"@anvil/llm": "workspace:*",

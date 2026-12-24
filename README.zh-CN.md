@@ -49,6 +49,11 @@ worktree 委派、权限模式与双向 MCP。
   一次运行可以续跑某个会话（`--resume`），也可以从某个会话分叉（`--fork`，可用 `--fork-entry` 指定分叉点）：
   分叉会连同条目 id 一起复制这一支，压缩摘要仍然指向正确的条目，新根条目记录它从哪里来。回放会话绝不
   重跑工具：会话里没有结果的工具调用会补一条合成的错误结果，没跑完的那一轮会被丢弃。
+- **检查点**（`packages/checkpoints`）—— `write` 或 `edit` 改动文件之前，文件原样会被复制到
+  `.anvil/checkpoints/<sessionId>/`，并向该会话的 `index.jsonl` 追加一行，于是一次运行不必靠 git 也能撤销。
+  包装层位于策略闸门之前，被策略拒绝的调用不会留下任何东西；id 逐个发放，并行的工具调用不会撞号。
+  `anvil checkpoints` 列出某个会话记录了什么，`anvil undo [--id <n>]` 把文件恢复原样（或删除运行新建的
+  文件），`anvil chat` 里的 `/undo` 做同一件事，`--no-checkpoints` 则完全不记录。
 - **自动压缩**（`packages/compaction`）—— 一轮结束时会话超出模型上下文窗口时，最早的若干个完整轮次会被一条
   摘要条目替换，运行从摘要继续。切点永远落在 user 消息上，工具调用不会丢掉自己的结果，原始条目全部留在
   会话文件里。`--context-window <tokens>` 指定本次运行据以规划的窗口，`--keep-recent <tokens>` 指定
@@ -174,6 +179,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> -
 pnpm anvil sessions --cwd .tmp-m0
 pnpm anvil events <session-id> --cwd .tmp-m0
 
+# 上一次运行改了什么，以及把其中一个文件恢复原样
+pnpm anvil checkpoints --cwd .tmp-m0
+pnpm anvil undo --cwd .tmp-m0 --id 1
+
 # 窗口足够小且不保留近期原文时就会压缩：旧的轮次变成一条摘要条目
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --context-window 4000 --keep-recent 0
 
@@ -212,6 +221,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
 | `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`。 |
 | `@anvil/session` | 会话树、它的 JSONL 文件、事件日志与会话列表。 |
+| `@anvil/checkpoints` | 每次 write 或 edit 即将改动的文件的副本，以及把它恢复原样的撤销。 |
 | `@anvil/compaction` | 会话何时必须收缩、从哪里切，以及交给摘要模型的手记请求。 |
 | `@anvil/deferral` | `tool_search` 与 `tool_call`：把庞大的工具目录挡在请求之外；以及 provider 合法的工具名。 |
 | `@anvil/memory` | 项目与用户指令，以及 `remember` 工具和它的笔记文件。 |
@@ -225,7 +235,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil events`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil events`、`anvil checkpoints`、`anvil undo`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 参与贡献
 

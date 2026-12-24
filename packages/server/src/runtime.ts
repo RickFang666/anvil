@@ -5,6 +5,7 @@
 
 import { join } from "node:path";
 import { Agent, type AgentEvent, type AgentTool, type StreamFn } from "@anvil/agent-core";
+import { CHECKPOINTED_TOOLS, checkpointDir, createCheckpointStore, withCheckpoints } from "@anvil/checkpoints";
 import {
 	planCompaction,
 	renderSummaryRequest,
@@ -133,6 +134,8 @@ export interface RunOptions {
 	contextWindow?: number;
 	/** Sub-agents in git worktrees. Default: on when the workspace is inside a git repository. */
 	delegate?: boolean;
+	/** Record a checkpoint before every write and edit, so the run can be undone. Default: on. */
+	checkpoints?: boolean;
 	/** MCP servers whose tools join the run. Default: the user's and the project's `.anvil/mcp.json`. */
 	mcp?: boolean | { servers?: McpServerConfig[] };
 	/** Permission mode of this run. Default: `ANVIL_PERMISSION_MODE`, else `full-access`. */
@@ -182,6 +185,8 @@ export interface RunResult {
 	usage: Usage;
 	/** How many times the run replaced old turns with a summary. */
 	compactions: number;
+	/** How many checkpoints the run recorded. */
+	checkpoints: number;
 	/** Set when the run stopped because it reached its budget. */
 	budgetStop?: BudgetStop;
 	/** True when the run continued a session that already existed. */
@@ -419,6 +424,19 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		);
 	}
 
+	// Checkpointing wraps the tools before the policy gate, so a call the policy refuses leaves no
+	// checkpoint behind.
+	let checkpointCount = 0;
+	if (options.checkpoints !== false) {
+		const store = createCheckpointStore(checkpointDir(options.cwd, session.id), workspace);
+		for (const [index, tool] of tools.entries()) {
+			if (!CHECKPOINTED_TOOLS.has(tool.name)) continue;
+			tools[index] = withCheckpoints(tool, store, workspace, () => {
+				checkpointCount++;
+			});
+		}
+	}
+
 	const taken = new Set<string>();
 	const named = tools.map((tool) => {
 		const name = sanitizeToolName(tool.name, (candidate) => taken.has(candidate));
@@ -595,6 +613,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		permissionDenials,
 		usage,
 		compactions,
+		checkpoints: checkpointCount,
 		...(budgetStop === undefined ? {} : { budgetStop }),
 		resumed: options.resume !== undefined,
 		...(session.eventsFile === undefined ? {} : { eventsFile: session.eventsFile }),

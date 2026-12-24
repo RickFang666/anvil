@@ -12,6 +12,7 @@
 	},
 	"dependencies": {
 		"@anvil/agent-core": "workspace:*",
+		"@anvil/checkpoints": "workspace:*",
 		"@anvil/codemode": "workspace:*",
 		"@anvil/compaction": "workspace:*",
 		"@anvil/deferral": "workspace:*",

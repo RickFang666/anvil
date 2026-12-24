@@ -170,6 +170,14 @@ describe("anvil chat", () => {
 		expect(output).toContain("model mock-anthropic · permission read-only · session ");
 	});
 
+	it("reverts the newest checkpoint with /undo", async () => {
+		const { output, cwd } = await chatWith(["write hello.ts", "/undo", "/undo"]);
+
+		expect(output).toContain("removed hello.ts (checkpoint 1)");
+		await expect(readFile(join(cwd, "hello.ts"), "utf8")).rejects.toThrow();
+		expect(output).toContain("nothing to undo");
+	});
+
 	it("joins a line that ends in a backslash with the next one", async () => {
 		const { requests } = await chatWith(["first line\\", "second line", "/exit"]);
 

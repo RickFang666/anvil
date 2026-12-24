@@ -8,44 +8,26 @@ repository and covered by tests; the rest is design intent, and no item carries 
 ## Shipped
 
 The gateway (three client protocols, failover, the model-switch gate), the kernel and its six
-workspace tools, the session tree with resume, fork and an event log, automatic compaction, deferred
-tool exposure, prompt cache breakpoints, a run budget, memory, skills, code mode, extensions,
-worktree delegation, permission modes, MCP in both directions, project configuration with
-`anvil init` and `anvil doctor`, provider presets, the interactive `anvil chat`, and the local web
-UI (`anvil ui`). [README.md](README.md) describes each of them.
+workspace tools, the session tree with resume, fork and an event log, workspace checkpoints and
+undo, automatic compaction, deferred tool exposure, prompt cache breakpoints, a run budget, memory,
+skills, code mode, extensions, worktree delegation, permission modes, MCP in both directions, project
+configuration with `anvil init` and `anvil doctor`, provider presets, the interactive `anvil chat`,
+and the local web UI (`anvil ui`). [README.md](README.md) describes each of them.
 
 ## Next
 
-### 1. Workspace checkpoints and undo (`packages/checkpoints`)
-
-A run that edits a file should be reversible without reaching for git.
-
-- Every `write` and `edit` call is wrapped before the policy gate, so a call the policy refuses
-  leaves no checkpoint behind. The wrapper copies the file as it was (or records that it did not
-  exist) and appends `{ id, tool, path, createdAt, existed }` to
-  `.anvil/checkpoints/<sessionId>/index.jsonl`; the copy is `<id>.bak` in the same directory.
-- Ids are handed out by a promise queue, so parallel tool calls cannot take the same one.
-- `undo(id?)` restores the newest checkpoint (or the one named), rewrites the index without it, and
-  deletes the target file when the checkpoint says it did not exist.
-- `RunOptions.checkpoints` turns the wrapper off, `RunResult.checkpoints` counts what it recorded,
-  `anvil checkpoints` lists them, `anvil undo [--id <n>]` reverts one, and `/undo` does the same
-  inside `anvil chat`.
-- The package skeleton (`packages/checkpoints/package.json`, `src/index.ts`) exists but is not
-  committed yet: `src/checkpoints.ts` is the first file to write, and it has to export
-  `checkpointDir(cwd, sessionId)` for the CLI and the chat.
-
-### 2. Retries in the client
+### 1. Retries in the client
 
 A 429 or a 5xx from a provider ends the turn today. The client should retry with a bounded backoff,
 honour `retry-after`, and give up with the same error a run reports now.
 
-### 3. Hooks
+### 2. Hooks
 
 Commands that run around a run's lifecycle — before a tool call, after a run finishes — configured
 in `.anvil/config.json`, under the same rule extensions already follow: a hook that fails is
 reported and skipped.
 
-### 4. `anvil export`
+### 3. `anvil export`
 
 Turn a session into something that can be read outside Anvil: a Markdown transcript, and a JSON dump
 of its entries and events.

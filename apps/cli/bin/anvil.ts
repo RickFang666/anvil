@@ -2,6 +2,7 @@
 import { createInterface } from "node:readline";
 import { join, resolve } from "node:path";
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor } from "@anvil/config";
+import { type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import { defaultAccounts, startGateway } from "@anvil/gateway";
 import { isWireProtocol, PROVIDER_PRESETS, providerPreset } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
@@ -25,7 +26,7 @@ Usage:
               [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
               [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
               [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp]
-              [--budget-tokens <tokens>] [--budget-cost <usd>]
+              [--no-checkpoints] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
@@ -41,6 +42,8 @@ Usage:
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
+  anvil checkpoints [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--json]
+  anvil undo [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--id <n>]
   anvil ui [--cwd <dir>] [--port 8788] [--host 127.0.0.1] [--gateway http://127.0.0.1:8787]
           [--provider <id>] [--model mock-anthropic] [--permission read-only|approval-required|auto-edit|full-access]
   anvil mcp [--cwd <dir>] [--permission read-only|approval-required|auto-edit|full-access]
@@ -217,6 +220,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 		...(modelCostOf(flags, config) === undefined ? {} : { modelCost: modelCostOf(flags, config) }),
 		delegate: off("no-delegate", config.delegate),
 		mcp: off("no-mcp", config.mcp),
+		checkpoints: off("no-checkpoints", undefined),
 	};
 }
 
@@ -308,6 +312,53 @@ async function chatCommand(flags: Record<string, string>): Promise<void> {
 			},
 		},
 		{ ...options, ...(resume === undefined ? {} : { resume }) },
+	);
+}
+
+/** The checkpoint store of one session: the one named, or the newest in the session directory. */
+async function checkpointStoreOf(flags: Record<string, string>): Promise<CheckpointStore> {
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	let id = flags.session;
+	if (id !== undefined && !/^[A-Za-z0-9-]+$/.test(id)) throw new Error(`invalid --session ${id}`);
+	if (id === undefined) {
+		const newest = (await listSessions(sessionDirOf(flags)))[0];
+		if (newest === undefined) throw new Error(`no sessions in ${sessionDirOf(flags)}`);
+		id = newest.id;
+	}
+	return createCheckpointStore(checkpointDir(cwd, id), createWorkspace(cwd));
+}
+
+/** Every checkpoint a session recorded, oldest first. */
+async function checkpointsCommand(flags: Record<string, string>): Promise<void> {
+	const store = await checkpointStoreOf(flags);
+	const found = await store.list();
+	if (flags.json === "true") {
+		console.log(JSON.stringify(found, null, 2));
+		return;
+	}
+	if (found.length === 0) {
+		console.log(`no checkpoints in ${store.dir}`);
+		return;
+	}
+	for (const entry of found) {
+		const created = entry.existed ? "" : "  (created)";
+		console.log(
+			`${entry.id.padStart(4, " ")}  ${new Date(entry.createdAt).toISOString()}  ${entry.tool.padEnd(6, " ")}  ${entry.path}${created}`,
+		);
+	}
+	console.log(`\n${found.length} checkpoint(s) in ${store.dir}`);
+}
+
+/** Put a file back the way a run found it. */
+async function undoCommand(flags: Record<string, string>): Promise<void> {
+	const store = await checkpointStoreOf(flags);
+	const undone = await store.undo(flags.id);
+	if (undone === undefined) {
+		console.log(flags.id === undefined ? "nothing to undo" : `no checkpoint ${flags.id}`);
+		return;
+	}
+	console.log(
+		`${undone.existed ? "Restored" : "Removed"} ${undone.path} (${undone.tool}, checkpoint ${undone.id})`,
 	);
 }
 
@@ -454,6 +505,10 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await sessions(flags);
 } else if (command === "events") {
 	await events(flags, positionals);
+} else if (command === "checkpoints") {
+	await checkpointsCommand(flags);
+} else if (command === "undo") {
+	await undoCommand(flags);
 } else if (command === "ui") {
 	await ui(flags);
 } else if (command === "mcp") {

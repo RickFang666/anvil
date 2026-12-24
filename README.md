@@ -63,6 +63,13 @@ in both directions.
   ids intact, so a compaction summary keeps pointing at the right entries, and its root records where
   it came from. Replaying a session never re-runs a tool: a tool call the session never answered
   comes back as a synthetic error result, and a turn that never finished is dropped.
+- **Checkpoints** (`packages/checkpoints`) — before a `write` or an `edit` changes a file, the file
+  as it was is copied into `.anvil/checkpoints/<sessionId>/` and one line is appended to the
+  session's `index.jsonl`, so a run can be undone without git. The wrapper sits before the policy
+  gate, so a call the policy refuses leaves nothing behind, and ids are handed out one at a time, so
+  parallel tool calls cannot collide. `anvil checkpoints` lists what a session recorded, `anvil
+  undo [--id <n>]` puts a file back (or removes one the run created), `/undo` does the same inside
+  `anvil chat`, and `--no-checkpoints` records nothing.
 - **Automatic compaction** (`packages/compaction`) — when a turn ends and the transcript no longer
   fits the model's context window, the oldest whole turns are replaced by one summary entry and the
   run continues from it. The cut always lands on a user message, so no tool call loses its result,
@@ -206,6 +213,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> -
 pnpm anvil sessions --cwd .tmp-m0
 pnpm anvil events <session-id> --cwd .tmp-m0
 
+# what the last run changed, and putting one file back the way it was
+pnpm anvil checkpoints --cwd .tmp-m0
+pnpm anvil undo --cwd .tmp-m0 --id 1
+
 # a tiny window with no recent tail kept forces a compaction: the old turns become one summary entry
 pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --context-window 4000 --keep-recent 0
 
@@ -244,6 +255,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, and session listing. |
+| `@anvil/checkpoints` | A copy of every file a write or an edit is about to change, and the undo that puts it back. |
 | `@anvil/compaction` | When a transcript has to shrink, where to cut it, and the handoff note the summarizer is asked for. |
 | `@anvil/deferral` | `tool_search` and `tool_call`, which keep a large tool catalog out of the request, plus provider-legal tool names. |
 | `@anvil/memory` | Project and user instructions, plus the `remember` tool and its notes file. |
@@ -257,7 +269,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts, routing, failover, protocol translation, and the model-switch gate. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil events`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil events`, `anvil checkpoints`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Contributing
 

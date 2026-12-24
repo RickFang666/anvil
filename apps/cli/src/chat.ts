@@ -4,8 +4,10 @@
  * text leaves through `write` — so the same loop serves a TTY, a pipe and a test.
  */
 
+import { checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import { type Approver, isPermissionMode } from "@anvil/policy";
 import { runPrompt, type RunOptions, type RunResult } from "@anvil/server";
+import { createWorkspace, errorMessage } from "@anvil/tools";
 
 export interface ChatIO {
 	/** Lines the user submits, in order. The chat ends when the iterable ends. */
@@ -44,6 +46,7 @@ export const CHAT_COMMANDS: readonly ChatCommand[] = [
 	{ name: "/resume <id>", description: "continue another session" },
 	{ name: "/model <id>", description: "use another model from the next turn on" },
 	{ name: "/permission <mode>", description: "use another permission mode from the next turn on" },
+	{ name: "/undo [id]", description: "revert the newest checkpoint of this session" },
 	{ name: "/exit", description: "leave the chat" },
 ];
 
@@ -177,6 +180,27 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 					}
 					current.permissionMode = target;
 					io.write(`[anvil] permission mode is now ${target}\n`);
+					continue;
+				}
+				if (name === "/undo") {
+					if (sessionId === undefined) {
+						io.write("[anvil] no session yet: nothing to undo\n");
+						continue;
+					}
+					try {
+						const store = createCheckpointStore(
+							checkpointDir(current.cwd, sessionId),
+							createWorkspace(current.cwd),
+						);
+						const undone = await store.undo(rest[0]);
+						io.write(
+							undone === undefined
+								? "[anvil] nothing to undo\n"
+								: `[anvil] ${undone.existed ? "restored" : "removed"} ${undone.path} (checkpoint ${undone.id})\n`,
+						);
+					} catch (error) {
+						io.write(`[anvil] undo failed: ${errorMessage(error)}\n`);
+					}
 					continue;
 				}
 				io.write(`[anvil] unknown command ${name}: try /help\n`);
