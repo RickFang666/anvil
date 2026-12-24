@@ -11,7 +11,9 @@
 		}
 	},
 	"dependencies": {
+		"@anvil/agent-core": "workspace:*",
 		"@anvil/llm": "workspace:*",
-		"@anvil/protocol": "workspace:*"
+		"@anvil/protocol": "workspace:*",
+		"@anvil/schema": "workspace:*"
 	}
 }

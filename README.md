@@ -82,7 +82,9 @@ delegation, permission modes and MCP in both directions.
   search <text>` looks through every session in the directory — messages, thinking, tool calls, tool
   results, compaction summaries and titles — and prints one line per entry that matches, with the
   session, the entry's role and a snippet; `--json` returns the matches as data and `--limit <n>`
-  caps how many come back.
+  caps how many come back. Listing, reading and searching are also three tools — `session_list`,
+  `session_read` and `session_search` — that `anvil mcp` serves next to the workspace tools, so
+  another agent can see what a session did. They only read, so a read-only policy lets them run.
 - **Checkpoints** (`packages/checkpoints`) — before a `write` or an `edit` changes a file, the file
   as it was is copied into `.anvil/checkpoints/<sessionId>/` and one line is appended to the
   session's `index.jsonl`, so a run can be undone without git. The wrapper sits before the policy
@@ -150,7 +152,8 @@ delegation, permission modes and MCP in both directions.
   read. A sub-agent inherits its parent's mode and cannot widen it: an inherited mode above the
   ceiling is narrowed, a mode asked for above the ceiling is refused.
 - **MCP, both ways** (`packages/mcp`) — `anvil mcp` serves the workspace tools to another agent over
-  stdio, so any MCP client can call them. In the other direction, the servers listed under
+  stdio, so any MCP client can call them, along with the three read-only session tools
+  (`--no-sessions` leaves those out). In the other direction, the servers listed under
   `mcpServers` in the project's or the user's `.anvil/mcp.json` join a run as `mcp__<server>__<tool>`
   tools, over stdio or Streamable HTTP. A remote tool counts as an execute for the policy, so the
   permission mode still decides whether it may run.
@@ -316,7 +319,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/llm` | Canonical request/response/stream shapes, wire translators for all three protocols, the adapter registry, provider presets, SSE, bounded retries, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`. |
-| `@anvil/session` | The session tree, its JSONL file, the event log, session listing, and the Markdown and JSON exports. |
+| `@anvil/session` | The session tree, its JSONL file, the event log, session listing, session search, the Markdown and JSON exports, and the read-only session tools. |
 | `@anvil/checkpoints` | A copy of every file a write or an edit is about to change, and the undo that puts it back. |
 | `@anvil/compaction` | When a transcript has to shrink, where to cut it, and the handoff note the summarizer is asked for. |
 | `@anvil/deferral` | `tool_search` and `tool_call`, which keep a large tool catalog out of the request, plus provider-legal tool names. |

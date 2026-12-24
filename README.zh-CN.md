@@ -62,6 +62,8 @@ prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日�
   `--json` 则导出条目与事件；`--entry <id>` 导出以另一个条目结尾的分支，`--out <file>` 写到文件。
   `anvil search <text>` 在目录里的所有会话中查找——消息、思考、工具调用、工具结果、压缩摘要与标题——
   每个命中的条目打印一行，带会话、该条目的角色与片段；`--json` 返回结构化结果，`--limit <n>` 限制条数。
+  列出、读取与搜索同时也是三个工具——`session_list`、`session_read` 与 `session_search`——`anvil mcp`
+  会把它们和工作区工具一起暴露出去，别的 agent 也能看到某个会话做过什么。它们只读，只读策略下照常可运行。
 - **检查点**（`packages/checkpoints`）—— `write` 或 `edit` 改动文件之前，文件原样会被复制到
   `.anvil/checkpoints/<sessionId>/`，并向该会话的 `index.jsonl` 追加一行，于是一次运行不必靠 git 也能撤销。
   包装层位于策略闸门之前，被策略拒绝的调用不会留下任何东西；id 逐个发放，并行的工具调用不会撞号。
@@ -110,7 +112,8 @@ prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日�
   `full-access` 全部放行。被拒绝的调用不会进入工具，而是作为模型可读的错误返回。子代理继承父运行的模式且
   不能升权：继承来的模式超出上限会被收窄，显式请求超出上限的模式会被直接拒绝。
 - **双向 MCP**（`packages/mcp`）—— `anvil mcp` 通过 stdio 把工作区工具暴露给别的 agent，任何 MCP 客户端
-  都能调用。反方向上，项目与用户 `.anvil/mcp.json` 里 `mcpServers` 列出的服务器会以
+  都能调用，另外还会带上三个只读的会话工具（`--no-sessions` 可以不带）。反方向上，项目与用户
+  `.anvil/mcp.json` 里 `mcpServers` 列出的服务器会以
   `mcp__<server>__<tool>` 的形式加入本次运行，支持 stdio 与 Streamable HTTP。远程工具在策略里按“执行”
   归类，能否运行仍由权限模式决定。
 - **钩子**（`packages/hooks`）—— 围绕一次运行的生命周期执行的命令，写在 `.anvil/config.json` 的 `hooks` 里：
@@ -273,7 +276,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/llm` | 规范化的请求/响应/流结构、三种协议的线格式互转、适配层注册表、provider 预设、SSE、有界重试，以及内核调用的流函数。 |
 | `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
 | `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`。 |
-| `@anvil/session` | 会话树、它的 JSONL 文件、事件日志、会话列表，以及 Markdown 与 JSON 导出。 |
+| `@anvil/session` | 会话树、它的 JSONL 文件、事件日志、会话列表、会话搜索、Markdown 与 JSON 导出，以及只读的会话工具。 |
 | `@anvil/checkpoints` | 每次 write 或 edit 即将改动的文件的副本，以及把它恢复原样的撤销。 |
 | `@anvil/compaction` | 会话何时必须收缩、从哪里切，以及交给摘要模型的手记请求。 |
 | `@anvil/deferral` | `tool_search` 与 `tool_call`：把庞大的工具目录挡在请求之外；以及 provider 合法的工具名。 |

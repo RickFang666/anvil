@@ -503,12 +503,18 @@ importers:
 
   packages/session:
     dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
       '@anvil/llm':
         specifier: workspace:*
         version: link:../llm
       '@anvil/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@anvil/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/skills:
     dependencies:

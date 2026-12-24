@@ -12,7 +12,7 @@ import type { DomainEvent } from "@anvil/protocol";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
-import { eventFileFor, listSessions, loadExport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions } from "@anvil/session";
+import { eventFileFor, listSessions, loadExport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, createSessionTools } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
 
 const VERSION = "0.1.0";
@@ -54,7 +54,8 @@ Usage:
   anvil undo [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--id <n>]
   anvil ui [--cwd <dir>] [--port 8788] [--host 127.0.0.1] [--gateway http://127.0.0.1:8787]
           [--provider <id>] [--model mock-anthropic] [--permission read-only|approval-required|auto-edit|full-access]
-  anvil mcp [--cwd <dir>] [--permission read-only|approval-required|auto-edit|full-access]
+  anvil mcp [--cwd <dir>] [--session-dir <dir>] [--permission read-only|approval-required|auto-edit|full-access]
+          [--no-sessions]
   anvil providers
   anvil config [--cwd <dir>] [--json]
   anvil init [--cwd <dir>]
@@ -456,10 +457,12 @@ async function ui(flags: Record<string, string>): Promise<void> {
 
 /** Serves the workspace tools to another agent over MCP on stdio. */
 async function mcp(flags: Record<string, string>): Promise<void> {
+	const cwd = resolve(flags.cwd ?? process.cwd());
 	const policy = createPolicy({ mode: modeFlag(flags, "permission") ?? "full-access" });
-	const tools = createWorkspaceTools(createWorkspace(resolve(flags.cwd ?? process.cwd()))).map((tool) =>
-		applyPolicy(tool, policy),
-	);
+	const tools = [
+		...createWorkspaceTools(createWorkspace(cwd)),
+		...(flags["no-sessions"] === "true" ? [] : createSessionTools(sessionDirOf(flags))),
+	].map((tool) => applyPolicy(tool, policy));
 	await serveStdio(createMcpServer({ name: "anvil", version: VERSION, tools }));
 }
 
