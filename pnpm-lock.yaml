@@ -528,6 +528,9 @@ importers:
       '@anvil/agent-core':
         specifier: workspace:*
         version: link:../agent-core
+      '@anvil/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/memory:
     dependencies:

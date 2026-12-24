@@ -11,7 +11,8 @@
 	},
 	"dependencies": {
 		"@anvil/acp-client": "workspace:*",
-		"@anvil/agent-core": "workspace:*"
+		"@anvil/agent-core": "workspace:*",
+		"@anvil/schema": "workspace:*"
 	},
 	"files": [
 		"dist"

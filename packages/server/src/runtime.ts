@@ -49,7 +49,7 @@ import {
 	type PriceCatalog,
 	type Usage,
 } from "@anvil/llm";
-import { connectMcpServer, loadMcpConfig, type McpClient, type McpServerConfig, mcpTools } from "@anvil/mcp";
+import { connectMcpServer, loadMcpConfig, type McpClient, type McpServerConfig, mcpPromptTools, mcpResourceTools, mcpTools } from "@anvil/mcp";
 import { createRememberTool, loadMemory, type LoadMemoryOptions } from "@anvil/memory";
 import {
 	type Approver,
@@ -512,7 +512,12 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 			try {
 				const client = await connectMcpServer(config);
 				mcpClients.push(client);
-				for (const tool of await mcpTools(client)) {
+				const offered = [
+					...(await mcpTools(client)),
+					...(await mcpResourceTools(client)),
+					...(await mcpPromptTools(client)),
+				];
+				for (const tool of offered) {
 					if (taken.has(tool.name)) {
 						mcpFailures.push(`tool "${tool.name}" from MCP server "${config.name}" collides with an existing tool and was skipped`);
 						continue;

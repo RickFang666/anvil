@@ -13,7 +13,7 @@ import {
 	type JsonRpcRequest,
 	type JsonRpcResponse,
 } from "./jsonrpc.ts";
-import { MCP_PROTOCOL_VERSION, type McpToolInfo, type McpToolResult } from "./protocol.ts";
+import { MCP_PROTOCOL_VERSION, type McpPromptInfo, type McpPromptMessage, type McpPromptResult, type McpResourceContents, type McpResourceInfo, type McpServerCapabilities, type McpToolInfo, type McpToolResult } from "./protocol.ts";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -209,8 +209,14 @@ function normalizeResult(result: unknown): McpToolResult {
 
 export interface McpClient {
 	readonly name: string;
+	/** What the server declared it can do. */
+	readonly capabilities: McpServerCapabilities;
 	listTools(signal?: AbortSignal): Promise<McpToolInfo[]>;
 	callTool(name: string, args: unknown, signal?: AbortSignal): Promise<McpToolResult>;
+	listResources(signal?: AbortSignal): Promise<McpResourceInfo[]>;
+	readResource(uri: string, signal?: AbortSignal): Promise<McpResourceContents[]>;
+	listPrompts(signal?: AbortSignal): Promise<McpPromptInfo[]>;
+	getPrompt(name: string, args: Record<string, string>, signal?: AbortSignal): Promise<McpPromptResult>;
 	close(): Promise<void>;
 }
 
@@ -218,6 +224,16 @@ export interface ConnectOptions {
 	/** Per-request limit in milliseconds. Default: 30000. */
 	timeoutMs?: number;
 	clientInfo?: { name: string; version: string };
+}
+
+function normalizeCapabilities(value: unknown): McpServerCapabilities {
+	const record = (value ?? {}) as Record<string, unknown>;
+	const capabilities: McpServerCapabilities = {};
+	for (const key of ["tools", "resources", "prompts"] as const) {
+		const entry = record[key];
+		if (entry !== null && typeof entry === "object") capabilities[key] = entry as object;
+	}
+	return capabilities;
 }
 
 async function connect(name: string, transport: Transport, options: ConnectOptions): Promise<McpClient> {
@@ -237,21 +253,44 @@ async function connect(name: string, transport: Transport, options: ConnectOptio
 		return response.result;
 	};
 
-	await request("initialize", {
+	const initialized = (await request("initialize", {
 		protocolVersion: MCP_PROTOCOL_VERSION,
 		capabilities: {},
 		clientInfo: options.clientInfo ?? { name: "anvil", version: "0.1.0" },
-	});
+	})) as { capabilities?: unknown } | null;
+	const capabilities = normalizeCapabilities(initialized?.capabilities);
 	await transport.send({ jsonrpc: "2.0", method: "notifications/initialized" });
 
 	return {
 		name,
+		capabilities,
 		async listTools(signal) {
 			const result = (await request("tools/list", {}, signal)) as { tools?: unknown } | null;
 			return Array.isArray(result?.tools) ? (result.tools as McpToolInfo[]) : [];
 		},
 		async callTool(tool, args, signal) {
 			return normalizeResult(await request("tools/call", { name: tool, arguments: args ?? {} }, signal));
+		},
+		async listResources(signal) {
+			const result = (await request("resources/list", {}, signal)) as { resources?: unknown } | null;
+			return Array.isArray(result?.resources) ? (result.resources as McpResourceInfo[]) : [];
+		},
+		async readResource(uri, signal) {
+			const result = (await request("resources/read", { uri }, signal)) as { contents?: unknown } | null;
+			return Array.isArray(result?.contents) ? (result.contents as McpResourceContents[]) : [];
+		},
+		async listPrompts(signal) {
+			const result = (await request("prompts/list", {}, signal)) as { prompts?: unknown } | null;
+			return Array.isArray(result?.prompts) ? (result.prompts as McpPromptInfo[]) : [];
+		},
+		async getPrompt(prompt, args, signal) {
+			const result = (await request("prompts/get", { name: prompt, arguments: args }, signal)) as
+				| { description?: unknown; messages?: unknown }
+				| null;
+			return {
+				...(typeof result?.description === "string" ? { description: result.description } : {}),
+				messages: Array.isArray(result?.messages) ? (result.messages as McpPromptMessage[]) : [],
+			};
 		},
 		close: () => transport.close(),
 	};

@@ -103,6 +103,10 @@ prompt；运行的 `result.todos` 带着最终清单，`todo.updated` 事件会�
 提问排在同一条队列里。没有宿主可问的运行根本不会拿到这个工具；没人回答时工具会如实说明，运行带着自己的
 假设继续。`ask.requested` 与 `ask.answered` 事件会送到每个监听者，`--no-ask`
 （或 `.anvil/config.json` 里的 `"ask": false`）则把这个工具拿走。
+一次运行现在也能拿到 MCP 服务器的资源与提示词，而不只是它的工具：声明了它们的服务器会给本次运行加上
+`mcp__<server>__list_resources`、`mcp__<server>__read_resource`、`mcp__<server>__list_prompts` 与
+`mcp__<server>__get_prompt`，它们都算“读”所以连只读运行也能用，图片资源会以图片块返回。两者都没声明的
+服务器不会拿到这些工具；Anvil 自己的 MCP 服务端则对调用方交给它的资源与提示词应答同样的四个方法。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

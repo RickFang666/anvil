@@ -208,7 +208,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | 绝不改写历史的压缩 | 这里每一个工具 | 切点永远落在用户消息上，原条目全部留在文件里 |
 | 延迟暴露的工具目录 | 大型 MCP 目录的代价 | `tool_search` 与 `tool_call` 把 schema 挡在请求之外，直到被问到 |
 | prompt 缓存断点、运行预算 | Claude Code 的成本控制、Codex 的 `/status` | 两种线格式上每次请求三个断点，预算在两轮之间让运行停下 |
-| 双向 MCP，加上会话工具 | Claude Code 与 Codex 作为客户端，Goose 与 Crush 作为服务器 | `anvil mcp` 还会暴露 `session_list`、`session_read` 与 `session_search`，别的 agent 能读到某个会话做过什么 |
+| 双向 MCP，加上会话工具 | Claude Code 与 Codex 作为客户端，Goose 与 Crush 作为服务器 | `anvil mcp` 还会暴露 `session_list`、`session_read` 与 `session_search`，别的 agent 能读到某个会话做过什么；一次运行还能用工具拿到服务器的资源与提示词 |
 | 记忆文件、Skills、钩子、扩展 | Claude Code、Codex、Gemini CLI、OpenCode | 同样四种形态，写在一个配置文件里，钩子只观察不拦截 |
 | 项目自定义斜杠命令 | Claude Code 的 `.claude/commands` | `.anvil/commands` 下每个命令一个 Markdown 文件：正文就是 prompt，`$ARGUMENTS` 与 `$1` 到 `$9` 取命令名后面敲的内容，front matter 可以指定模型，正文没点名的参数会追加在末尾，与内置命令重名的会被忽略并说明，`anvil commands` 列出项目定义了哪些命令 |
 | 项目自定义子代理档案 | Claude Code 的 `.claude/agents`、Codex 的自定义 agent | `.anvil/subagents` 下每份档案一个 Markdown 文件：正文会追加到子代理的 system prompt，front matter 可以指定模型与 `tools` 白名单，`delegate` 用 `subagent` 点名并在报告里写明用的是哪一份，`anvil subagents` 列出项目定义了哪些档案 |

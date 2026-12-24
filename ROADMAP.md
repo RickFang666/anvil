@@ -134,6 +134,12 @@ ask, and approval prompts and questions wait in one queue. A run with no host to
 the tool, and when nobody answers the tool says so and the run goes on with what it assumed;
 `ask.requested` and `ask.answered` events reach every listener, and `--no-ask` (or `"ask": false` in
 `.anvil/config.json`) takes the tool away.
+A run can now reach an MCP server's resources and prompts, not only its tools: a server that declares
+them adds `mcp__<server>__list_resources`, `mcp__<server>__read_resource`,
+`mcp__<server>__list_prompts` and `mcp__<server>__get_prompt` to the run, all of them reads so even a
+read-only run may use them, and an image resource comes back as an image block. A server that
+declares neither gets no such tools, and Anvil's own MCP server answers the same four methods for the
+resources and prompts a caller hands it.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

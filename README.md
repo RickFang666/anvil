@@ -367,7 +367,12 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   (`--no-sessions` leaves those out). In the other direction, the servers listed under
   `mcpServers` in the project's or the user's `.anvil/mcp.json` join a run as `mcp__<server>__<tool>`
   tools, over stdio or Streamable HTTP. A remote tool counts as an execute for the policy, so the
-  permission mode still decides whether it may run.
+  permission mode still decides whether it may run. Resources and prompts travel the same way: a
+  server that declares them adds `mcp__<server>__list_resources`, `mcp__<server>__read_resource`,
+  `mcp__<server>__list_prompts` and `mcp__<server>__get_prompt` to the run — reads, so even a
+  `read-only` run may use them — while a server that declares neither gets no such tools. An image
+  resource comes back as an image block the model can look at, and Anvil's own server answers the
+  same four methods for the resources and prompts a caller hands it.
 - **ACP agent** (`packages/acp`) — `anvil acp` speaks version 1 of the Agent Client Protocol over
   stdio, so an editor that drives agents over ACP can run Anvil next to its own diff view:
   `initialize`, `session/new`, `session/load`, `session/list`, `session/prompt`, `session/update`,
@@ -846,7 +851,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
 | `@anvil/web` | `web_fetch` and `web_search`: the host rules a fetch obeys, the reader that turns HTML into text, and the search backends a project may name. |
 | `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, the doctor checks, and the workspace's own slash commands. |
-| `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
+| `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, tools, resources and prompts, and server configuration. |
 | `@anvil/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, the registry of presets with the handshake check, the `agents` configuration, and the one program starter that also runs `.cmd` shims on Windows. |
 | `@anvil/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |

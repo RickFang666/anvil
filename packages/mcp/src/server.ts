@@ -20,12 +20,33 @@ import {
 	RpcError,
 	success,
 } from "./jsonrpc.ts";
-import { MCP_PROTOCOL_VERSION, type McpToolInfo, type McpToolResult } from "./protocol.ts";
+import { MCP_PROTOCOL_VERSION, type McpPromptArgument, type McpPromptMessage, type McpToolInfo, type McpToolResult } from "./protocol.ts";
 
 export interface McpServerOptions {
 	name: string;
 	version: string;
 	tools: readonly AgentTool<any>[];
+	/** What the server offers to read by uri. Absent means the server declares no resources. */
+	resources?: readonly McpServerResource[];
+	/** What the server offers to expand into messages. Absent means the server declares no prompts. */
+	prompts?: readonly McpServerPrompt[];
+}
+
+export interface McpServerResource {
+	uri: string;
+	name: string;
+	description?: string;
+	mimeType?: string;
+	/** What the resource holds: text, or base64 bytes in `blob`. */
+	read(): { text?: string; blob?: string } | Promise<{ text?: string; blob?: string }>;
+}
+
+export interface McpServerPrompt {
+	name: string;
+	description?: string;
+	arguments?: McpPromptArgument[];
+	/** The messages the prompt expands to, given the arguments the caller passed. */
+	messages(args: Record<string, string>): McpPromptMessage[] | Promise<McpPromptMessage[]>;
 }
 
 export interface McpServer {
@@ -63,6 +84,42 @@ async function callTool(byName: Map<string, AgentTool<any>>, params: unknown): P
 	return toMcpResult(await tool.execute("mcp", (record.arguments ?? {}) as any));
 }
 
+async function readResource(
+	resources: readonly McpServerResource[] | undefined,
+	params: unknown,
+): Promise<{ contents: unknown[] }> {
+	if (resources === undefined) throw new RpcError(JSON_RPC_METHOD_NOT_FOUND, "this server has no resources");
+	const record = (params ?? {}) as { uri?: unknown };
+	const resource = typeof record.uri === "string" ? resources.find((entry) => entry.uri === record.uri) : undefined;
+	if (resource === undefined) throw new RpcError(JSON_RPC_INVALID_PARAMS, `unknown resource ${String(record.uri)}`);
+	const contents = await resource.read();
+	return {
+		contents: [
+			{
+				uri: resource.uri,
+				...(resource.mimeType === undefined ? {} : { mimeType: resource.mimeType }),
+				...contents,
+			},
+		],
+	};
+}
+
+async function getPrompt(prompts: readonly McpServerPrompt[] | undefined, params: unknown): Promise<unknown> {
+	if (prompts === undefined) throw new RpcError(JSON_RPC_METHOD_NOT_FOUND, "this server has no prompts");
+	const record = (params ?? {}) as { name?: unknown; arguments?: unknown };
+	const prompt = typeof record.name === "string" ? prompts.find((entry) => entry.name === record.name) : undefined;
+	if (prompt === undefined) throw new RpcError(JSON_RPC_INVALID_PARAMS, `unknown prompt ${String(record.name)}`);
+	const passed = record.arguments;
+	const args =
+		passed !== null && typeof passed === "object" && !Array.isArray(passed)
+			? Object.fromEntries(Object.entries(passed as Record<string, unknown>).map(([key, value]) => [key, String(value)]))
+			: {};
+	return {
+		...(prompt.description === undefined ? {} : { description: prompt.description }),
+		messages: await prompt.messages(args),
+	};
+}
+
 export function createMcpServer(options: McpServerOptions): McpServer {
 	const byName = new Map(options.tools.map((tool) => [tool.name, tool]));
 	return {
@@ -78,7 +135,11 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 					case "initialize":
 						return success(id, {
 							protocolVersion: MCP_PROTOCOL_VERSION,
-							capabilities: { tools: { listChanged: false } },
+							capabilities: {
+								tools: { listChanged: false },
+								...(options.resources === undefined ? {} : { resources: { listChanged: false } }),
+								...(options.prompts === undefined ? {} : { prompts: { listChanged: false } }),
+							},
 							serverInfo: { name: options.name, version: options.version },
 						});
 					case "ping":
@@ -87,6 +148,33 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 						return success(id, { tools: options.tools.map(describe) });
 					case "tools/call":
 						return success(id, await callTool(byName, message.params));
+					case "resources/list":
+						if (options.resources === undefined) {
+							throw new RpcError(JSON_RPC_METHOD_NOT_FOUND, "this server has no resources");
+						}
+						return success(id, {
+							resources: options.resources.map((resource) => ({
+								uri: resource.uri,
+								name: resource.name,
+								...(resource.description === undefined ? {} : { description: resource.description }),
+								...(resource.mimeType === undefined ? {} : { mimeType: resource.mimeType }),
+							})),
+						});
+					case "resources/read":
+						return success(id, await readResource(options.resources, message.params));
+					case "prompts/list":
+						if (options.prompts === undefined) {
+							throw new RpcError(JSON_RPC_METHOD_NOT_FOUND, "this server has no prompts");
+						}
+						return success(id, {
+							prompts: options.prompts.map((prompt) => ({
+								name: prompt.name,
+								...(prompt.description === undefined ? {} : { description: prompt.description }),
+								...(prompt.arguments === undefined ? {} : { arguments: prompt.arguments }),
+							})),
+						});
+					case "prompts/get":
+						return success(id, await getPrompt(options.prompts, message.params));
 					default:
 						return failure(id, JSON_RPC_METHOD_NOT_FOUND, `unknown method ${message.method}`);
 				}

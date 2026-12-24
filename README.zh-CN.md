@@ -273,7 +273,11 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   都能调用，另外还会带上三个只读的会话工具（`--no-sessions` 可以不带）。反方向上，项目与用户
   `.anvil/mcp.json` 里 `mcpServers` 列出的服务器会以
   `mcp__<server>__<tool>` 的形式加入本次运行，支持 stdio 与 Streamable HTTP。远程工具在策略里按“执行”
-  归类，能否运行仍由权限模式决定。
+  归类，能否运行仍由权限模式决定。资源与提示词也走同一条路：声明了它们的服务器会给本次运行加上
+  `mcp__<server>__list_resources`、`mcp__<server>__read_resource`、`mcp__<server>__list_prompts` 与
+  `mcp__<server>__get_prompt`——都算“读”，所以连 `read-only` 的运行也能用——两者都没声明的服务器不会拿到
+  这些工具。图片资源会以模型能直接看的图片块返回；Anvil 自己的服务端则对调用方交给它的资源与提示词应答
+  同样的四个方法。
 - **ACP agent**（`packages/acp`）—— `anvil acp` 通过 stdio 讲 Agent Client Protocol 的第 1 版，这样用 ACP
   驱动 agent 的编辑器就能让 Anvil 跑在它自己的 diff 视图旁边：`initialize`、`session/new`、
   `session/load`、`session/list`、`session/prompt`、`session/update`、`session/set_mode`、
@@ -725,7 +729,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
 | `@anvil/web` | `web_fetch` 与 `web_search`：抓取要遵守的主机规则、把 HTML 读成文字的转换，以及项目可以指名的搜索后端。 |
 | `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项，以及项目自己的斜杠命令。 |
-| `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
+| `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、工具、资源与提示词，以及服务器配置。 |
 | `@anvil/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端、带握手检查的预设注册表、`agents` 配置，以及在 Windows 上同样能跑 `.cmd` 垫片的统一启动函数。 |
 | `@anvil/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
