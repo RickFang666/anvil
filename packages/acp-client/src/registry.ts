@@ -13,6 +13,8 @@ export interface OutsideAgentPreset {
 	agent: OutsideAgentConfig;
 	/** How to install the agent; shown when a check cannot start it. */
 	install: string;
+	/** The same install as a command to run, when one command is all it takes. */
+	installCommand?: { command: string; args: string[] };
 	/** How to sign in to it; shown the same way. */
 	signIn: string;
 	docs: string;
@@ -27,6 +29,7 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 			description: "Anthropic's Claude Code, through the ACP adapter, in a worktree of its own",
 		},
 		install: "npm install -g @agentclientprotocol/claude-agent-acp",
+		installCommand: { command: "npm", args: ["install", "-g", "@agentclientprotocol/claude-agent-acp"] },
 		signIn: "sign in with `claude`, or set ANTHROPIC_API_KEY",
 		docs: "https://www.npmjs.com/package/@agentclientprotocol/claude-agent-acp",
 	},
@@ -38,6 +41,7 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 			description: "OpenAI's Codex CLI, through the ACP adapter, in a worktree of its own",
 		},
 		install: "npm install -g @agentclientprotocol/codex-acp",
+		installCommand: { command: "npm", args: ["install", "-g", "@agentclientprotocol/codex-acp"] },
 		signIn: "run `codex login`, or set OPENAI_API_KEY",
 		docs: "https://www.npmjs.com/package/@agentclientprotocol/codex-acp",
 	},
@@ -50,6 +54,7 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 			description: "GitHub Copilot CLI in ACP mode, in a worktree of its own",
 		},
 		install: "npm install -g @github/copilot",
+		installCommand: { command: "npm", args: ["install", "-g", "@github/copilot"] },
 		signIn: "run `copilot` once and sign in with GitHub",
 		docs: "https://github.blog/changelog/2026-01-28-acp-support-in-copilot-cli-is-now-in-public-preview/",
 	},
@@ -62,6 +67,7 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 			description: "Google's Gemini CLI in ACP mode, in a worktree of its own",
 		},
 		install: "npm install -g @google/gemini-cli",
+		installCommand: { command: "npm", args: ["install", "-g", "@google/gemini-cli"] },
 		signIn: "run `gemini` once and sign in, or set GEMINI_API_KEY",
 		docs: "https://geminicli.com/docs/cli/acp-mode/",
 	},
@@ -86,6 +92,7 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 			description: "OpenCode's own ACP server, in a worktree of its own",
 		},
 		install: "npm install -g @opencode/cli",
+		installCommand: { command: "npm", args: ["install", "-g", "@opencode/cli"] },
 		signIn: "run `opencode auth login`",
 		docs: "https://opencode.ai/docs/cli/commands/",
 	},

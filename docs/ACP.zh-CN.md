@@ -195,6 +195,10 @@ agent 记下了命令与参数、安装方式、登录方式以及文档地址�
 `opencode`（`opencode acp`）。`anvil agents add <preset> [--as <name>]` 会把其中一个写进项目的
 `.anvil/config.json`（文件里的其它设置一律保留），并打印安装命令、登录命令以及检查它的命令。
 
+`anvil agents install <preset>` 会把预设自带的安装命令——也就是 `add` 打印的那一行——作为子进程跑起来，
+安装器自己的输出原样显示在终端上，然后打印登录步骤以及添加、检查这个 agent 的命令。不能用一条命令装好的
+agent 没有这条命令，改为把安装方式打印出来供人照做。安装命令起不来，或者以非零退出码结束时，退出码不是 0。
+
 `anvil agents check [name]` 用来证明 agent 在场并且讲这个协议。对每个已配置的 agent，它会启动程序、
 带上工作目录发 `initialize` 与 `session/new`，然后把它停掉；全程不发 prompt，所以不花钱也不写任何
 文件。报告会给出 `ok`、协议版本、agent 自己报上来的名字与版本（如果它报的话），以及它提供的登录方式

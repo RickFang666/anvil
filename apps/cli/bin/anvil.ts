@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createAcpAgent, serveAcp } from "@anvil/acp";
-import { OUTSIDE_AGENT_PRESETS, outsideAgentPreset, probeOutsideAgent } from "@anvil/acp-client";
+import { OUTSIDE_AGENT_PRESETS, installOutsideAgent, outsideAgentPreset, probeOutsideAgent } from "@anvil/acp-client";
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor, setOutsideAgent } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import { defaultAccounts, loadAccounts, startGateway, type UsageSnapshot } from "@anvil/gateway";
@@ -69,6 +69,7 @@ Usage:
   anvil prices [--cwd <dir>] [--json]
   anvil agents [--cwd <dir>] [--json]
   anvil agents add <preset> [--as <name>] [--cwd <dir>]
+  anvil agents install <preset>
   anvil agents check [name] [--cwd <dir>] [--json]
   anvil config [--cwd <dir>] [--json]
   anvil init [--cwd <dir>]
@@ -709,11 +710,17 @@ async function agentsCommand(positionals: readonly string[], flags: Record<strin
 		await addAgent(cwd, positionals[1], flags);
 		return;
 	}
+	if (action === "install") {
+		await installAgent(positionals[1]);
+		return;
+	}
 	if (action === "check") {
 		await checkAgents(cwd, positionals[1], flags);
 		return;
 	}
-	if (action !== undefined) throw new Error(`unknown agents command "${action}"; try "anvil agents add" or "anvil agents check"`);
+	if (action !== undefined) {
+		throw new Error(`unknown agents command "${action}"; try "anvil agents install", "anvil agents add" or "anvil agents check"`);
+	}
 
 	const { config, sources } = await loadConfig(cwd);
 	const agents = config.agents ?? {};
@@ -745,6 +752,38 @@ async function addAgent(cwd: string, wanted: string | undefined, flags: Record<s
 	console.log(`install: ${preset.install}`);
 	console.log(`sign in: ${preset.signIn}`);
 	console.log(`check it with: anvil agents check ${name}`);
+}
+
+/** Run a preset's install command, and say what is left to do once the agent is there. */
+async function installAgent(wanted: string | undefined): Promise<void> {
+	const names = OUTSIDE_AGENT_PRESETS.map((preset) => preset.name).join(", ");
+	if (wanted === undefined) throw new Error(`name the agent to install; presets: ${names}`);
+	const preset = outsideAgentPreset(wanted);
+	if (preset === undefined) throw new Error(`no preset named "${wanted}"; presets: ${names}`);
+	const install = preset.installCommand;
+	if (install === undefined) {
+		console.log(`${preset.title} does not install with a single command`);
+		console.log(`install: ${preset.install}`);
+		process.exitCode = 1;
+		return;
+	}
+
+	const line = [install.command, ...install.args].join(" ");
+	console.log(`installing ${preset.title}: ${line}`);
+	const outcome = await installOutsideAgent(preset);
+	if (outcome.ok) {
+		console.log(`installed ${preset.title}`);
+		console.log(`sign in: ${preset.signIn}`);
+		console.log(`add it with: anvil agents add ${preset.name}`);
+		console.log(`check it with: anvil agents check ${preset.name}`);
+		return;
+	}
+	if (outcome.reason === "start-failed") {
+		console.log(`could not start ${install.command}: ${outcome.error}`);
+	} else if (outcome.reason === "failed") {
+		console.log(`${line} exited with code ${outcome.exitCode ?? "none"}`);
+	}
+	process.exitCode = 1;
 }
 
 /** Handshake with every configured agent, or with one of them, and report what answered. */

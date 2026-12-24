@@ -218,6 +218,12 @@ and `opencode` (`opencode acp`). `anvil agents add <preset> [--as <name>]` write
 project's `.anvil/config.json` — keeping every other setting in the file — and prints the install
 line, the sign-in line and the command that checks it.
 
+`anvil agents install <preset>` runs the install command a preset carries — the very line `add`
+prints — as a child process, so the installer's own output reaches the terminal, and then prints the
+sign-in step and the commands that add and check the agent. An agent that does not install with a
+single command has no such command: its install line is printed for the reader to follow by hand. An
+install that cannot start, or that ends with a non-zero exit code, exits non-zero.
+
 `anvil agents check [name]` proves that an agent is there and speaks the protocol. For each
 configured agent it starts the program, sends `initialize` and `session/new` with the working
 directory, and stops it again; no prompt is sent, so nothing is spent and nothing is written. A

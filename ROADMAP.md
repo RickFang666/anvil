@@ -30,7 +30,8 @@ ACP by `delegate`, each in a worktree of its own, with reads, writes and command
 and the run's permission mode deciding what they may do (`anvil agents` lists them). A registry of
 presets knows the ACP command, the install line and the sign-in step of Claude Code, Codex CLI,
 GitHub Copilot CLI, Gemini CLI, Goose and OpenCode, so `anvil agents add <preset>` writes one into a
-project and `anvil agents check [name]` proves that it answers a handshake without sending a prompt,
+project, `anvil agents install <preset>` runs the install command the preset carries, and
+`anvil agents check [name]` proves that it answers a handshake without sending a prompt,
 and every delegation to an outside agent leaves a session of its own that `anvil sessions`,
 `anvil events`, `anvil search` and `anvil export` read like any other run.
 Every package
@@ -50,8 +51,8 @@ terminal and cost charts, on the same JSON API and the same run stream.
 
 - An OS-level sandbox for the workspace tools: Seatbelt on macOS, bubblewrap on Linux, a Windows
   sandbox, with the permission modes deciding which commands may leave it.
-- Installing and signing in to an outside agent from Anvil itself, instead of printing how to do it,
-  and a view that shows several delegations side by side instead of one report at a time.
+- Signing in to an outside agent from Anvil itself, instead of printing how to do it, and a view
+  that shows several delegations side by side instead of one report at a time.
 - Pooling of keys and subscriptions across accounts, the way a routing gateway does, on top of the
   usage ledger that already exists.
 - Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.

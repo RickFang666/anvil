@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
 	OUTSIDE_AGENT_PRESETS,
+	installOutsideAgent,
 	outsideAgentPreset,
 	parseOutsideAgents,
 	probeOutsideAgent,
@@ -30,11 +31,37 @@ describe("the outside agent registry", () => {
 			expect(preset.install.length).toBeGreaterThan(0);
 			expect(preset.signIn.length).toBeGreaterThan(0);
 			expect(preset.docs).toMatch(/^https:\/\//);
+			// What `anvil agents install` runs has to be the very command the preset tells a reader to run.
+			if (preset.installCommand !== undefined) {
+				expect([preset.installCommand.command, ...preset.installCommand.args].join(" ")).toBe(preset.install);
+			}
 		}
 		expect(outsideAgentPreset("gemini")?.agent.command).toBe("gemini");
 		expect(outsideAgentPreset("gemini")?.agent.args).toEqual(["--acp"]);
 		expect(outsideAgentPreset("no-such-agent")).toBeUndefined();
 	});
+});
+
+describe("installing an outside agent", () => {
+	it("runs the install command a preset carries and reports how it ended", async () => {
+		const install = { command: process.execPath, args: ["-e", "process.exit(0)"] };
+		expect(await installOutsideAgent({ installCommand: install })).toEqual({ ok: true });
+
+		const failed = await installOutsideAgent({ installCommand: { ...install, args: ["-e", "process.exit(3)"] } });
+		expect(failed).toEqual({ ok: false, reason: "failed", exitCode: 3 });
+	}, 30_000);
+
+	it("says when a preset has no single install command, or nothing that can run it", async () => {
+		expect(outsideAgentPreset("goose")?.installCommand).toBeUndefined();
+		expect(await installOutsideAgent({})).toEqual({ ok: false, reason: "no-installer" });
+
+		const missing = await installOutsideAgent({ installCommand: { command: "anvil-no-such-installer", args: [] } });
+		expect(missing).toEqual({
+			ok: false,
+			reason: "start-failed",
+			error: expect.stringContaining("anvil-no-such-installer"),
+		});
+	}, 30_000);
 });
 
 describe("checking an outside agent", () => {
