@@ -15,6 +15,7 @@
 	"dependencies": {
 		"@anvil/acp": "workspace:*",
 		"@anvil/acp-client": "workspace:*",
+		"@anvil/ask": "workspace:*",
 		"@anvil/checkpoints": "workspace:*",
 		"@anvil/config": "workspace:*",
 		"@anvil/gateway": "workspace:*",

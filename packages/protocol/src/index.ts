@@ -94,6 +94,12 @@ export type DomainEvent =
 			items: { content: string; status: "pending" | "in_progress" | "completed" }[];
 	  })
 	| (DomainEventBase & {
+			type: "ask.requested";
+			question: string;
+			choices?: string[];
+	  })
+	| (DomainEventBase & { type: "ask.answered"; question: string; answer?: string })
+	| (DomainEventBase & {
 			type: "tool.finished";
 			tool: string;
 			toolCallId: string;

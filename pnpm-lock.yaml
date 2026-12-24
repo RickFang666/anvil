@@ -184,6 +184,9 @@ importers:
       '@anvil/agent-core':
         specifier: workspace:*
         version: link:packages/agent-core
+      '@anvil/ask':
+        specifier: workspace:*
+        version: link:packages/ask
       '@anvil/checkpoints':
         specifier: workspace:*
         version: link:packages/checkpoints
@@ -283,6 +286,9 @@ importers:
       '@anvil/acp-client':
         specifier: workspace:*
         version: link:../../packages/acp-client
+      '@anvil/ask':
+        specifier: workspace:*
+        version: link:../../packages/ask
       '@anvil/checkpoints':
         specifier: workspace:*
         version: link:../../packages/checkpoints
@@ -394,6 +400,18 @@ importers:
       '@anvil/schema':
         specifier: workspace:*
         version: link:../schema
+
+  packages/ask:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
+      '@anvil/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@anvil/tools':
+        specifier: workspace:*
+        version: link:../tools
 
   packages/checkpoints:
     dependencies:
@@ -552,6 +570,9 @@ importers:
       '@anvil/agent-core':
         specifier: workspace:*
         version: link:../agent-core
+      '@anvil/ask':
+        specifier: workspace:*
+        version: link:../ask
       '@anvil/checkpoints':
         specifier: workspace:*
         version: link:../checkpoints

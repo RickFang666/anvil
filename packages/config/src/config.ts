@@ -44,6 +44,8 @@ export interface AnvilConfig {
 	web?: WebConfig;
 	codemode?: boolean;
 	todos?: boolean;
+	/** Whether a run may stop and ask the person a question. Default: on when someone can answer. */
+	ask?: boolean;
 	deferTools?: boolean;
 	delegate?: boolean;
 	mcp?: boolean;
@@ -101,6 +103,7 @@ const KINDS: Record<keyof AnvilConfig, Kind> = {
 	web: "web",
 	codemode: "boolean",
 	todos: "boolean",
+	ask: "boolean",
 	deferTools: "boolean",
 	delegate: "boolean",
 	mcp: "boolean",

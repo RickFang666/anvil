@@ -126,6 +126,13 @@ every entry that is due as a background job — one pass, so a system scheduler 
 to stay in the foreground and wait for the next one. What already started is remembered in
 `.anvil/schedule-state.json`, an entry whose last job is still running is left alone until it ends, and
 `--now <iso>` with `--json` makes a pass reproducible.
+A run can now ask the person a question in the middle of its work: the `ask_user` tool puts one
+question on the host's prompt, with two to five choices if the model offers any, and a person answers
+by typing a choice's number or their own words. Asking counts as a read, so even a read-only run may
+ask, and approval prompts and questions wait in one queue. A run with no host to ask is never given
+the tool, and when nobody answers the tool says so and the run goes on with what it assumed;
+`ask.requested` and `ask.answered` events reach every listener, and `--no-ask` (or `"ask": false` in
+`.anvil/config.json`) takes the tool away.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

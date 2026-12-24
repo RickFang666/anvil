@@ -12,6 +12,7 @@
 	"dependencies": {
 		"@anvil/acp-client": "workspace:*",
 		"@anvil/agent-core": "workspace:*",
+		"@anvil/ask": "workspace:*",
 		"@anvil/checkpoints": "workspace:*",
 		"@anvil/codemode": "workspace:*",
 		"@anvil/compaction": "workspace:*",

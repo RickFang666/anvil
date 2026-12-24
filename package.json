@@ -20,6 +20,7 @@
 		"@anvil/acp": "workspace:*",
 		"@anvil/acp-client": "workspace:*",
 		"@anvil/agent-core": "workspace:*",
+		"@anvil/ask": "workspace:*",
 		"@anvil/checkpoints": "workspace:*",
 		"@anvil/cli": "workspace:*",
 		"@anvil/codemode": "workspace:*",

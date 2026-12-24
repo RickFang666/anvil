@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createAcpAgent, serveAcp } from "@anvil/acp";
+import { parseAnswer, renderQuestion, type Asker } from "@anvil/ask";
 import {
 	OUTSIDE_AGENT_PRESETS,
 	installOutsideAgent,
@@ -70,7 +71,7 @@ Usage:
               [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat]
               [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
               [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
-              [--no-codemode] [--no-todos] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
+              [--no-codemode] [--no-todos] [--no-ask] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
               [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp]
               [--no-checkpoints] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
@@ -93,7 +94,7 @@ Usage:
               [--model mock-anthropic]
               [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat] [--session-dir <dir>]
               [--resume <id|file>] [--title <text>] [--no-events] [--no-memory] [--no-skills]
-              [--no-extensions] [--no-codemode] [--no-todos] [--no-compaction] [--context-window <tokens>]
+              [--no-extensions] [--no-codemode] [--no-todos] [--no-ask] [--no-compaction] [--context-window <tokens>]
               [--keep-recent <tokens>] [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long]
               [--no-delegate] [--no-mcp] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
@@ -438,6 +439,7 @@ async function runOptionsOf(
 		web: flags["no-web"] === "true" ? false : config.web,
 		codemode: off("no-codemode", config.codemode),
 		todos: off("no-todos", config.todos),
+		ask: off("no-ask", config.ask),
 		...(compaction === undefined ? {} : { compaction }),
 		deferTools: off("no-deferral", config.deferTools),
 		...(promptCache === undefined ? {} : { promptCache }),
@@ -454,12 +456,44 @@ async function runOptionsOf(
 	};
 }
 
+/** The person at the terminal answers what the run asks; a pipe or a background job has nobody to ask. */
+function terminalAsker(): { ask: Asker; close: () => void } | undefined {
+	if (process.stdin.isTTY !== true) return undefined;
+	const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+	const pending: ((answer: string | undefined) => void)[] = [];
+	let closed = false;
+	rl.on("close", () => {
+		closed = true;
+		for (const finish of pending.splice(0)) finish(undefined);
+	});
+	const ask: Asker = async (request) => {
+		if (closed) return undefined;
+		const line = await new Promise<string | undefined>((resolve) => {
+			let settled = false;
+			const finish = (answer: string | undefined): void => {
+				if (settled) return;
+				settled = true;
+				const index = pending.indexOf(finish);
+				if (index >= 0) pending.splice(index, 1);
+				resolve(answer);
+			};
+			pending.push(finish);
+			rl.question(`\n[anvil] ${renderQuestion(request)}\n> `, (answer) => finish(answer));
+		});
+		return line === undefined ? undefined : parseAnswer(request, line);
+	};
+	return { ask, close: () => rl.close() };
+}
+
 async function runTurn(flags: Record<string, string>, repeated: Record<string, string[]>): Promise<RunResult | undefined> {
 	const prompt = flags.prompt;
 	if (prompt === undefined || prompt === "true") throw new Error("--prompt is required");
+	const options = await runOptionsOf(flags, repeated);
+	const terminal = options.ask === false ? undefined : terminalAsker();
 	const result = await runPrompt({
-		...(await runOptionsOf(flags, repeated)),
+		...options,
 		prompt,
+		...(terminal === undefined ? {} : { onAsk: terminal.ask }),
 		onTextDelta: (delta) => process.stdout.write(delta),
 		onDomainEvent: (event) => {
 			if (event.type === "todo.updated") console.error(`[todo] ${todoSummary(event.items)}`);
@@ -470,13 +504,15 @@ async function runTurn(flags: Record<string, string>, repeated: Record<string, s
 				console.error(`[tool] ${event.toolName} failed`);
 			}
 		},
-	}).catch((error: unknown) => {
-		// A sandbox the mode demands and the machine lacks is a refusal to start, not a crash.
-		if (!(error instanceof SandboxUnavailableError)) throw error;
-		console.error(`[anvil] ${error.message}`);
-		process.exitCode = 1;
-		return undefined;
-	});
+	})
+		.catch((error: unknown) => {
+			// A sandbox the mode demands and the machine lacks is a refusal to start, not a crash.
+			if (!(error instanceof SandboxUnavailableError)) throw error;
+			console.error(`[anvil] ${error.message}`);
+			process.exitCode = 1;
+			return undefined;
+		})
+		.finally(() => terminal?.close());
 	if (result === undefined) return;
 	console.log(`\n[anvil] session ${result.sessionId} -> ${result.sessionFile}`);
 	if (result.resumed) console.error("[anvil] resumed an existing session");
@@ -1257,6 +1293,10 @@ function describeEvent(event: DomainEvent): string {
 			return `${event.tool} ${event.toolCallId}`;
 		case "todo.updated":
 			return todoSummary(event.items);
+		case "ask.requested":
+			return `asked: ${event.question}`;
+		case "ask.answered":
+			return `answered: ${event.question} -> ${event.answer ?? "(nobody answered)"}`;
 		case "tool.finished":
 			return `${event.tool} ${event.isError ? "failed" : "ok"}${event.durationMs === undefined ? "" : ` ${event.durationMs}ms`}`;
 		case "policy.denied":

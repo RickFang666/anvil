@@ -6,7 +6,7 @@
 
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
 一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
-prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置、自定义斜杠命令、每次运行的待办清单，以及记忆、Skills、代码模式、扩展、
+prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置、自定义斜杠命令、每次运行的待办清单、运行中途向人提问，以及记忆、Skills、代码模式、扩展、
 生命周期钩子、worktree 委派、定时运行、权限模式、可选的操作系统沙箱与双向 MCP。
 
 它与 Claude Code、Codex CLI、OpenCode、Gemini CLI、Aider、Goose、Crush、Amp、Hermes Agent、T3 Code、
@@ -190,6 +190,12 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   的运行也可以列计划；清单能跨续跑保留——会话里最后一次写的清单会从它的消息里读回来，再次放进 system
   prompt——运行的 `result.todos` 带着最终清单，`todo.updated` 事件会送到每个监听者，`--no-todos`
   （或 `.anvil/config.json` 里的 `"todos": false`）则把这个工具拿走。
+- **向人提问**（`packages/ask`）—— 一次运行可以停下来问一句。`ask_user` 工具把一个问题放到宿主的提示符上，
+  模型给了选项就同时列出两到五个；人输入某个选项的编号，或者自己的话，答案就作为这次工具调用的结果返回。
+  提问算“读”，所以连 `read-only` 的运行也可以问；审批提示与提问排在同一条队列里，两者不会抢同一行输入。
+  没有人必须回答：没有宿主可问的运行根本不会拿到这个工具；人没回答时工具会如实说明，运行带着自己的假设
+  继续。`ask.requested` 与 `ask.answered` 事件会送到每个监听者，`--no-ask`
+  （或 `.anvil/config.json` 里的 `"ask": false`）则把这个工具拿走。
 - **自定义命令**（`packages/config/src/commands.ts`）—— 项目 `.anvil/commands` 下每个 `.md` 文件就是一个
   斜杠命令：文件名就是命令名，正文就是这一轮要跑的 prompt，正文里的 `$ARGUMENTS` 与 `$1` 到 `$9` 会
   换成命令名后面敲的内容（正文没点名参数时，参数会追加在末尾）。front matter 可以写 `description`、
@@ -707,6 +713,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/skills` | skill 发现、system prompt 目录、`skill` 工具。 |
 | `@anvil/subagents` | 项目定义的子代理档案：front matter、指令正文，以及它们所在的目录。 |
 | `@anvil/todo` | `todo_write` 工具、清单如何渲染，以及续跑的会话如何把清单接回来。 |
+| `@anvil/ask` | `ask_user` 工具、问题如何渲染，以及答案如何读回。 |
 | `@anvil/schedule` | 项目定时的运行：清单文件、条目何时到期，以及它已经启动过什么。 |
 | `@anvil/jobs` | 工作区留在后台的运行：每个作业一份记录与一个日志、脱离终端的启动，以及连同子进程一起停掉作业。 |
 | `@anvil/codemode` | `code` 工具：在 worker 线程里调用本次运行工具的程序。 |

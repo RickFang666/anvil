@@ -4,6 +4,7 @@
  * text leaves through `write` — so the same loop serves a TTY, a pipe and a test.
  */
 
+import { parseAnswer, renderQuestion, type Asker } from "@anvil/ask";
 import { renderCommand, type PromptCommand } from "@anvil/config";
 import { checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import { type Approver, isPermissionMode } from "@anvil/policy";
@@ -75,7 +76,7 @@ function statusLine(result: RunResult, model: string): string {
 
 /** One session, one turn per line. Returns when the user leaves or the lines run out. */
 export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
-	const { approve: approver, resume, commands: promptCommands, ...runOptions } = options;
+	const { approve: approver, onAsk: asker, resume, commands: promptCommands, ...runOptions } = options;
 	// What a turn runs with; `/model` and `/permission` change it for the turns that follow.
 	const current = { ...runOptions };
 	const builtIn = new Set([
@@ -117,13 +118,30 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 		return text;
 	};
 
-	// An approval question takes the next submitted line, so nothing else can consume the answer.
-	const approve: Approver =
-		approver ??
-		(async (request) => {
+	// An approval question and a question from the run both take the next submitted line, so they
+	// wait for each other instead of racing for it.
+	let waiting: Promise<unknown> = Promise.resolve();
+	const oneAtATime = <T>(task: () => Promise<T>): Promise<T> => {
+		const result = waiting.then(task);
+		waiting = result.then(
+			() => undefined,
+			() => undefined,
+		);
+		return result;
+	};
+	const approve: Approver = (request) =>
+		oneAtATime(async () => {
+			if (approver !== undefined) return approver(request);
 			io.write(`\n[anvil] allow ${request.tool} (${request.effect})? [y/N] `);
 			const answer = await readLine();
 			return answer !== undefined && /^(y|yes)$/i.test(answer.trim()) ? "allow" : "deny";
+		});
+	const ask: Asker = (request) =>
+		oneAtATime(async () => {
+			if (asker !== undefined) return asker(request);
+			io.write(`\n[anvil] ${renderQuestion(request)}\n> `);
+			const answer = await readLine();
+			return answer === undefined ? undefined : parseAnswer(request, answer);
 		});
 
 	// Every turn reports what the run did; the todo list is the one thing worth a line of its own.
@@ -255,6 +273,7 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 					prompt,
 					...(sessionId === undefined ? {} : { resume: sessionId }),
 					onApproval: approve,
+					onAsk: ask,
 					onDomainEvent,
 					...(signal === undefined ? {} : { signal }),
 					onTextDelta: (delta) => io.write(delta),

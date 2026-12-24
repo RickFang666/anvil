@@ -13,6 +13,7 @@ import {
 	type BeforeToolCallContext,
 	type StreamFn,
 } from "@anvil/agent-core";
+import { createAskTool, type Asker } from "@anvil/ask";
 import { CHECKPOINTED_TOOLS, checkpointDir, createCheckpointStore, withCheckpoints } from "@anvil/checkpoints";
 import {
 	planCompaction,
@@ -151,6 +152,8 @@ export interface RunOptions {
 	codemode?: boolean;
 	/** The `todo_write` tool, which keeps the task list of the run. Default: on. */
 	todos?: boolean;
+	/** The `ask_user` tool, which stops the run to ask the person a question. Default: on when `onAsk` can answer. */
+	ask?: boolean;
 	/** Which tools the request lists. Default: every MCP tool is deferred behind `tool_search`. */
 	deferTools?: DeferToolsOption;
 	/** Compact the transcript when it approaches the context window. Default: on. */
@@ -191,6 +194,8 @@ export interface RunOptions {
 	sandbox?: SandboxMode;
 	/** Asked before a tool call that the mode does not allow on its own. */
 	onApproval?: Approver;
+	/** Answered when the run asks the person a question. Without one the run offers no `ask_user` tool. */
+	onAsk?: Asker;
 	/** Effects of tools this run adds, for tools that do not declare one. */
 	toolEffects?: Record<string, ToolEffect>;
 	/** The only tools this run offers. A name no tool of the run carries is an error. */
@@ -256,11 +261,13 @@ export interface RunResult {
 	forkedFrom?: { sessionId: string; entryId: string | null };
 }
 
-/** Answers one approval request at a time, in the order they were asked. */
-function oneApprovalAtATime(approve: Approver): Approver {
+/** Answers one host question at a time, in the order they were asked. */
+function oneAtATime(): <Request, Answer>(
+	answer: (request: Request) => Answer | Promise<Answer>,
+) => (request: Request) => Promise<Answer> {
 	let queue: Promise<unknown> = Promise.resolve();
-	return (request) => {
-		const decision = queue.then(() => approve(request));
+	return (answer) => (request) => {
+		const decision = queue.then(() => answer(request));
 		queue = decision.then(
 			() => undefined,
 			() => undefined,
@@ -351,8 +358,10 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 
 	// Delegations that run side by side would otherwise ask the host at the same moment, and a host
 	// that owns one prompt could not read either. Every question goes through this run's queue.
+	const hostQueue = oneAtATime();
 	const approve: Approver | undefined =
-		options.onApproval === undefined ? undefined : oneApprovalAtATime(options.onApproval);
+		options.onApproval === undefined ? undefined : hostQueue(options.onApproval);
+	const ask: Asker | undefined = options.onAsk === undefined ? undefined : hostQueue(options.onAsk);
 
 	const policy = createPolicy({
 		mode: permissionMode,
@@ -452,6 +461,11 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		tools.push(...createWebTools(typeof options.web === "object" ? options.web : {}));
 	}
 
+	// A question needs someone to answer it, so a run with nobody to ask offers no tool to ask with.
+	if (options.ask !== false && ask !== undefined) {
+		tools.push(createAskTool(ask, (event) => session.emit(event)));
+	}
+
 	let extensionNames: string[] = [];
 	if (options.extensions !== false) {
 		const loaded = await loadExtensions({
@@ -543,6 +557,8 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						permissionMode,
 						permissionCeiling: permissionMode,
 						...(approve === undefined ? {} : { onApproval: approve }),
+						...(ask === undefined ? {} : { onAsk: ask }),
+						...(options.ask === undefined ? {} : { ask: options.ask }),
 						...(options.toolEffects === undefined ? {} : { toolEffects: options.toolEffects }),
 						...(options.protocol === undefined ? {} : { protocol: options.protocol }),
 						...(options.apiKey === undefined ? {} : { apiKey: options.apiKey }),
