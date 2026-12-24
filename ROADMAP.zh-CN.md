@@ -26,7 +26,8 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 `.anvil/config.json` 的 `agents` 里的 agent 会被当作子进程启动，由 `delegate` 通过 ACP 驱动，各自独占一个
 worktree，读、写、执行命令都经由 Anvil，能做什么由本次运行的权限模式决定（`anvil agents` 会列出它们）；
 同一条消息里要来的委派会并排执行，它们提出的权限询问一次只问一个，`anvil delegations [id|file]`
-则把一个会话交出去的所有委派列成一张表。
+则把一个会话交出去的所有委派列成一张表，`anvil watch [id|file]` 则在运行写会话的同时跟着它：每个委派
+开始时打一行、结束时再打一行。
 另有一份预设注册表，记着 Claude Code、Codex CLI、GitHub Copilot CLI、Gemini CLI、Goose 与 OpenCode 的
 ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` 能把其中一个写进项目，
 `anvil agents install <preset>` 会运行预设自带的安装命令，`anvil agents login <preset>` 会运行预设自带的登录命令、
@@ -64,7 +65,7 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 ## 更远
 
 - 给工作区工具加 Windows 沙箱：今天 Node 进程在那里没有任何可用的强制手段，所以计划恒为 `none` 并如实说明。
-- 一个在委派进行时把它们并排展示的实时视图，而不是 `anvil delegations` 在结束之后才打印的那张表。
+- 一个把进行中的委派并排展示的视图，而不是 `anvil watch` 的逐事件单行与 `anvil delegations` 在结束之后才打印的那张表。
 - 由网关自己登录池里的账户：由 provider 自己的登录流程签发密钥，而不是让 `tokenCommand` 打印一把。
 - 桌面与移动外壳（Electron、Expo），以及它们之间的端到端加密同步。
 - 内置价格表，等有 provider 以可读、可核对的形式公布价格，而不是靠手工抄写。

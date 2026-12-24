@@ -251,7 +251,8 @@ gateway.
   `anvil agents check` proves that the agent answers a handshake without spending anything, and
   delegations asked for together run side by side in worktrees of their own, but an outside agent
   cannot delegate further and — unlike T3 Code and Orca — nothing shows the agents at work next to
-  each other: `anvil delegations` reads a finished session back as one table.
+  each other: `anvil watch` prints one line as each delegation starts and ends, and
+  `anvil delegations` reads a finished session back as one table.
 - **Pooling without subscriptions.** The gateway spreads requests over the accounts that serve a
   model (`--route round-robin|least-used|weighted`, a `weight` and a `maxConcurrent` per account, a
   cooldown after a rate limit), mints a fresh key for an account that names a `tokenCommand` when an

@@ -31,7 +31,7 @@ import { SandboxUnavailableError } from "@anvil/sandbox";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
-import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, createSessionTools } from "@anvil/session";
+import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, watchDelegations, createSessionTools, type DelegationRecord } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
 
 const VERSION = "0.1.0";
@@ -76,6 +76,7 @@ Usage:
   anvil search <text> [--cwd <dir>] [--session-dir <dir>] [--limit <n>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
   anvil delegations [id|file] [--cwd <dir>] [--session-dir <dir>] [--json]
+  anvil watch [id|file] [--cwd <dir>] [--session-dir <dir>] [--interval <ms>] [--timeout <seconds>] [--json]
   anvil export <id|file> [--cwd <dir>] [--session-dir <dir>] [--format markdown|json] [--json]
               [--entry <id>] [--no-events] [--out <file>]
   anvil import <file> [--cwd <dir>] [--session-dir <dir>] [--no-events] [--json]
@@ -782,6 +783,15 @@ async function events(flags: Record<string, string>, positionals: readonly strin
 	}
 }
 
+/** How a delegation ended, how long it took and what it was asked to do, as one table row. */
+function delegationRow(record: DelegationRecord): string {
+	const who = record.agent ?? "kernel";
+	const state = record.failed ? "failed" : (record.stopReason ?? "done");
+	const took = record.durationMs === undefined ? "" : `  ${(record.durationMs / 1000).toFixed(1)}s`;
+	const task = (record.task ?? "").replaceAll(/\s+/g, " ").slice(0, 60);
+	return `${(record.name ?? "(no worktree)").padEnd(24, " ")}  ${who.padEnd(12, " ")}  ${state.padEnd(8, " ")}${took}  ${task}`;
+}
+
 /** Every delegation a session handed out, side by side: who worked where, and how it ended. */
 async function delegationsCommand(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
 	const dir = sessionDirOf(flags);
@@ -804,15 +814,47 @@ async function delegationsCommand(flags: Record<string, string>, positionals: re
 		console.log(`no delegations in ${file}`);
 		return;
 	}
-	for (const record of records) {
-		const who = record.agent ?? "kernel";
-		const state = record.failed ? "failed" : (record.stopReason ?? "done");
-		const took = record.durationMs === undefined ? "" : `  ${(record.durationMs / 1000).toFixed(1)}s`;
-		const task = (record.task ?? "").replaceAll(/\s+/g, " ").slice(0, 60);
-		console.log(`${(record.name ?? "(no worktree)").padEnd(24, " ")}  ${who.padEnd(12, " ")}  ${state.padEnd(8, " ")}${took}  ${task}`);
-	}
+	for (const record of records) console.log(delegationRow(record));
 	const failed = records.filter((record) => record.failed).length;
 	console.log(`\n${records.length} delegation(s) in ${exported.id}${failed === 0 ? "" : `, ${failed} failed`}`);
+}
+
+/** The delegations of a run as they happen: one line as each starts, one as each ends. */
+async function watchCommand(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
+	const interval = flags.interval ?? "500";
+	if (!/^\d+$/.test(interval) || Number(interval) < 1) throw new Error(`invalid --interval ${interval}`);
+	const timeout = flags.timeout;
+	if (timeout !== undefined && !/^\d+(\.\d+)?$/.test(timeout)) throw new Error(`invalid --timeout ${timeout}`);
+	const dir = sessionDirOf(flags);
+	const target = positionals[1];
+	let file: string;
+	if (target === undefined) {
+		const newest = (await listSessions(dir))[0];
+		if (newest === undefined) throw new Error(`no sessions in ${dir}`);
+		file = newest.file;
+	} else {
+		file = await resolveSessionFile(dir, target);
+	}
+	const json = flags.json === "true";
+	console.error(`[anvil] watching ${file}${timeout === undefined ? "; Ctrl-C to stop" : ` for ${timeout}s`}`);
+	const controller = new AbortController();
+	const timer = timeout === undefined ? undefined : setTimeout(() => controller.abort(), Number(timeout) * 1000);
+	await watchDelegations(file, {
+		intervalMs: Number(interval),
+		signal: controller.signal,
+		onStart: (call) => {
+			if (json) {
+				console.log(JSON.stringify({ event: "started", ...call }));
+				return;
+			}
+			const task = (call.task ?? "").replaceAll(/\s+/g, " ").slice(0, 60);
+			console.log(`started   ${(call.agent ?? "kernel").padEnd(12, " ")}  ${task}`);
+		},
+		onEnd: (record) => {
+			console.log(json ? JSON.stringify({ event: "finished", ...record }) : `finished  ${delegationRow(record)}`);
+		},
+	});
+	if (timer !== undefined) clearTimeout(timer);
 }
 
 /** One session as something that can be read outside Anvil: a Markdown transcript, or JSON. */
@@ -1104,6 +1146,8 @@ async function main(): Promise<void> {
 		await events(flags, positionals);
 	} else if (command === "delegations") {
 		await delegationsCommand(flags, positionals);
+	} else if (command === "watch") {
+		await watchCommand(flags, positionals);
 	} else if (command === "export") {
 		await exportCommand(flags, positionals);
 	} else if (command === "import") {

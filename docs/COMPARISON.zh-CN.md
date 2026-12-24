@@ -223,7 +223,8 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
   逐一核对过的预设之一写进项目，`anvil agents install` 会运行预设自带的安装命令，`anvil agents login`
   会运行它自带的登录命令，`anvil agents check` 能不花任何代价地证明它应答握手，同时要来的委派也会各自
   在独立 worktree 里并排执行；但外部 agent 不能继续委派，而且不像 T3 Code 与 Orca 那样有把多个 agent
-  并排展示的视图——`anvil delegations` 只能把一个已结束的会话读回成一张表。
+  并排展示的视图——`anvil watch` 只能在每个委派开始与结束时各打一行，`anvil delegations` 只能把一个
+  已结束的会话读回成一张表。
 - **有池化，但没有订阅。** 网关会把请求分摊到服务同一模型的各个账户（`--route
   round-robin|least-used|weighted`、每个账户的 `weight` 与 `maxConcurrent`、限流后的冷却），上游拒掉旧密钥时
   会为写了 `tokenCommand` 的账户重新签发一把，`anvil pool`

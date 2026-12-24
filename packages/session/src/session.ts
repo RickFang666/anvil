@@ -167,7 +167,16 @@ export class Session {
 	}
 
 	static async open(file: string, options: SessionOpenOptions = {}): Promise<Session> {
-		const text = await readFile(file, "utf8");
+		const session = Session.parse(await readFile(file, "utf8"), file);
+		if (options.events === true) {
+			session.#eventsFile = eventFileFor(file);
+			await session.#restoreEventSeq();
+		}
+		return session;
+	}
+
+	/** A session from the text of its file, however that text was read. */
+	static parse(text: string, file: string): Session {
 		const session = new Session(basename(file, ".jsonl"), file);
 		for (const [index, line] of text.split("\n").entries()) {
 			const trimmed = line.trim();
@@ -186,10 +195,6 @@ export class Session {
 			session.#seq++;
 		}
 		session.#validate();
-		if (options.events === true) {
-			session.#eventsFile = eventFileFor(file);
-			await session.#restoreEventSeq();
-		}
 		return session;
 	}
 
