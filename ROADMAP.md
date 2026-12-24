@@ -32,8 +32,8 @@ agents listed under `agents` in `.anvil/config.json` are started as child proces
 ACP by `delegate`, each in a worktree of its own, with reads, writes and commands going through Anvil
 and the run's permission mode deciding what they may do (`anvil agents` lists them); delegations
 asked for in one message run side by side, the permission questions they raise are asked one at
-a time, `anvil delegations [id|file]` lists every delegation a session handed out in one table, and
-`anvil watch [id|file]` follows a session while the run writes it, one line as each delegation
+a time, `anvil delegations [id|file]` lists every delegation a session handed out in one table, with
+the tokens and the cost each one's own session reported, and `anvil watch [id|file]` follows a session while the run writes it, one line as each delegation
 starts and one as it ends. A registry of
 presets knows the ACP command, the install line and the sign-in step of Claude Code, Codex CLI,
 GitHub Copilot CLI, Gemini CLI, Goose and OpenCode, so `anvil agents add <preset>` writes one into a

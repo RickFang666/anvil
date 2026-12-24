@@ -166,7 +166,8 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `worktree_merge` 合并结果，`worktree_discard` 丢弃它，子代理不能再继续委派。带上 `agent` 时，这个
   worktree 交给的是外部 agent，而不是 Anvil 自己的内核。同一条消息里的多个 `delegate` 调用会并排执行，
   各自独占一个 worktree；它们提出的权限询问一次只问一个。`anvil delegations [id|file]` 会把一个会话
-  读回来，用一张表列出它交出去的所有委派——worktree、由谁来做、怎么结束、花了多久、任务是什么，
+  读回来，用一张表列出它交出去的所有委派——worktree、由谁来做、怎么结束、花了多久、它自己的会话汇报的
+  花销（token 与成本）、任务是什么，
   `--json` 则把同样的记录当作数据输出。`anvil watch [id|file]` 则在运行写会话的同时跟着它：每个委派
   开始时打一行、结束时再打一行（`--interval <ms>`、`--timeout <seconds>`，`--json` 则每行一个对象）；
   运行写到一半的那一行永远不会被当成条目读进来。

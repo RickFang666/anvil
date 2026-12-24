@@ -27,7 +27,7 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 `.anvil/config.json` 的 `agents` 里的 agent 会被当作子进程启动，由 `delegate` 通过 ACP 驱动，各自独占一个
 worktree，读、写、执行命令都经由 Anvil，能做什么由本次运行的权限模式决定（`anvil agents` 会列出它们）；
 同一条消息里要来的委派会并排执行，它们提出的权限询问一次只问一个，`anvil delegations [id|file]`
-则把一个会话交出去的所有委派列成一张表，`anvil watch [id|file]` 则在运行写会话的同时跟着它：每个委派
+则把一个会话交出去的所有委派列成一张表，连同每个委派自己的会话汇报的 token 与成本，`anvil watch [id|file]` 则在运行写会话的同时跟着它：每个委派
 开始时打一行、结束时再打一行。
 另有一份预设注册表，记着 Claude Code、Codex CLI、GitHub Copilot CLI、Gemini CLI、Goose 与 OpenCode 的
 ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` 能把其中一个写进项目，

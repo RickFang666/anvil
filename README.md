@@ -219,7 +219,8 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   message run side by side, each in a worktree of its own, and a permission question they raise is
   asked one at a time. `anvil delegations [id|file]` reads a session back and lists every
   delegation it handed out in one table — worktree, who worked in it, how it ended, how long it
-  took and the task — and `--json` prints the same records as data. `anvil watch [id|file]` follows
+  took, what its own session reported it spent (tokens and cost) and the task — and `--json` prints
+  the same records as data. `anvil watch [id|file]` follows
   a session while the run writes it and prints one line as each delegation starts and one as it
   ends (`--interval <ms>`, `--timeout <seconds>`, `--json` for one object per line); a line the run
   is still writing is never read as an entry.

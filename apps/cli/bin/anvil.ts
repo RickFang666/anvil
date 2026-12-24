@@ -31,7 +31,7 @@ import { SandboxUnavailableError } from "@anvil/sandbox";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
-import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, watchDelegations, createSessionTools, type DelegationRecord } from "@anvil/session";
+import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, transcriptUsage, watchDelegations, createSessionTools, type DelegationRecord, type TranscriptUsage } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
 
 const VERSION = "0.1.0";
@@ -809,16 +809,33 @@ async function events(flags: Record<string, string>, positionals: readonly strin
 	}
 }
 
-/** How a delegation ended, how long it took and what it was asked to do, as one table row. */
-function delegationRow(record: DelegationRecord): string {
+/** How a delegation ended, how long it took, what it spent and what it was asked to do, as one table row. */
+function delegationRow(record: DelegationRecord, usage?: TranscriptUsage): string {
 	const who = record.agent ?? "kernel";
 	const state = record.failed ? "failed" : (record.stopReason ?? "done");
 	const took = record.durationMs === undefined ? "" : `  ${(record.durationMs / 1000).toFixed(1)}s`;
 	const task = (record.task ?? "").replaceAll(/\s+/g, " ").slice(0, 60);
-	return `${(record.name ?? "(no worktree)").padEnd(24, " ")}  ${who.padEnd(12, " ")}  ${state.padEnd(8, " ")}${took}  ${task}`;
+	const spent = usage === undefined ? "" : `  ${usage.totalTokens} tok  $${usd(usage.cost)}`;
+	return `${(record.name ?? "(no worktree)").padEnd(24, " ")}  ${who.padEnd(12, " ")}  ${state.padEnd(8, " ")}${took}${spent}  ${task}`;
 }
 
-/** Every delegation a session handed out, side by side: who worked where, and how it ended. */
+/** What each delegation's own session reported it spent, by the tool call that asked for it. */
+async function delegationSpend(dir: string, records: readonly DelegationRecord[]): Promise<Map<string, TranscriptUsage>> {
+	const spent = new Map<string, TranscriptUsage>();
+	for (const record of records) {
+		if (record.sessionId === undefined) continue;
+		try {
+			const own = await loadExport(join(dir, `${record.sessionId}.jsonl`), { events: false });
+			const usage = transcriptUsage(own.transcript);
+			if (usage !== undefined) spent.set(record.toolCallId, usage);
+		} catch {
+			// A delegation whose session is gone still lists; it simply has nothing to report.
+		}
+	}
+	return spent;
+}
+
+/** Every delegation a session handed out, side by side: who worked where, how it ended, what it spent. */
 async function delegationsCommand(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
 	const dir = sessionDirOf(flags);
 	const target = positionals[1];
@@ -832,17 +849,31 @@ async function delegationsCommand(flags: Record<string, string>, positionals: re
 	}
 	const exported = await loadExport(file, { events: false });
 	const records = listDelegations(exported.transcript);
+	const spent = await delegationSpend(dir, records);
 	if (flags.json === "true") {
-		console.log(JSON.stringify(records, null, 2));
+		console.log(
+			JSON.stringify(
+				records.map((record) => {
+					const usage = spent.get(record.toolCallId);
+					return usage === undefined ? record : { ...record, usage };
+				}),
+				null,
+				2,
+			),
+		);
 		return;
 	}
 	if (records.length === 0) {
 		console.log(`no delegations in ${file}`);
 		return;
 	}
-	for (const record of records) console.log(delegationRow(record));
+	for (const record of records) console.log(delegationRow(record, spent.get(record.toolCallId)));
 	const failed = records.filter((record) => record.failed).length;
-	console.log(`\n${records.length} delegation(s) in ${exported.id}${failed === 0 ? "" : `, ${failed} failed`}`);
+	const tokens = [...spent.values()].reduce((sum, usage) => sum + usage.totalTokens, 0);
+	const cost = [...spent.values()].reduce((sum, usage) => sum + usage.cost, 0);
+	console.log(
+		`\n${records.length} delegation(s) in ${exported.id}${failed === 0 ? "" : `, ${failed} failed`}${spent.size === 0 ? "" : `, ${tokens} tokens, cost $${usd(cost)}`}`,
+	);
 }
 
 /** The delegations of a run as they happen: one line as each starts, one as each ends. */
