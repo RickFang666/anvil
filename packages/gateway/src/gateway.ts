@@ -21,7 +21,7 @@ import type { ModelRef, ModelSwitchGate, RouteDecision, UpstreamProtocol, WirePr
 import type { GatewayAccount } from "./accounts.ts";
 import { AccountPool, type PoolSnapshot, type RouteStrategy } from "./pool.ts";
 import { GatewayState } from "./state.ts";
-import { TokenStore, type TokenSnapshot } from "./tokens.ts";
+import { openTokenStore, TokenStore, type TokenSnapshot } from "./tokens.ts";
 import { openUsageFile, type UsageFile } from "./usage-file.ts";
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -59,6 +59,12 @@ export interface StartGatewayOptions extends GatewayOptions {
 	 * attempt from here on is appended. Needs the gateway to own its state.
 	 */
 	usageFile?: string;
+	/**
+	 * Keep the tokens of the accounts that signed in in this JSON file: what the file holds is read at
+	 * start, read again for an account that has none, and rewritten whenever a token is renewed.
+	 * Needs the gateway to build its own token store.
+	 */
+	tokensFile?: string;
 }
 
 function header(req: IncomingMessage, name: string): string | undefined {
@@ -386,7 +392,16 @@ export async function startGateway(
 			onError: (error) => log(`could not write ${options.usageFile}: ${error instanceof Error ? error.message : String(error)}`),
 		});
 	}
-	const tokens = options.tokens ?? new TokenStore(options.accounts, { logger: log });
+	if (options.tokensFile !== undefined && options.tokens !== undefined) {
+		throw new Error("tokensFile needs a gateway that builds its own token store");
+	}
+	const tokens =
+		options.tokens ??
+		(await openTokenStore(options.accounts, {
+			logger: log,
+			...(options.now === undefined ? {} : { now: options.now }),
+			...(options.tokensFile === undefined ? {} : { file: options.tokensFile }),
+		}));
 	const handler = createGatewayHandler({
 		...options,
 		tokens,

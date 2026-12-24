@@ -112,7 +112,7 @@ describe("an account that mints its own key", () => {
 			/args that are not an array of strings/,
 		);
 		expect(() => parseAccounts(JSON.stringify({ accounts: [file] }))).toThrow(
-			/needs an apiKey, an apiKeyEnv or a tokenCommand/,
+			/needs an apiKey, an apiKeyEnv, a tokenCommand or a login/,
 		);
 	});
 });
@@ -166,7 +166,7 @@ describe("token store", () => {
 		const a = account("a");
 		const store = new TokenStore([a]);
 		expect(store.canRefresh(a)).toBe(false);
-		expect(await store.refresh(a)).toEqual({ id: "a", ok: false, error: "the account names no tokenCommand" });
+		expect(await store.refresh(a)).toEqual({ id: "a", ok: false, error: "the account names no tokenCommand and no login" });
 	});
 
 	it("mints a key at start only for an account that has none", async () => {

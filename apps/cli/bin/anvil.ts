@@ -18,7 +18,10 @@ import {
 	isRouteStrategy,
 	loadAccounts,
 	ROUTE_STRATEGIES,
+	saveLoginRecord,
+	signIn,
 	startGateway,
+	type DeviceCode,
 	type PoolView,
 	type TokenRefresh,
 	type UsageSnapshot,
@@ -41,7 +44,9 @@ const USAGE = `anvil - agent kernel with a protocol-translating model gateway
 Usage:
   anvil gateway [--port 8787] [--host 127.0.0.1] [--upstream http://127.0.0.1:8799]
               [--cwd <dir>] [--accounts <file>] [--usage-file <file>] [--no-usage-file]
+              [--tokens-file <file>] [--no-tokens-file]
               [--route order|round-robin|least-used|weighted] [--cooldown <seconds>]
+  anvil login <account> [--cwd <dir>] [--accounts <file>] [--tokens-file <file>] [--json]
   anvil usage [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--json]
   anvil pool [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--refresh] [--id <account>] [--json]
   anvil run --cwd <dir> --prompt "<text>" [--gateway http://127.0.0.1:8787] [--provider <id>]
@@ -237,11 +242,18 @@ async function gateway(flags: Record<string, string>): Promise<void> {
 			: flags["usage-file"] === undefined
 				? join(cwd, ".anvil", "gateway-usage.jsonl")
 				: resolve(flags["usage-file"]);
+	const tokensFile =
+		flags["no-tokens-file"] === "true"
+			? undefined
+			: flags["tokens-file"] === undefined
+				? join(cwd, ".anvil", "gateway-tokens.json")
+				: resolve(flags["tokens-file"]);
 	const { url } = await startGateway({
 		port,
 		...(flags.host === undefined ? {} : { host: flags.host }),
 		accounts,
 		...(usageFile === undefined ? {} : { usageFile }),
+		...(tokensFile === undefined ? {} : { tokensFile }),
 		...(route === undefined ? {} : { strategy: route }),
 		...(cooldown === undefined ? {} : { cooldownMs: Number(cooldown) * 1000 }),
 		logger: (message) => console.log(`[gateway] ${message}`),
@@ -251,7 +263,12 @@ async function gateway(flags: Record<string, string>): Promise<void> {
 	console.log(`[gateway] pool: ${route ?? "order"}${cooldown === undefined ? "" : `, cooldown ${cooldown}s`}`);
 	const minting = accounts.filter((account) => account.tokenCommand !== undefined);
 	if (minting.length > 0) console.log(`[gateway] token commands: ${minting.map((account) => account.id).join(", ")}`);
+	const signingIn = accounts.filter((account) => account.login !== undefined);
+	if (signingIn.length > 0) {
+		console.log(`[gateway] sign in with: ${signingIn.map((account) => `anvil login ${account.id}`).join(", ")}`);
+	}
 	console.log(`[gateway] usage ledger: ${usageFile ?? "in memory"}`);
+	console.log(`[gateway] token file: ${tokensFile ?? "in memory"}`);
 }
 
 /** The budget a run may spend: a flag wins over the config file, field by field. */
@@ -646,11 +663,21 @@ async function poolCommand(flags: Record<string, string>): Promise<void> {
 		const cooling = account.coolingUntil > Date.now() ? new Date(account.coolingUntil).toISOString() : "-";
 		const token = snapshot.tokens.find((entry) => entry.id === account.id);
 		const key =
-			token === undefined || (token.refreshes === 0 && token.lastError === undefined)
+			token === undefined
 				? "-"
-				: token.lastError === undefined
-					? `minted ${token.refreshes}x`
-					: "stale";
+				: token.signedIn !== undefined
+					? token.signedIn === false
+						? "not signed in"
+						: token.lastError !== undefined
+							? "stale"
+							: token.expiresAt !== undefined && token.expiresAt <= Date.now()
+								? "expired"
+								: "signed in"
+					: token.refreshes === 0 && token.lastError === undefined
+						? "-"
+						: token.lastError === undefined
+							? `minted ${token.refreshes}x`
+							: "stale";
 		console.log(
 			`${account.id.padEnd(12, " ")} ${account.provider.padEnd(16, " ")} ${String(account.weight).padStart(6, " ")} ${String(account.inFlight).padStart(9, " ")} ${String(account.maxConcurrent ?? "-").padStart(5, " ")} ${String(account.lastStatus ?? "-").padStart(11, " ")}  ${cooling.padEnd(24, " ")} ${key}`,
 		);
@@ -658,6 +685,63 @@ async function poolCommand(flags: Record<string, string>): Promise<void> {
 	for (const token of snapshot.tokens) {
 		if (token.lastError !== undefined) console.log(`key of ${token.id}: ${token.lastError}`);
 	}
+}
+
+/**
+ * Sign a pooled account in the way its provider asks for it: the device flow prints a code, a person
+ * approves it in a browser, and the token the provider issues is kept in the token file the gateway
+ * reads. No key is ever printed.
+ */
+async function loginCommand(positionals: readonly string[], flags: Record<string, string>): Promise<void> {
+	const id = positionals[1];
+	if (id === undefined) throw new Error("login needs the id of an account; `anvil login <account>`");
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	const accountsPath = flags.accounts === undefined ? join(cwd, ".anvil", "gateway.json") : resolve(flags.accounts);
+	if (flags.accounts === undefined && !existsSync(accountsPath)) {
+		throw new Error(`no accounts file at ${accountsPath}; name one with --accounts <file>`);
+	}
+	const accounts = await loadAccounts(accountsPath);
+	const account = accounts.find((entry) => entry.id === id);
+	if (account === undefined) {
+		throw new Error(`no account "${id}" in ${accountsPath}; it lists ${accounts.map((entry) => entry.id).join(", ")}`);
+	}
+	const login = account.login;
+	if (login === undefined) {
+		throw new Error(`account "${id}" names no login; add a "login" block to it in ${accountsPath}`);
+	}
+	const file = flags["tokens-file"] === undefined ? join(cwd, ".anvil", "gateway-tokens.json") : resolve(flags["tokens-file"]);
+	let code: DeviceCode | undefined;
+	const tokens = await signIn(login, {
+		onCode: (device) => {
+			code = device;
+			if (flags.json !== "true") {
+				console.log(`open ${device.verificationUriComplete ?? device.verificationUri} and enter the code ${device.userCode}`);
+				console.log("waiting for the provider to approve the sign-in...");
+			}
+		},
+	});
+	await saveLoginRecord(file, id, {
+		accessToken: tokens.accessToken,
+		...(tokens.refreshToken === undefined ? {} : { refreshToken: tokens.refreshToken }),
+		...(tokens.expiresAt === undefined ? {} : { expiresAt: tokens.expiresAt }),
+	});
+	if (flags.json === "true") {
+		console.log(
+			JSON.stringify(
+				{
+					id,
+					signedIn: true,
+					tokensFile: file,
+					...(code === undefined ? {} : { userCode: code.userCode, verificationUri: code.verificationUri }),
+					...(tokens.expiresAt === undefined ? {} : { expiresAt: tokens.expiresAt }),
+				},
+				null,
+				2,
+			),
+		);
+		return;
+	}
+	console.log(`signed in ${id}; the gateway keeps the token in ${file}`);
 }
 
 /** The local web UI: one page in front of the same runs `anvil run` starts. */
@@ -1225,6 +1309,8 @@ async function main(): Promise<void> {
 		await usageCommand(flags);
 	} else if (command === "pool") {
 		await poolCommand(flags);
+	} else if (command === "login") {
+		await loginCommand(positionals, flags);
 	} else if (command === "run") {
 		await run(flags);
 	} else if (command === "chat") {

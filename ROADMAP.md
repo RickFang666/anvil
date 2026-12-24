@@ -64,6 +64,12 @@ asks.
 A command that cannot do what was asked now refuses in one line on stderr (`[anvil] invalid
 --sandbox bogus`) and exits `1` instead of printing a stack, and `--debug` or `ANVIL_DEBUG=1` prints
 the stack as well.
+An account with no key at all may name a `login` instead — where its provider starts a device flow,
+where it trades the code for a token, and which client to use. `anvil login <account>` prints the
+code a person types, waits for the approval and keeps the token in `.anvil/gateway-tokens.json`; the
+gateway reads that file at start and again for an account that has none, renews the token with its
+refresh token when an upstream refuses it or when `anvil pool --refresh` asks, and writes the new
+token back.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
@@ -83,8 +89,6 @@ terminal and cost charts, on the same JSON API and the same run stream. Paused f
   today: a plan there stays `none` and says so.
 - A side-by-side view of the delegations at work, instead of the one line per event `anvil watch`
   prints and the table `anvil delegations` prints once they are over.
-- Signing in to a pooled account from the gateway itself, where the provider's own login flow mints
-  the key instead of a `tokenCommand` printing one.
 - Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.
 - Prices that follow what an account was actually charged, instead of the list prices
   `anvil prices --sync` reads.

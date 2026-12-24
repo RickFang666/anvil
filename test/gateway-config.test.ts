@@ -150,7 +150,7 @@ describe("gateway accounts from a file", () => {
 		expect(() => parseAccounts(accountsFile({ auth: "basic" }), { ARK_KEY: "k" })).toThrow("unknown auth");
 		expect(() => parseAccounts(accountsFile({ headers: { "x-tenant": 7 } }), { ARK_KEY: "k" })).toThrow("map of strings");
 		expect(() => parseAccounts(accountsFile({ apiKeyEnv: undefined, apiKey: "" }), {})).toThrow(
-			"needs an apiKey, an apiKeyEnv or a tokenCommand",
+			"needs an apiKey, an apiKeyEnv, a tokenCommand or a login",
 		);
 	});
 

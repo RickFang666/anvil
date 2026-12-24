@@ -51,6 +51,10 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 `anvil pool --refresh [--id <account>]` 开口时，网关都会运行它。
 命令做不到所要求的事时，现在只在 stderr 上回一行拒绝（`[anvil] invalid --sandbox bogus`）并以 `1`
 退出，不再打印堆栈；`--debug` 或 `ANVIL_DEBUG=1` 会把堆栈一起打出来。
+完全没有密钥的账户可以改写一个 `login`：服务商在哪里发起设备码流程、在哪里用设备码换令牌、用哪个
+客户端。`anvil login <account>` 打印要输入的码、等批准，再把令牌存进 `.anvil/gateway-tokens.json`；
+网关启动时读这个文件，某个账户没有令牌时再读一次，上游拒绝或 `anvil pool --refresh` 开口时用刷新令牌
+换一张新的并写回文件。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见
@@ -67,7 +71,6 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 
 - 给工作区工具加 Windows 沙箱：今天 Node 进程在那里没有任何可用的强制手段，所以计划恒为 `none` 并如实说明。
 - 一个把进行中的委派并排展示的视图，而不是 `anvil watch` 的逐事件单行与 `anvil delegations` 在结束之后才打印的那张表。
-- 由网关自己登录池里的账户：由 provider 自己的登录流程签发密钥，而不是让 `tokenCommand` 打印一把。
 - 桌面与移动外壳（Electron、Expo），以及它们之间的端到端加密同步。
 - 跟着账户实际被扣的费用走的成本，而不是 `anvil prices --sync` 读来的标价。
 

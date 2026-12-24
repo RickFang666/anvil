@@ -49,6 +49,13 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `403`（随后用新密钥把这次请求重发一次），以及 `POST /pool/refresh` 或
   `anvil pool --refresh [--id <account>]` 开口时，网关都会运行它。重叠的调用共用同一次运行；命令失败或
   什么都没打印时，原密钥保持不变并说明原因；`/pool` 只报告每把密钥被签发过几次，从不报告它是什么。
+- **自己登录的账户**（`packages/gateway/src/login.ts`）—— 账户可以不写密钥，改写一个 `login`：服务商
+  在哪里发起设备码流程（`deviceUrl`）、在哪里用设备码换取令牌（`tokenUrl`）、要用的 `clientId`，以及
+  可选的 `scope`。`anvil login <account>` 会打印要输入的码与要打开的页面，等人批准，然后把服务商签发的
+  令牌存进 `.anvil/gateway-tokens.json`——`anvil init` 会把它挡在 git 之外，任何命令都不会打印它。网关
+  启动时读这个文件，某个账户没有令牌时再读一次，因此登录不需要重启；上游回答 `401` 或 `403`、或
+  `anvil pool --refresh` 开口时，它用刷新令牌换一张新令牌并写回文件。`anvil pool` 对这类账户显示
+  `signed in`、`not signed in` 或 `stale`。
 - **账户池**（`packages/gateway/src/pool.ts`）—— 服务同一模型的账户是一个池，而不是一张列表：
   `--route order|round-robin|least-used|weighted` 决定一次请求先试哪个账户（默认 `order`，即文件里的
   顺序）；账户可以在 `.anvil/gateway.json` 里带 `weight` 与 `maxConcurrent`；回答 `429` 或 `5xx` 的账户
@@ -391,6 +398,31 @@ round-robin|least-used|weighted` 会把请求分散到服务该模型的各个�
 `anvil pool --refresh` 开口时（对所有这类账户，或对 `--id` 指定的那一个），网关都会运行它。命令失败
 时原密钥保持不变，并由 `anvil pool` 说明原因；密钥本身从不会被打印。
 
+完全没有密钥的账户可以写一个 `login`，让服务商自己给它登录：
+
+```json
+{
+  "id": "vendor",
+  "provider": "vendor",
+  "protocol": "openai-chat-completions",
+  "baseUrl": "https://api.vendor.test/v1",
+  "models": ["vendor-large"],
+  "login": {
+    "deviceUrl": "https://auth.vendor.test/oauth/device/code",
+    "tokenUrl": "https://auth.vendor.test/oauth/token",
+    "clientId": "anvil",
+    "scope": "inference"
+  }
+}
+```
+
+`anvil login vendor` 会走完设备码流程：打印要输入的码与要打开的页面，等到服务商批准，再把令牌存进
+`.anvil/gateway-tokens.json`——`anvil init` 会把它挡在 git 之外，任何命令都不会打印它。用
+`--tokens-file <file>` 启动的网关（默认就是 `.anvil/gateway-tokens.json`，`--no-tokens-file` 则只把令牌
+留在内存里）会把该令牌发给上游；上游拒绝它或 `anvil pool --refresh` 开口时，用刷新令牌换一张新的并写回
+文件；网关运行期间完成的登录不需要重启就会被采用。`anvil pool` 在 key 一列显示 `signed in`、
+`not signed in` 或 `stale`。
+
 ## 试一试
 
 ```bash
@@ -532,10 +564,10 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
 | `@anvil/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端、带握手检查的预设注册表、`agents` 配置，以及在 Windows 上同样能跑 `.cmd` 垫片的统一启动函数。 |
 | `@anvil/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
-| `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门，以及用量账本与它的 JSONL 文件。 |
+| `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 

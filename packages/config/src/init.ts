@@ -20,6 +20,7 @@ const STARTER_CONFIG = `{
 const STARTER_GITIGNORE = `sessions/
 gateway.json
 gateway-usage.jsonl
+gateway-tokens.json
 `;
 
 const STARTER_AGENTS = `# Project instructions

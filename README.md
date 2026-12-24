@@ -61,6 +61,15 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   `POST /pool/refresh` or `anvil pool --refresh [--id <account>]` asks. Calls that overlap share one
   run of the command, a command that fails or prints nothing leaves the key in place and says why,
   and `/pool` reports how often each key was minted — never what it is.
+- **Accounts that sign in** (`packages/gateway/src/login.ts`) — an account may name a `login` instead
+  of a key: where its provider starts a device flow (`deviceUrl`), where it trades the code for a
+  token (`tokenUrl`), the `clientId` to use and an optional `scope`. `anvil login <account>` prints
+  the code a person types and the page to type it on, waits for the approval, and keeps the token the
+  provider issued in `.anvil/gateway-tokens.json` — a file `anvil init` keeps out of git and no
+  command prints. The gateway reads it at start and again for an account that has none, so a sign-in
+  needs no restart; it renews the token with its refresh token when an upstream answers `401` or
+  `403` or when `anvil pool --refresh` asks, and writes the new token back. `anvil pool` says
+  `signed in`, `not signed in` or `stale` for such an account.
 - **Account pool** (`packages/gateway/src/pool.ts`) — the accounts that serve one model are a pool, not
   a list: `--route order|round-robin|least-used|weighted` picks the account a request tries first
   (`order`, the order of the file, is the default), an account may carry a `weight` and a
@@ -479,6 +488,33 @@ answers `401` or `403` — the request then goes out once more with the new key 
 `anvil pool --refresh` asks, for every such account or for the one `--id` names. A command that fails
 leaves the key in place and is reported by `anvil pool`; the key itself is never printed.
 
+An account that has no key at all may name a `login` and let its provider sign it in:
+
+```json
+{
+  "id": "vendor",
+  "provider": "vendor",
+  "protocol": "openai-chat-completions",
+  "baseUrl": "https://api.vendor.test/v1",
+  "models": ["vendor-large"],
+  "login": {
+    "deviceUrl": "https://auth.vendor.test/oauth/device/code",
+    "tokenUrl": "https://auth.vendor.test/oauth/token",
+    "clientId": "anvil",
+    "scope": "inference"
+  }
+}
+```
+
+`anvil login vendor` walks the device flow: it prints the code to type and the page to type it on,
+waits until the provider approves, and keeps the token in `.anvil/gateway-tokens.json` — a file
+`anvil init` keeps out of git, and one no command prints. A gateway started with `--tokens-file
+<file>` (the default is `.anvil/gateway-tokens.json`, `--no-tokens-file` keeps the tokens in memory
+only) sends that token upstream, renews it with its refresh token when an upstream refuses it or
+when `anvil pool --refresh` asks, and writes the new token back; an account signed in while the
+gateway runs is picked up without a restart. `anvil pool` shows `signed in`, `not signed in` or
+`stale` in the key column.
+
 ## Try it
 
 ```bash
@@ -620,10 +656,10 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
 | `@anvil/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, the registry of presets with the handshake check, the `agents` configuration, and the one program starter that also runs `.cmd` shims on Windows. |
 | `@anvil/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
-| `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, and the usage ledger with its JSONL file. |
+| `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

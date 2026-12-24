@@ -7,6 +7,17 @@ export interface TokenCommand {
 	args: string[];
 }
 
+/** Where a provider signs an account in by itself: the OAuth 2.0 device authorization grant (RFC 8628). */
+export interface AccountLogin {
+	/** Where the provider hands out a device code and the code a person types. */
+	deviceUrl: string;
+	/** Where the gateway trades that code for a token, and a refresh token for a new one. */
+	tokenUrl: string;
+	clientId: string;
+	/** What the provider should grant, when it asks. */
+	scope?: string;
+}
+
 export interface GatewayAccount {
 	id: string;
 	provider: string;
@@ -33,6 +44,11 @@ export interface GatewayAccount {
 	 * without a key, when an upstream refuses the key it has, and when `POST /pool/refresh` asks.
 	 */
 	tokenCommand?: TokenCommand;
+	/**
+	 * Where this account signs in, so that `anvil login <account>` walks the provider's own flow and
+	 * the gateway keeps the token it issued, refreshing it with the refresh token it carries.
+	 */
+	login?: AccountLogin;
 }
 
 /**
