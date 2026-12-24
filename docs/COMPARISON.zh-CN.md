@@ -218,6 +218,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | 运行自己维护的待办清单 | Claude Code 与 Codex 的 todo 工具、T3 Code 的任务列表 | `todo_write` 一次调用替换整张清单，同时最多一项在进行中，写清单算“读”所以只读运行也可以列计划；续跑时会话里最后一次写的清单会从它的消息里读回来并再次放进 system prompt，模型每改一次运行就打一行，`result.todos` 带着最终清单，`anvil todos` 则把一个会话的清单读回来 |
 | 定时的运行 | Hermes 的定时任务、T3 Code 的工作流 | `.anvil/schedule.json` 是项目可以手写、也可以用 `anvil schedule add` 改的文件；`anvil schedule run` 是系统级调度器能调用的一遍，`--loop` 则留在前台；到期的条目就是一个普通的后台作业，有记录也有日志；上一个作业还没结束的条目会被放过，`--now <iso>` 让一遍运行可复现 |
 | 运行向人提问 | Claude Code 与 Codex 的审批提示、Hermes 的后台子代理审批浮到父会话 | `ask_user` 是模型主动调用的工具，所以问一句只花一次工具调用而不是结束这一轮：可以带两到五个选项，人输入编号或自己的话即可回答；提问算“读”所以只读运行也可以问；审批提示与提问排在同一条队列里；没有宿主可问的运行根本不会拿到这个工具；没人回答时会如实说明，运行带着自己的假设继续 |
+| 让已安装的 agent 指向网关 | Magpie 改写每个已安装 agent 的配置 | `anvil route <claude|codex>` 只写指明网关与模型的那几项设置，文件其余部分原样保留，被替换掉的旧文件留作 `<file>.anvil-backup` 供 `anvil route <name> --restore` 放回，网关没有应答 `/health` 与 `/v1/models` 时什么都不写——但目前只覆盖 Claude Code 与 Codex |
 
 ## Anvil 还落后在哪里
 
@@ -238,8 +239,10 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
   会为写了 `tokenCommand` 的账户重新签发一把，也能走服务商自己的设备码流程给账户登录
   （`anvil login <account>`，令牌存进 `.anvil/gateway-tokens.json` 并用刷新令牌续期），也会跟踪套餐在一个
   时间窗口里允许花多少（每个账户一个 `quota`，从用量账本统计，花光的账户排到最后去试），`anvil pool`
-  能看到整个池，但它不持有厂商订阅的会话；Magpie 把 Claude、ChatGPT、Copilot、
-  Gemini 与 Grok 的订阅池化，并改写每个已安装 agent 的配置让它们指向自己的网关。
+  能看到整个池，但它不持有厂商订阅的会话；`anvil route <claude|codex>` 也能改写一个已安装 agent
+  自己的配置让它指向网关，`anvil route <name> --restore` 再把它放回去，但只覆盖 Claude Code 与
+  Codex；Magpie 把 Claude、ChatGPT、Copilot、Gemini 与 Grok 的订阅池化，并改写它支持的每个 agent
+  的配置。
 - **没有插件市场、没有签名插件、没有遥测。** 扩展就是本地模块。
 - **还没发到 npm。** 每个包都会构建到 `dist` 并带上发布清单，但目前一个都还没发布，见
   [ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md)。

@@ -113,6 +113,11 @@ prompt；运行的 `result.todos` 带着最终清单，`todo.updated` 事件会�
 的会话；某个命令文件解析不了只会在 stderr 报告，服务端照常服务；`--no-sessions` 或 `--no-commands`
 可以不带那一侧——没有东西可提供的服务端不会声明对应的能力。客户端一侧会把服务器的模板和资源一起列出，
 这样一次运行可以自己把 `{占位符}` 填上。
+已经装好的 agent 现在可以走 Anvil 的网关：`anvil route <claude|codex>` 会写入让 Claude Code 的
+`~/.claude/settings.json` 或 Codex 的 `~/.codex/config.toml` 指向网关的设置，文件里其余设置原样保留，被
+替换掉的旧文件留作 `<file>.anvil-backup`，`anvil route <name> --restore` 再把它放回去。网关没有应答
+`/health` 与 `/v1/models` 时什么都不写；网关提供多个模型时命令会拒绝，直到 `--model` 指明其中一个；
+`--home <dir>` 可以改写另一个主目录。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

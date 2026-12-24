@@ -72,6 +72,16 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   每个名字对应它上游提供的某个模型 id。网关会把对一个名字的请求路由到所有映射了它的账户，并按各
   账户真正提供的模型发给上游；`GET /v1/models` 会列出这些名字，用量记在上游模型名下，跨 provider 的
   切换按目标账户提供的模型过闸门。没有任何账户提供的名字会得到 `404`。
+- **让已安装的 agent 走 Anvil 网关**（`packages/config/src/route.ts`）—— `anvil route <claude|codex>`
+  写入让一个已经装好的 agent 改走 Anvil 网关、而不是它自己服务商的设置：Claude Code 的
+  `~/.claude/settings.json` 会拿到 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN` 以及每一档模型
+  （Opus、Sonnet、Haiku 与子代理模型）；Codex 的 `~/.codex/config.toml` 会拿到 `model`、
+  `model_provider = "anvil"` 和一张带 `base_url` 与 `wire_api = "responses"` 的
+  `[model_providers.anvil]` 表。文件里其余设置原样保留，被替换掉的旧文件留在旁边，名为
+  `<file>.anvil-backup`，`anvil route <name> --restore` 把它放回去。除非 `--gateway <url>`
+  （项目的 `gatewayUrl`，否则 `http://127.0.0.1:8787`）上真有网关应答 `/health` 与 `/v1/models`，
+  否则什么都不写；网关提供多个模型时，命令会拒绝，直到 `--model <id>` 指明其中一个；
+  `--home <dir>` 可以改写另一个主目录下的配置。
 - **各协议专属设置**（`packages/llm/src/canonical.ts`）—— 只有某一家协议才有的设置会随规范化请求一起
   传递，由各翻译器只发送自己认识的那部分：Cohere 的 `thinking`（可带 token 预算）、Mistral 的
   `safe_prompt`、`random_seed` 与 `parallel_tool_calls`，以及 Gemini 的显式 `cachedContent`——它指的是
@@ -628,6 +638,10 @@ pnpm anvil agents --cwd .tmp-m0
 pnpm anvil agents add codex --cwd .tmp-m0
 pnpm anvil agents check --cwd .tmp-m0
 
+# 让一个已经装好的 agent 改走你用 `anvil gateway` 起的网关，之后再把配置放回去
+pnpm anvil route claude --model mock-anthropic --home .tmp-home
+pnpm anvil route claude --home .tmp-home --restore
+
 # 续跑会话、从会话分叉、列出会话、回放某个会话的事件
 pnpm anvil run --cwd .tmp-m0 --prompt "now add a test" --resume <session-id>
 pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> --fork-entry <entry-id>
@@ -738,7 +752,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil todos`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil todos`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil route`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 

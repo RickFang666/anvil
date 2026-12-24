@@ -93,6 +93,17 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   model it serves, lists the names in `GET /v1/models`, counts the usage under the upstream model,
   and gates a cross-provider switch under the model the target serves. A name no account serves is a
   `404`.
+- **An installed agent on Anvil's gateway** (`packages/config/src/route.ts`) — `anvil route
+  <claude|codex>` writes the settings that make an agent which is already installed talk to Anvil's
+  gateway instead of its own provider: Claude Code's `~/.claude/settings.json` gets
+  `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and the model for every tier (Opus, Sonnet, Haiku and
+  the subagent model), and Codex's `~/.codex/config.toml` gets `model`, `model_provider = "anvil"`
+  and a `[model_providers.anvil]` table with `base_url` and `wire_api = "responses"`. Every other
+  setting in the file is left as it was, the file it replaced stays next to it as
+  `<file>.anvil-backup`, and `anvil route <name> --restore` puts it back. Nothing is written unless
+  a gateway answers `/health` and `/v1/models` at `--gateway <url>` (the project's `gatewayUrl`,
+  else `http://127.0.0.1:8787`), a gateway that serves several models makes the command refuse
+  until `--model <id>` names one, and `--home <dir>` routes a home directory other than your own.
 - **Per-protocol settings** (`packages/llm/src/canonical.ts`) — settings only one protocol has ride
   along the canonical request, and each translator sends the ones it understands: Cohere's `thinking`
   with an optional token budget, Mistral's `safe_prompt`, `random_seed` and `parallel_tool_calls`, and
@@ -754,6 +765,10 @@ pnpm anvil agents --cwd .tmp-m0
 pnpm anvil agents add codex --cwd .tmp-m0
 pnpm anvil agents check --cwd .tmp-m0
 
+# point an agent that is already installed at a gateway you started with `anvil gateway`, and put it back
+pnpm anvil route claude --model mock-anthropic --home .tmp-home
+pnpm anvil route claude --home .tmp-home --restore
+
 # continue a session, branch from one, list them and replay a session's events
 pnpm anvil run --cwd .tmp-m0 --prompt "now add a test" --resume <session-id>
 pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> --fork-entry <entry-id>
@@ -864,7 +879,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil todos`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil todos`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil route`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

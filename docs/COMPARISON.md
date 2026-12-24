@@ -243,6 +243,7 @@ gateway.
 | A checklist the run keeps | Claude Code's and Codex's todo tools, T3 Code's task list | `todo_write` replaces the whole list in one call, at most one item may be in progress, and writing it counts as a read so a read-only run may plan; the last list a session wrote is read back out of its messages on a resume and put into the system prompt again, the run prints a line as the model changes it, `result.todos` carries the final list, and `anvil todos` reads a session's list back |
 | Runs on a schedule | Hermes's scheduled jobs, T3 Code's workflows | `.anvil/schedule.json` is a file a project edits by hand or with `anvil schedule add`; `anvil schedule run` is one pass a system scheduler can call and `--loop` stays in the foreground, a due entry starts as an ordinary background job with a record and a log, an entry whose last job is still running is left alone, and `--now <iso>` makes a pass reproducible |
 | A question the run asks the person | Claude Code's and Codex's approval prompts, Hermes's background subagent approvals surfacing in the parent session | `ask_user` is a tool the model calls, so a question costs one tool call instead of ending the turn: it may carry two to five choices, a person answers with a number or in their own words, asking counts as a read so a read-only run may ask, approval prompts and questions wait in one queue, a run with no host to ask is never given the tool, and an unanswered question is reported plainly so the run goes on with what it assumed |
+| An installed agent pointed at the gateway | Magpie rewriting each installed agent's config | `anvil route <claude|codex>` writes only the settings that name the gateway and the model, leaves the rest of the file alone, keeps what it replaced as `<file>.anvil-backup` for `anvil route <name> --restore`, and refuses to write anything unless a gateway answers `/health` and `/v1/models` — but it covers Claude Code and Codex only |
 
 ## Where Anvil is behind
 
@@ -268,9 +269,10 @@ gateway.
   (`anvil login <account>`, token kept in `.anvil/gateway-tokens.json` and renewed with its refresh
   token), tracks what a plan allows in a window of time (a `quota` per account, counted from the
   usage ledger, an account that has spent it tried last) and shows the pool with `anvil pool`, but it
-  does not hold a vendor subscription's session; Magpie pools Claude, ChatGPT, Copilot, Gemini and
-  Grok subscriptions and
-  rewrites each installed agent's config to point at its gateway.
+  does not hold a vendor subscription's session; `anvil route <claude|codex>` rewrites an installed
+  agent's own configuration to point at the gateway and `anvil route <name> --restore` puts it back,
+  but only for Claude Code and Codex, while Magpie pools Claude, ChatGPT, Copilot, Gemini and Grok
+  subscriptions and rewrites the config of every agent it supports.
 - **No plugin marketplace, no signed plugins, no telemetry.** Extensions are local modules.
 - **Not on npm yet.** Every package builds to `dist` and carries a publish manifest, but nothing has
   been published; see [ROADMAP.md](../ROADMAP.md).

@@ -12,7 +12,7 @@ import {
 	probeOutsideAgent,
 	signInToOutsideAgent,
 } from "@anvil/acp-client";
-import { type AnvilConfig, commandsDir, fetchPriceSource, formatChecks, hasFailure, initProject, loadCommands, loadConfig, PRICE_SOURCE_URL, priceTableFile, readPriceTable, renderCommand, runDoctor, setOutsideAgent, writePriceTable, type PriceTable, type PromptCommand } from "@anvil/config";
+import { type AnvilConfig, commandsDir, fetchPriceSource, formatChecks, hasFailure, initProject, loadCommands, loadConfig, PRICE_SOURCE_URL, priceTableFile, readPriceTable, renderCommand, restoreAgent, routeAgent, ROUTABLE_AGENTS, routableAgent, runDoctor, setOutsideAgent, writePriceTable, type PriceTable, type PromptCommand } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import {
 	defaultAccounts,
@@ -133,6 +133,7 @@ Usage:
   anvil agents install <preset>
   anvil agents login <preset>
   anvil agents check [name] [--cwd <dir>] [--json]
+  anvil route <claude|codex> [--gateway http://127.0.0.1:8787] [--model <id>] [--home <dir>] [--restore]
   anvil config [--cwd <dir>] [--json]
   anvil init [--cwd <dir>]
   anvil doctor [--cwd <dir>] [--json]
@@ -1657,6 +1658,48 @@ async function syncPrices(cwd: string, flags: Record<string, string>): Promise<v
 	}
 }
 
+/** Point an agent that is already installed at Anvil's gateway, or put its own configuration back. */
+async function routeCommand(positionals: readonly string[], flags: Record<string, string>): Promise<void> {
+	const names = ROUTABLE_AGENTS.map((agent) => agent.name).join(", ");
+	const wanted = positionals[1];
+	if (wanted === undefined) throw new Error(`name the agent to route; agents: ${names}`);
+	const agent = routableAgent(wanted);
+	if (agent === undefined) throw new Error(`cannot route "${wanted}"; agents: ${names}`);
+	const home = flags.home === undefined ? undefined : resolve(flags.home);
+	if (flags.restore === "true") {
+		const restored = await restoreAgent(wanted, home === undefined ? {} : { home });
+		console.log(`restored ${restored.file} from ${restored.backup}`);
+		return;
+	}
+
+	const { config } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
+	const url = (flags.gateway ?? config.gatewayUrl ?? "http://127.0.0.1:8787").replace(/\/+$/, "");
+	let models: string[];
+	try {
+		const health = await fetch(`${url}/health`);
+		if (!health.ok) throw new Error(`HTTP ${health.status}`);
+		const listed = await fetch(`${url}/v1/models`);
+		if (!listed.ok) throw new Error(`HTTP ${listed.status}`);
+		const body = (await listed.json()) as { data?: { id?: unknown }[] };
+		models = (body.data ?? []).map((entry) => entry.id).filter((id): id is string => typeof id === "string" && id !== "");
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		throw new Error(`no Anvil gateway at ${url}: ${reason}; start one with \`anvil gateway\``);
+	}
+	if (models.length === 0) {
+		throw new Error(`the gateway at ${url} serves no model; give it an account in .anvil/gateway.json`);
+	}
+	const model = flags.model ?? (models.length === 1 ? models[0] : undefined);
+	if (model === undefined) throw new Error(`name the model with --model; the gateway serves: ${models.join(", ")}`);
+	if (!models.includes(model)) throw new Error(`the gateway does not serve "${model}"; it serves: ${models.join(", ")}`);
+
+	const routed = await routeAgent(wanted, { url, model, ...(home === undefined ? {} : { home }) });
+	console.log(`routed ${agent.title} through ${url}`);
+	console.log(`wrote ${routed.file}${routed.backup === undefined ? "" : ` (was backed up to ${routed.backup})`}`);
+	for (const setting of routed.settings) console.log(`  ${setting}`);
+	console.log(`put it back with: anvil route ${wanted} --restore`);
+}
+
 /** The outside agents a delegation can hand a worktree to, and the ones Anvil knows how to start. */
 async function agentsCommand(positionals: readonly string[], flags: Record<string, string>): Promise<void> {
 	const cwd = resolve(flags.cwd ?? process.cwd());
@@ -1900,6 +1943,8 @@ async function main(): Promise<void> {
 		await pricesCommand(flags);
 	} else if (command === "agents") {
 		await agentsCommand(positionals.slice(1), flags);
+	} else if (command === "route") {
+		await routeCommand(positionals, flags);
 	} else if (command === "config") {
 		await configCommand(flags);
 	} else if (command === "init") {

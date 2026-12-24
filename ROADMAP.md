@@ -148,6 +148,13 @@ command file that does not parse is reported on stderr while the server keeps se
 `--no-sessions` or `--no-commands` leaves that side out — a server with nothing to offer declares
 no capability for it. The client side lists a server's templates beside its resources, so a run can
 fill in a `{placeholder}` itself.
+An agent that is already installed can now run on Anvil's gateway: `anvil route <claude|codex>`
+writes the settings that point Claude Code's `~/.claude/settings.json` or Codex's
+`~/.codex/config.toml` at the gateway, leaves every other setting in the file alone, keeps the file
+it replaced as `<file>.anvil-backup`, and `anvil route <name> --restore` puts it back. Nothing is
+written unless a gateway answers `/health` and `/v1/models`, a gateway that serves several models
+makes the command refuse until `--model` names one, and `--home <dir>` routes another home
+directory.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
