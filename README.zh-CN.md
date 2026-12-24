@@ -28,6 +28,10 @@ prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日�
   把每个请求翻译成上游账户自己的协议，再按客户端协议把回答流式送回；`GET /v1/models` 列出模型。
   每种协议在共享的适配层注册表（`packages/llm/src/wire/registry.ts`）里只占一个条目，客户端与网关
   不会各说各话。
+- **网关账户**（`packages/gateway/src/accounts-file.ts`）—— 网关服务哪些账户由 `.anvil/gateway.json`
+  （或 `--accounts <file>`）给出：每个账户写明它的上游、说哪种协议、服务哪些模型，以及密钥放在哪个
+  环境变量里，因此文件本身不含秘密，可以放心提交。没有这个文件时，网关服务 `--upstream` 的模拟账户。
+  `anvil init` 会把 `gateway.json` 与用量账本挡在 git 之外。
 - **Provider 预设**（`packages/llm/src/providers.ts`）—— 一次运行并不需要网关：`--provider <id>` 直接
   连服务商，base URL、线协议与密钥环境变量都由预设给出（`anthropic`、`openai`、`openai-chat`、
   `openrouter`、`deepseek`、`moonshot`、`zhipu`、`volcengine-ark`、`volcengine-ark-anthropic`）。
@@ -40,8 +44,10 @@ prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日�
 - **故障转移** —— 某个账户返回可重试状态（429、5xx）时，自动切到服务同一模型的下一个账户；响应头带上
   `x-anvil-account` 与 `x-anvil-route-reason`。
 - **用量**（`packages/gateway/src/usage.ts`）—— 每一次上游尝试都按账户与模型记账：尝试次数、已转发的
-  请求、失败次数，以及响应报告的输入、输出与缓存 token。`GET /usage` 返回网关启动以来的账本，
-  `anvil usage` 把它打成表格（`--json` 输出同一份结构化数据）。账本只在内存里：重启即清零。
+  请求、失败次数，以及响应报告的输入、输出与缓存 token。`GET /usage` 返回账本，`anvil usage` 把它打成
+  表格（`--json` 输出同一份结构化数据）。账本保存在 `.anvil/gateway-usage.jsonl`（`--usage-file <file>`
+  换路径，`--no-usage-file` 只放内存）：每次尝试追加一行，网关启动时重放，因此花销在重启后仍然保留；
+  被崩溃写了一半的行会被跳过。
 - **重试**（`packages/llm/src/retry.ts`）—— 所有账户都试过之后，客户端会把请求再发一次：限流（`429`）、
   请求超时（`408`）与服务端错误（`5xx`）默认重试两次，退避逐次翻倍，并遵守 `retry-after` 与
   `retry-after-ms`。服务端要求等待超过一分钟时不会傻等；传输失败同样重试，除非请求已被取消；被服务商
@@ -178,6 +184,36 @@ export default {
 先读用户的 `~/.anvil/mcp.json`，再读项目的，同名条目以项目的为准。启动失败的服务器只会被报告，
 本次运行照常继续。
 
+## 服务真实账户
+
+```json
+// .anvil/gateway.json
+{
+  "accounts": [
+    {
+      "id": "ark",
+      "provider": "volcengine-ark",
+      "protocol": "anthropic-messages",
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/compatible",
+      "apiKeyEnv": "ARK_API_KEY",
+      "models": ["doubao-seed-evolving"]
+    },
+    {
+      "id": "openai",
+      "provider": "openai",
+      "protocol": "openai-responses",
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "models": ["gpt-5"]
+    }
+  ]
+}
+```
+
+`anvil gateway` 会从 `--cwd` 读这个文件（或用 `--accounts` 指定的文件），并服务其中每个账户：服务同一
+模型的两个账户互为故障转移目标，跨 provider 的切换仍然要过闸门。密钥在网关启动时从环境变量读取，
+文件里不必放任何秘密。网关的花费会追加到 `.anvil/gateway-usage.jsonl`，下次启动时重放。
+
 ## 试一试
 
 ```bash
@@ -195,14 +231,14 @@ pnpm anvil doctor --cwd .tmp-m0
 # 终端 1：脚本化的上游（前两次请求对第一个账户限流，随后回放固定脚本）
 pnpm mock-upstream
 
-# 终端 2：挡在它前面的网关
-pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799
+# 终端 2：挡在它前面的网关（存在 .tmp-m0/.anvil/gateway.json 时就服务它）
+pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799 --cwd .tmp-m0
 
 # 终端 3：内核，通过网关对话
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts then read it back"
 node scripts/assert-session.mjs .tmp-m0
 
-# 网关在这些请求上花了多少，按账户与模型分列
+# 网关在这些请求上花了多少，按账户与模型分列——重启之后也还在
 pnpm anvil usage
 
 # 只读运行：能看不能改，写入会被拒绝，磁盘上不会留下文件
@@ -289,7 +325,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
 | `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
-| `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门与用量账本。 |
+| `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
 | `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil export`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |

@@ -1,7 +1,8 @@
 /**
  * What the gateway remembers between requests: which model each session is on, the model-switch
- * gates waiting for a client's approval, and what each account has spent. In memory only; a restart
- * forgets all three.
+ * gates waiting for a client's approval, and what each account has spent. In memory only, unless a
+ * ledger that replays its records from disk is handed in; a restart then keeps the spend and
+ * forgets the rest.
  */
 
 import {
@@ -25,8 +26,12 @@ export class GatewayState {
 	#sessions = new Map<string, ModelRef>();
 	#gates = new Map<string, { sessionId: string; to: ModelRef }>();
 	#gateCounter = 0;
-	/** Every upstream attempt since the gateway started. */
-	readonly usage = new UsageLedger();
+	/** Every upstream attempt the ledger knows about, this run and any it replayed. */
+	readonly usage: UsageLedger;
+
+	constructor(usage: UsageLedger = new UsageLedger()) {
+		this.usage = usage;
+	}
 
 	session(sessionId: string): ModelRef | undefined {
 		return this.#sessions.get(sessionId);

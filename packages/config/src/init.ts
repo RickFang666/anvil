@@ -18,6 +18,8 @@ const STARTER_CONFIG = `{
 `;
 
 const STARTER_GITIGNORE = `sessions/
+gateway.json
+gateway-usage.jsonl
 `;
 
 const STARTER_AGENTS = `# Project instructions

@@ -18,6 +18,7 @@ import {
 import type { ModelRef, ModelSwitchGate, RouteDecision, WireProtocol } from "@anvil/protocol";
 import type { GatewayAccount } from "./accounts.ts";
 import { GatewayState } from "./state.ts";
+import { openUsageFile, type UsageFile } from "./usage-file.ts";
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 /** Upstream statuses worth trying another account for. */
@@ -34,6 +35,11 @@ export interface GatewayOptions {
 export interface StartGatewayOptions extends GatewayOptions {
 	port: number;
 	host?: string;
+	/**
+	 * Keep the usage ledger in this JSONL file: what the file already holds is replayed, and every
+	 * attempt from here on is appended. Needs the gateway to own its state.
+	 */
+	usageFile?: string;
 }
 
 function header(req: IncomingMessage, name: string): string | undefined {
@@ -311,8 +317,21 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 	};
 }
 
-export async function startGateway(options: StartGatewayOptions): Promise<{ server: Server; url: string }> {
-	const handler = createGatewayHandler(options);
+export async function startGateway(
+	options: StartGatewayOptions,
+): Promise<{ server: Server; url: string; usage?: UsageFile }> {
+	const log = options.logger ?? (() => {});
+	let usage: UsageFile | undefined;
+	if (options.usageFile !== undefined) {
+		if (options.state !== undefined) throw new Error("usageFile needs a gateway that owns its state");
+		usage = await openUsageFile(options.usageFile, {
+			onError: (error) => log(`could not write ${options.usageFile}: ${error instanceof Error ? error.message : String(error)}`),
+		});
+	}
+	const handler = createGatewayHandler({
+		...options,
+		...(usage === undefined ? {} : { state: new GatewayState(usage.ledger) }),
+	});
 	const host = options.host ?? "127.0.0.1";
 	const server = createServer((req, res) => {
 		void handler(req, res).catch(() => {
@@ -325,7 +344,7 @@ export async function startGateway(options: StartGatewayOptions): Promise<{ serv
 	});
 	const address = server.address();
 	const port = typeof address === "object" && address !== null ? address.port : options.port;
-	return { server, url: `http://${host}:${port}` };
+	return { server, url: `http://${host}:${port}`, ...(usage === undefined ? {} : { usage }) };
 }
 
 /** Re-exported so callers can build gate bodies without importing the protocol package. */

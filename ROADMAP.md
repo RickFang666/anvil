@@ -7,8 +7,9 @@ repository and covered by tests; the rest is design intent, and no item carries 
 
 ## Shipped
 
-The gateway (three client protocols, failover, the model-switch gate, a per-account usage ledger
-that `anvil usage` prints), the kernel and its six
+The gateway (three client protocols, accounts read from a file with their keys in the environment,
+failover, the model-switch gate, a per-account usage ledger that `anvil usage` prints and that
+survives a restart), the kernel and its six
 workspace tools, the session tree with resume, fork, search and an event log, workspace checkpoints and
 undo, automatic compaction, deferred tool exposure, prompt cache breakpoints, a run budget, bounded
 client retries, memory, skills, code mode, extensions, lifecycle hooks, worktree delegation, permission
@@ -33,7 +34,6 @@ terminal and cost charts, on the same JSON API and the same run stream.
 
 ## Later
 
-- Keep the gateway usage ledger on disk, so quota windows and spend survive a restart.
 - Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.
 
 ## Before the first public push

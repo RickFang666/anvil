@@ -1,6 +1,7 @@
 /**
- * What the gateway has spent since it started: every upstream attempt, per account and model, with
- * the tokens the responses reported. In memory only; a restart starts the ledger again.
+ * What the gateway has spent: every upstream attempt, per account and model, with the tokens the
+ * responses reported. In memory; `usage-file.ts` keeps the same records on disk so a restart can
+ * replay them.
  */
 
 import type { CanonicalUsage } from "@anvil/llm";
@@ -38,6 +39,32 @@ export interface UsageSnapshot {
 	entries: UsageEntry[];
 }
 
+/** One upstream attempt, as it is counted and as it is written to disk. */
+export interface UsageRecord {
+	/** When the attempt ended, in epoch milliseconds. */
+	at: number;
+	accountId: string;
+	provider: string;
+	protocol: WireProtocol;
+	model: string;
+	outcome: "request" | "failure";
+	/** What the response reported; absent for a failure and for a response that reported nothing. */
+	usage?: {
+		inputTokens: number;
+		outputTokens: number;
+		cacheReadTokens?: number;
+		cacheWriteTokens?: number;
+		totalTokens: number;
+	};
+}
+
+export interface UsageLedgerOptions {
+	/** When the ledger starts counting. Default: now. An older record moves it back. */
+	since?: number;
+	/** Called with every attempt the ledger counts itself. Replayed records do not come back. */
+	onRecord?: (record: UsageRecord) => void;
+}
+
 function emptyTotals(): UsageTotals {
 	return {
 		attempts: 0,
@@ -53,27 +80,71 @@ function emptyTotals(): UsageTotals {
 
 export class UsageLedger {
 	#entries = new Map<string, UsageEntry>();
-	readonly since = Date.now();
+	#since: number;
+	readonly #onRecord: ((record: UsageRecord) => void) | undefined;
 
-	/** An attempt that produced no response the gateway could forward. */
-	fail(account: GatewayAccount, model: string): void {
-		const entry = this.#entry(account, model);
-		entry.attempts++;
-		entry.failures++;
+	constructor(options: UsageLedgerOptions = {}) {
+		this.#since = options.since ?? Date.now();
+		this.#onRecord = options.onRecord;
 	}
 
-	/** An attempt whose response was forwarded; `usage` is the last usage that response reported. */
-	succeed(account: GatewayAccount, model: string, usage?: CanonicalUsage): void {
-		const entry = this.#entry(account, model);
+	get since(): number {
+		return this.#since;
+	}
+
+	/** Count a record that already happened, as when a ledger is rebuilt from its file. */
+	apply(record: UsageRecord): void {
+		this.#since = Math.min(this.#since, record.at);
+		const entry = this.#entryOf(record.accountId, record.provider, record.protocol, record.model);
 		entry.attempts++;
+		if (record.outcome === "failure") {
+			entry.failures++;
+			return;
+		}
 		entry.requests++;
-		entry.lastUsedAt = Date.now();
+		entry.lastUsedAt = record.at;
+		const usage = record.usage;
 		if (usage === undefined) return;
 		entry.inputTokens += usage.inputTokens;
 		entry.outputTokens += usage.outputTokens;
 		entry.cacheReadTokens += usage.cacheReadTokens ?? 0;
 		entry.cacheWriteTokens += usage.cacheWriteTokens ?? 0;
 		entry.totalTokens += usage.totalTokens > 0 ? usage.totalTokens : usage.inputTokens + usage.outputTokens;
+	}
+
+	/** An attempt that produced no response the gateway could forward. */
+	fail(account: GatewayAccount, model: string): void {
+		this.#count({
+			at: Date.now(),
+			accountId: account.id,
+			provider: account.provider,
+			protocol: account.protocol,
+			model,
+			outcome: "failure",
+		});
+	}
+
+	/** An attempt whose response was forwarded; `usage` is the last usage that response reported. */
+	succeed(account: GatewayAccount, model: string, usage?: CanonicalUsage): void {
+		this.#count({
+			at: Date.now(),
+			accountId: account.id,
+			provider: account.provider,
+			protocol: account.protocol,
+			model,
+			outcome: "request",
+			...(usage === undefined
+				? {}
+				: {
+						usage: {
+							inputTokens: usage.inputTokens,
+							outputTokens: usage.outputTokens,
+							...(usage.cacheReadTokens === undefined ? {} : { cacheReadTokens: usage.cacheReadTokens }),
+							...(usage.cacheWriteTokens === undefined ? {} : { cacheWriteTokens: usage.cacheWriteTokens }),
+							totalTokens: usage.totalTokens,
+						},
+					}),
+		});
 	}
 
 	snapshot(): UsageSnapshot {
@@ -90,14 +161,19 @@ export class UsageLedger {
 			totals.cacheWriteTokens += entry.cacheWriteTokens;
 			totals.totalTokens += entry.totalTokens;
 		}
-		return { since: this.since, totals, entries };
+		return { since: this.#since, totals, entries };
 	}
 
-	#entry(account: GatewayAccount, model: string): UsageEntry {
-		const key = `${account.id}\u0000${model}`;
+	#count(record: UsageRecord): void {
+		this.apply(record);
+		this.#onRecord?.(record);
+	}
+
+	#entryOf(accountId: string, provider: string, protocol: WireProtocol, model: string): UsageEntry {
+		const key = `${accountId}\u0000${model}`;
 		let entry = this.#entries.get(key);
 		if (entry === undefined) {
-			entry = { accountId: account.id, provider: account.provider, protocol: account.protocol, model, ...emptyTotals() };
+			entry = { accountId, provider, protocol, model, ...emptyTotals() };
 			this.#entries.set(key, entry);
 		}
 		return entry;

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { createInterface } from "node:readline";
+import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
-import { defaultAccounts, startGateway, type UsageSnapshot } from "@anvil/gateway";
+import { defaultAccounts, loadAccounts, startGateway, type UsageSnapshot } from "@anvil/gateway";
 import { isWireProtocol, PROVIDER_PRESETS, providerPreset } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
@@ -21,6 +22,7 @@ const USAGE = `anvil - agent kernel with a protocol-translating model gateway
 
 Usage:
   anvil gateway [--port 8787] [--host 127.0.0.1] [--upstream http://127.0.0.1:8799]
+              [--cwd <dir>] [--accounts <file>] [--usage-file <file>] [--no-usage-file]
   anvil usage [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--json]
   anvil run --cwd <dir> --prompt "<text>" [--gateway http://127.0.0.1:8787] [--provider <id>]
               [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions|openai-responses]
@@ -129,16 +131,27 @@ function modelCostFlags(flags: Record<string, string>): RunModelCost | undefined
 async function gateway(flags: Record<string, string>): Promise<void> {
 	const port = Number(flags.port ?? "8787");
 	if (!Number.isInteger(port) || port < 0) throw new Error(`invalid --port ${flags.port}`);
+	const cwd = resolve(flags.cwd ?? process.cwd());
 	const upstream = flags.upstream ?? "http://127.0.0.1:8799";
-	const accounts = defaultAccounts(upstream);
+	const accountsPath = flags.accounts === undefined ? join(cwd, ".anvil", "gateway.json") : resolve(flags.accounts);
+	const accounts =
+		flags.accounts !== undefined || existsSync(accountsPath) ? await loadAccounts(accountsPath) : defaultAccounts(upstream);
+	const usageFile =
+		flags["no-usage-file"] === "true"
+			? undefined
+			: flags["usage-file"] === undefined
+				? join(cwd, ".anvil", "gateway-usage.jsonl")
+				: resolve(flags["usage-file"]);
 	const { url } = await startGateway({
 		port,
 		...(flags.host === undefined ? {} : { host: flags.host }),
 		accounts,
+		...(usageFile === undefined ? {} : { usageFile }),
 		logger: (message) => console.log(`[gateway] ${message}`),
 	});
 	console.log(`[gateway] listening on ${url}, upstream ${upstream}`);
 	console.log(`[gateway] accounts: ${accounts.map((account) => `${account.id} (${account.protocol})`).join(", ")}`);
+	console.log(`[gateway] usage ledger: ${usageFile ?? "in memory"}`);
 }
 
 /** The budget a run may spend: a flag wins over the config file, field by field. */

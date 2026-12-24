@@ -35,6 +35,11 @@ delegation, permission modes and MCP in both directions.
   the answer back in the client's protocol, and lists models on `GET /v1/models`. Every protocol is
   one entry in a shared adapter registry (`packages/llm/src/wire/registry.ts`), so the clients and
   the gateway cannot drift apart.
+- **Gateway accounts** (`packages/gateway/src/accounts-file.ts`) — the accounts a gateway serves come
+  from `.anvil/gateway.json` (or `--accounts <file>`): each one names its upstream, the protocol it
+  speaks, the models it serves and the environment variable that holds its key, so the file can be
+  committed without a secret in it. Without such a file the gateway serves the mock accounts of
+  `--upstream`. `anvil init` keeps `gateway.json` and the usage ledger out of git.
 - **Providers** (`packages/llm/src/providers.ts`) — a run does not need the gateway: `--provider
   <id>` talks to a service directly, with the base URL, wire protocol and key variable the preset
   names (`anthropic`, `openai`, `openai-chat`, `openrouter`, `deepseek`, `moonshot`, `zhipu`,
@@ -51,9 +56,11 @@ delegation, permission modes and MCP in both directions.
   account serving the same model; the response carries `x-anvil-account` and `x-anvil-route-reason`.
 - **Usage** (`packages/gateway/src/usage.ts`) — every upstream attempt is counted per account and
   model: attempts, forwarded requests, failures, and the input, output and cache tokens the response
-  reported. `GET /usage` returns the ledger since the gateway started, and `anvil usage` prints it as
-  a table (`--json` for the same snapshot as data). The ledger lives in memory: a restart starts it
-  again.
+  reported. `GET /usage` returns the ledger, and `anvil usage` prints it as a table (`--json` for the
+  same snapshot as data). The ledger is kept in `.anvil/gateway-usage.jsonl` (`--usage-file <file>`,
+  `--no-usage-file` for memory only): one line per attempt, appended as it happens and replayed when
+  the gateway starts, so what it spent survives a restart; a line a crash left half-written is
+  skipped.
 - **Retries** (`packages/llm/src/retry.ts`) — once every account has been tried, the client sends the
   request again: a rate limit (`429`), a request timeout (`408`) or a server error (`5xx`) is retried
   twice by default, with a backoff that doubles and honours `retry-after` and `retry-after-ms`. A
@@ -221,6 +228,38 @@ code 1`) and the run carries on.
 The user's `~/.anvil/mcp.json` is read first, then the project's, and a project entry wins by name.
 A server that fails to start is reported and the run continues without it.
 
+## Serve real accounts
+
+```json
+// .anvil/gateway.json
+{
+  "accounts": [
+    {
+      "id": "ark",
+      "provider": "volcengine-ark",
+      "protocol": "anthropic-messages",
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/compatible",
+      "apiKeyEnv": "ARK_API_KEY",
+      "models": ["doubao-seed-evolving"]
+    },
+    {
+      "id": "openai",
+      "provider": "openai",
+      "protocol": "openai-responses",
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "models": ["gpt-5"]
+    }
+  ]
+}
+```
+
+`anvil gateway` reads this file from `--cwd` (or the one `--accounts` names) and serves every
+account in it: two accounts that serve the same model are failover targets for each other, and a
+switch between providers still goes through the gate. The key is read from the environment when the
+gateway starts, so nothing secret has to live in the file. What the gateway spends is appended to
+`.anvil/gateway-usage.jsonl` and replayed on the next start.
+
 ## Try it
 
 ```bash
@@ -238,14 +277,14 @@ pnpm anvil doctor --cwd .tmp-m0
 # terminal 1: scripted upstream (rate-limits the first account twice, then replays a fixed script)
 pnpm mock-upstream
 
-# terminal 2: gateway in front of it
-pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799
+# terminal 2: gateway in front of it (serves .tmp-m0/.anvil/gateway.json when there is one)
+pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799 --cwd .tmp-m0
 
 # terminal 3: the kernel, talking to the gateway
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts then read it back"
 node scripts/assert-session.mjs .tmp-m0
 
-# what the gateway spent on those requests, per account and model
+# what the gateway spent on those requests, per account and model — across restarts, too
 pnpm anvil usage
 
 # a run that may look but not touch: the write is refused and nothing lands on disk
@@ -332,7 +371,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
 | `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, and the doctor checks. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
-| `@anvil/gateway` | Accounts, routing, failover, protocol translation, the model-switch gate, and the usage ledger. |
+| `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
 | `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |

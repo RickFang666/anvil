@@ -1,0 +1,108 @@
+/**
+ * The accounts a gateway serves, read from a JSON file: which upstream each one talks to, in which
+ * protocol, and which models it serves. A key is named by `apiKeyEnv` and read from the environment,
+ * so the file itself holds no secret; `apiKey` takes one inline for a local setup.
+ */
+
+import { readFile } from "node:fs/promises";
+import { isWireProtocol } from "@anvil/llm";
+import type { GatewayAccount } from "./accounts.ts";
+
+function fail(message: string): never {
+	throw new Error(`gateway accounts: ${message}`);
+}
+
+/** Windows editors write a byte order mark; JSON.parse does not accept one. */
+function withoutBom(text: string): string {
+	return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
+function requiredString(value: unknown, message: string): string {
+	if (typeof value !== "string" || value.length === 0) fail(message);
+	return value;
+}
+
+function keyOf(raw: Record<string, unknown>, id: string, env: Record<string, string | undefined>): string {
+	const fromEnv = typeof raw.apiKeyEnv === "string" && raw.apiKeyEnv.length > 0 ? env[raw.apiKeyEnv] : undefined;
+	if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv;
+	if (typeof raw.apiKeyEnv === "string" && raw.apiKeyEnv.length > 0) {
+		fail(`account "${id}" names the environment variable ${raw.apiKeyEnv}, which is not set`);
+	}
+	const inline = typeof raw.apiKey === "string" && raw.apiKey.length > 0 ? raw.apiKey : undefined;
+	if (inline === undefined) fail(`account "${id}" needs an apiKey or an apiKeyEnv`);
+	return inline;
+}
+
+function accountOf(
+	value: unknown,
+	index: number,
+	env: Record<string, string | undefined>,
+	seen: Set<string>,
+): GatewayAccount {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) fail(`account #${index + 1} is not an object`);
+	const raw = value as Record<string, unknown>;
+	const id = requiredString(raw.id, `account #${index + 1} needs an id`);
+	if (seen.has(id)) fail(`two accounts share the id "${id}"`);
+	seen.add(id);
+	const provider = requiredString(raw.provider, `account "${id}" needs a provider`);
+	const protocol = raw.protocol;
+	if (typeof protocol !== "string" || !isWireProtocol(protocol)) {
+		fail(
+			`account "${id}" has an unknown protocol ${JSON.stringify(protocol)}; expected anthropic-messages, ` +
+				"openai-chat-completions or openai-responses",
+		);
+	}
+	const baseUrl = requiredString(raw.baseUrl, `account "${id}" needs a baseUrl`);
+	let url: URL;
+	try {
+		url = new URL(baseUrl);
+	} catch {
+		fail(`account "${id}" has a baseUrl that is not a URL: ${baseUrl}`);
+	}
+	if (url.protocol !== "http:" && url.protocol !== "https:") {
+		fail(`account "${id}" has a baseUrl that is not http(s): ${baseUrl}`);
+	}
+	const models = raw.models;
+	if (!Array.isArray(models) || models.length === 0 || models.some((model) => typeof model !== "string" || model.length === 0)) {
+		fail(`account "${id}" needs a non-empty "models" array of model ids`);
+	}
+	const auth = raw.auth;
+	if (auth !== undefined && auth !== "x-api-key" && auth !== "bearer") {
+		fail(`account "${id}" has an unknown auth ${JSON.stringify(auth)}; expected x-api-key or bearer`);
+	}
+	const headers = raw.headers;
+	if (
+		headers !== undefined &&
+		(typeof headers !== "object" || headers === null || Array.isArray(headers) || Object.values(headers).some((header) => typeof header !== "string"))
+	) {
+		fail(`account "${id}" has headers that are not a map of strings`);
+	}
+	return {
+		id,
+		provider,
+		protocol,
+		baseUrl: baseUrl.replace(/\/+$/, ""),
+		apiKey: keyOf(raw, id, env),
+		models: models as string[],
+		...(auth === undefined ? {} : { auth }),
+		...(headers === undefined ? {} : { headers: headers as Record<string, string> }),
+	};
+}
+
+/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey } ] }`. */
+export function parseAccounts(text: string, env: Record<string, string | undefined> = process.env): GatewayAccount[] {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(withoutBom(text));
+	} catch {
+		fail("the file is not JSON");
+	}
+	const accounts = typeof parsed === "object" && parsed !== null ? (parsed as { accounts?: unknown }).accounts : undefined;
+	if (!Array.isArray(accounts) || accounts.length === 0) fail('expected a non-empty "accounts" array');
+	const seen = new Set<string>();
+	return accounts.map((account, index) => accountOf(account, index, env, seen));
+}
+
+export async function loadAccounts(path: string, env: Record<string, string | undefined> = process.env): Promise<GatewayAccount[]> {
+	return parseAccounts(await readFile(path, "utf8"), env);
+}
