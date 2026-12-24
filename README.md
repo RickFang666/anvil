@@ -203,7 +203,9 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   `worktree_discard` throws it away, and a sub-agent cannot delegate further. With `agent` the
   worktree goes to an outside agent instead of Anvil's own kernel. Several `delegate` calls in one
   message run side by side, each in a worktree of its own, and a permission question they raise is
-  asked one at a time.
+  asked one at a time. `anvil delegations [id|file]` reads a session back and lists every
+  delegation it handed out in one table — worktree, who worked in it, how it ended, how long it
+  took and the task — and `--json` prints the same records as data.
 - **Outside agents** (`packages/acp-client`) — the agents listed under `agents` in
   `.anvil/config.json` are started as child processes and driven over version 1 of the Agent Client
   Protocol, each in a worktree of its own. An outside agent reads, writes and runs commands through
@@ -524,6 +526,9 @@ pnpm anvil import session.json --cwd .tmp-m0
 # the sessions that talked about something
 pnpm anvil search "hello.ts" --cwd .tmp-m0
 
+# every delegation a session handed out, in one table
+pnpm anvil delegations <session-id> --cwd .tmp-m0
+
 # what the last run changed, and putting one file back the way it was
 pnpm anvil checkpoints --cwd .tmp-m0
 pnpm anvil diff --cwd .tmp-m0
@@ -593,7 +598,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

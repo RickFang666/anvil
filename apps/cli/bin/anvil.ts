@@ -30,7 +30,7 @@ import { SandboxUnavailableError } from "@anvil/sandbox";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
-import { eventFileFor, importSession, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, createSessionTools } from "@anvil/session";
+import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, createSessionTools } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
 
 const VERSION = "0.1.0";
@@ -74,6 +74,7 @@ Usage:
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
   anvil search <text> [--cwd <dir>] [--session-dir <dir>] [--limit <n>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
+  anvil delegations [id|file] [--cwd <dir>] [--session-dir <dir>] [--json]
   anvil export <id|file> [--cwd <dir>] [--session-dir <dir>] [--format markdown|json] [--json]
               [--entry <id>] [--no-events] [--out <file>]
   anvil import <file> [--cwd <dir>] [--session-dir <dir>] [--no-events] [--json]
@@ -745,6 +746,39 @@ async function events(flags: Record<string, string>, positionals: readonly strin
 	}
 }
 
+/** Every delegation a session handed out, side by side: who worked where, and how it ended. */
+async function delegationsCommand(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
+	const dir = sessionDirOf(flags);
+	const target = positionals[1];
+	let file: string;
+	if (target === undefined) {
+		const newest = (await listSessions(dir))[0];
+		if (newest === undefined) throw new Error(`no sessions in ${dir}`);
+		file = newest.file;
+	} else {
+		file = await resolveSessionFile(dir, target);
+	}
+	const exported = await loadExport(file, { events: false });
+	const records = listDelegations(exported.transcript);
+	if (flags.json === "true") {
+		console.log(JSON.stringify(records, null, 2));
+		return;
+	}
+	if (records.length === 0) {
+		console.log(`no delegations in ${file}`);
+		return;
+	}
+	for (const record of records) {
+		const who = record.agent ?? "kernel";
+		const state = record.failed ? "failed" : (record.stopReason ?? "done");
+		const took = record.durationMs === undefined ? "" : `  ${(record.durationMs / 1000).toFixed(1)}s`;
+		const task = (record.task ?? "").replaceAll(/\s+/g, " ").slice(0, 60);
+		console.log(`${(record.name ?? "(no worktree)").padEnd(24, " ")}  ${who.padEnd(12, " ")}  ${state.padEnd(8, " ")}${took}  ${task}`);
+	}
+	const failed = records.filter((record) => record.failed).length;
+	console.log(`\n${records.length} delegation(s) in ${exported.id}${failed === 0 ? "" : `, ${failed} failed`}`);
+}
+
 /** One session as something that can be read outside Anvil: a Markdown transcript, or JSON. */
 async function exportCommand(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
 	const target = positionals[1];
@@ -1032,6 +1066,8 @@ async function main(): Promise<void> {
 		await searchCommand(flags, positionals);
 	} else if (command === "events") {
 		await events(flags, positionals);
+	} else if (command === "delegations") {
+		await delegationsCommand(flags, positionals);
 	} else if (command === "export") {
 		await exportCommand(flags, positionals);
 	} else if (command === "import") {

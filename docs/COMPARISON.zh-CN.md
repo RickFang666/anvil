@@ -203,7 +203,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | 带上限的权限模式 | Claude Code 的模式、Codex 的沙箱预设 | 每个工具声明自己的效果，子代理继承来的模式会被收窄到上限而不是被信任 |
 | 可选的 shell 系统级沙箱 | Claude Code 的 Bash 沙箱、Codex 的 Seatbelt 与 bubblewrap、build-wrap 的最小 Seatbelt profile | 不指定就不开；策略由权限模式推出（只读下只有临时目录可写，只有 `full-access` 才开网络）；真正信任前先探测沙箱能否启动；机器上没有沙箱时如实说明原因，而不是假装有 |
 | 检查点、`anvil undo`、`anvil diff` | Claude Code 的 `/rewind`、OpenCode 的快照、Aider 的 git | 不需要 git：每次写入前留一份副本，并按会话给出统一 diff |
-| worktree 委派 | Claude Code 的 `--worktree`、Codex 与 OpenCode 的 worktree 工具 | 委派、合并、丢弃都是模型可调用的工具，同时要来的委派会各自在独立 worktree 里并排执行，且子代理不能再次委派 |
+| worktree 委派 | Claude Code 的 `--worktree`、Codex 与 OpenCode 的 worktree 工具 | 委派、合并、丢弃都是模型可调用的工具，同时要来的委派会各自在独立 worktree 里并排执行，`anvil delegations` 把一个会话里的所有委派列成一张表，且子代理不能再次委派 |
 | 通过 ACP 驱动外部 agent | T3 Code 与 Orca 的 agent 托管、Goose 的 ACP provider | 外部 agent 在自己的 worktree 里干活，权限不超过发起委派的运行：读、写、执行命令都经由 Anvil，它的权限询问由本次运行的策略裁决；另有一份预设注册表记着每个 agent 怎么启动、怎么安装、怎么登录，并运行它自带的安装与登录命令，`anvil agents check` 不发 prompt 就能证明握手成功，并且每次委派都会留下一个自己的会话，`anvil sessions`、`anvil events`、`anvil search` 与 `anvil export` 都能读 |
 | 绝不改写历史的压缩 | 这里每一个工具 | 切点永远落在用户消息上，原条目全部留在文件里 |
 | 延迟暴露的工具目录 | 大型 MCP 目录的代价 | `tool_search` 与 `tool_call` 把 schema 挡在请求之外，直到被问到 |
@@ -223,7 +223,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
   逐一核对过的预设之一写进项目，`anvil agents install` 会运行预设自带的安装命令，`anvil agents login`
   会运行它自带的登录命令，`anvil agents check` 能不花任何代价地证明它应答握手，同时要来的委派也会各自
   在独立 worktree 里并排执行；但外部 agent 不能继续委派，而且不像 T3 Code 与 Orca 那样有把多个 agent
-  并排展示的视图。
+  并排展示的视图——`anvil delegations` 只能把一个已结束的会话读回成一张表。
 - **有池化，但没有订阅。** 网关会把请求分摊到服务同一模型的各个账户（`--route
   round-robin|least-used|weighted`、每个账户的 `weight` 与 `maxConcurrent`、限流后的冷却），`anvil pool`
   能看到整个池，但它不会登录厂商订阅、刷新令牌，也不跟踪套餐配额；Magpie 把 Claude、ChatGPT、Copilot、

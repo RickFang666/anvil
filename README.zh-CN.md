@@ -155,7 +155,9 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   worktree 与 `anvil/<name>` 分支上工作，并行任务不会碰同一批文件，结果可以先当 diff 审阅；
   `worktree_merge` 合并结果，`worktree_discard` 丢弃它，子代理不能再继续委派。带上 `agent` 时，这个
   worktree 交给的是外部 agent，而不是 Anvil 自己的内核。同一条消息里的多个 `delegate` 调用会并排执行，
-  各自独占一个 worktree；它们提出的权限询问一次只问一个。
+  各自独占一个 worktree；它们提出的权限询问一次只问一个。`anvil delegations [id|file]` 会把一个会话
+  读回来，用一张表列出它交出去的所有委派——worktree、由谁来做、怎么结束、花了多久、任务是什么，
+  `--json` 则把同样的记录当作数据输出。
 - **外部 agent**（`packages/acp-client`）—— `.anvil/config.json` 的 `agents` 里列出的 agent 会被当作子进程
   启动，用 Agent Client Protocol 的第 1 版驱动，各自独占一个 worktree。外部 agent 通过 Anvil 读、写与执行
   命令，所以它的权限永远不会超过发起委派的那次运行：`read-only` 下既不向它提供写的能力，也不提供终端，
@@ -442,6 +444,9 @@ pnpm anvil import session.json --cwd .tmp-m0
 # 找出聊过某件事的会话
 pnpm anvil search "hello.ts" --cwd .tmp-m0
 
+# 一个会话交出去的所有委派，列成一张表
+pnpm anvil delegations <session-id> --cwd .tmp-m0
+
 # 上一次运行改了什么，以及把其中一个文件恢复原样
 pnpm anvil checkpoints --cwd .tmp-m0
 pnpm anvil diff --cwd .tmp-m0
@@ -511,7 +516,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 
