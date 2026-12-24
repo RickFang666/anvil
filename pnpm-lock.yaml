@@ -211,6 +211,9 @@ importers:
       '@anvil/hooks':
         specifier: workspace:*
         version: link:packages/hooks
+      '@anvil/jobs':
+        specifier: workspace:*
+        version: link:packages/jobs
       '@anvil/llm':
         specifier: workspace:*
         version: link:packages/llm
@@ -280,6 +283,9 @@ importers:
       '@anvil/gateway':
         specifier: workspace:*
         version: link:../../packages/gateway
+      '@anvil/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
       '@anvil/llm':
         specifier: workspace:*
         version: link:../../packages/llm
@@ -466,6 +472,8 @@ importers:
         version: link:../protocol
 
   packages/hooks: {}
+
+  packages/jobs: {}
 
   packages/llm:
     dependencies:

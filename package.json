@@ -29,6 +29,7 @@
 		"@anvil/extensions": "workspace:*",
 		"@anvil/gateway": "workspace:*",
 		"@anvil/hooks": "workspace:*",
+		"@anvil/jobs": "workspace:*",
 		"@anvil/llm": "workspace:*",
 		"@anvil/mcp": "workspace:*",
 		"@anvil/memory": "workspace:*",

@@ -217,6 +217,13 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   委派报告里也会指明这个会话。所有程序都经由同一个启动
   函数，所以在 Windows 上，`.cmd` 或 `.bat` 垫片（比如 `npx` 这类 npm 全局 bin）会带着加好引号的参数经
   `cmd.exe` 运行，而 `cmd.exe` 会重新解释的参数会被直接拒绝，不会传下去。
+- **后台运行**（`packages/jobs`）—— `anvil run --background` 把同一轮对话放进一个脱离终端的进程里跑，所以
+  发起它的终端关掉之后它继续干活：`.anvil/jobs` 下每个作业一份记录、一个日志。作业自己把结局写进记录
+  （状态、退出码、会话，以及出错时的错误），`anvil jobs` 列出工作区的全部作业与此刻读到的状态——记录写着
+  `running` 而进程已经不在的，读作 `lost`；`anvil jobs logs <id> [--follow]` 打印它输出过的内容；
+  `anvil jobs wait <id> [--timeout <seconds>]` 阻塞到它结束，除非结局是 `done` 否则退出码非 0；
+  `anvil jobs cancel <id>` 停掉作业以及它启动的一切（它的子代理与外部 agent 一并带走）。已经被停掉的作业
+  保留那个结局，所以取消不会被迟到的收尾覆盖。
 - **权限模式**（`packages/policy`）—— 每次工具调用都被归类为读、写或执行，由运行所处的模式决定结果：
   `read-only` 拒绝一切改动，`approval-required` 每次改动前都要审批，`auto-edit` 放行写入、命令仍需审批，
   `full-access` 全部放行。被拒绝的调用不会进入工具，而是作为模型可读的错误返回。子代理继承父运行的模式且
@@ -394,6 +401,23 @@ agent 不应答，退出码就不是 0。
 工具调用、每一次被拒绝的权限，以及记录这次委派的会话。起不来、讲着别的协议版本或中途退出的 agent，会作为
 一次失败的委派返回，并带上它在 stderr 上打印的内容。
 
+## 让一次运行在后台继续
+
+```bash
+anvil run --background --cwd . --prompt "port the parser and make the tests pass" --permission auto-edit
+# [anvil] job job-20261224-083512-9f3a started as pid 4312
+# [anvil] log /repo/.anvil/jobs/job-20261224-083512-9f3a.log
+
+anvil jobs                                    # 工作区的全部作业：状态、pid、会话、prompt
+anvil jobs logs job-20261224-083512-9f3a --follow
+anvil jobs wait job-20261224-083512-9f3a --timeout 600
+anvil jobs cancel job-20261224-083512-9f3a
+```
+
+这个作业就是 `anvil run` 本来要跑的那一次运行，参数相同，只是换成一个自己的进程：它把回答与状态行写进
+日志，把结局写进记录。`anvil jobs wait` 除非作业以 `done` 结束，否则退出码非 0，所以脚本可以等它。
+`anvil jobs cancel` 停掉作业以及它启动的一切，已经被停掉的作业保留那个结局。
+
 ## 服务真实账户
 
 ```json
@@ -544,6 +568,11 @@ pnpm anvil commands --cwd .tmp-m0 --json
 pnpm anvil subagents --cwd .tmp-m0
 pnpm anvil subagents --cwd .tmp-m0 --json
 
+# 一次在这个终端关掉之后继续干活的运行，以及它做了什么
+pnpm anvil run --background --cwd .tmp-m0 --prompt "build it"
+pnpm anvil jobs --cwd .tmp-m0
+pnpm anvil jobs logs <id> --cwd .tmp-m0 --follow
+
 # 浏览器界面 http://127.0.0.1:8788：会话、对话记录、事件与就地审批
 pnpm anvil ui --cwd .tmp-m0
 
@@ -634,6 +663,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/memory` | 项目与用户指令，以及 `remember` 工具和它的笔记文件。 |
 | `@anvil/skills` | skill 发现、system prompt 目录、`skill` 工具。 |
 | `@anvil/subagents` | 项目定义的子代理档案：front matter、指令正文，以及它们所在的目录。 |
+| `@anvil/jobs` | 工作区留在后台的运行：每个作业一份记录与一个日志、脱离终端的启动，以及连同子进程一起停掉作业。 |
 | `@anvil/codemode` | `code` 工具：在 worker 线程里调用本次运行工具的程序。 |
 | `@anvil/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |
 | `@anvil/worktrees` | `anvil/*` 分支上的 git worktree：创建、列出、合并、移除。 |
@@ -647,7 +677,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil commands`、`anvil subagents`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 

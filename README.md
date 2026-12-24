@@ -289,6 +289,15 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   through one helper, so on Windows a `.cmd` or `.bat` shim (an npm bin such as `npx`) runs through
   `cmd.exe` with its arguments quoted, and an argument `cmd.exe` would reinterpret is refused
   instead of passed on.
+- **Background runs** (`packages/jobs`) — `anvil run --background` starts the same turn in a detached
+  process, so it keeps working after the terminal that asked for it is gone: one record and one log
+  per job under `.anvil/jobs`. The job writes how it ended into its own record (status, exit code,
+  session, and the error when there was one), `anvil jobs` lists every job of the workspace with the
+  status it reads right now — a record that says `running` while its process is gone reads as `lost`
+  — `anvil jobs logs <id> [--follow]` prints what it printed, `anvil jobs wait <id> [--timeout
+  <seconds>]` blocks until it ends and exits non-zero unless it ended `done`, and `anvil jobs cancel
+  <id>` stops the job and everything it started (its sub-agents and outside agents go with it). A job
+  that was already stopped keeps that end, so a cancel is never overwritten by a late finish.
 - **Permission modes** (`packages/policy`) — every tool call is classified as a read, a write or an
   execute, and the run's mode decides what happens: `read-only` refuses changes, `approval-required`
   asks before every change, `auto-edit` lets writes through and asks before commands, `full-access`
@@ -489,6 +498,24 @@ refused, and the session that recorded the delegation. An agent that cannot be s
 another protocol version or dies mid-turn comes
 back as a failed delegation with what it printed on stderr.
 
+## Leave a run working in the background
+
+```bash
+anvil run --background --cwd . --prompt "port the parser and make the tests pass" --permission auto-edit
+# [anvil] job job-20261224-083512-9f3a started as pid 4312
+# [anvil] log /repo/.anvil/jobs/job-20261224-083512-9f3a.log
+
+anvil jobs                                    # every job of the workspace: status, pid, session, prompt
+anvil jobs logs job-20261224-083512-9f3a --follow
+anvil jobs wait job-20261224-083512-9f3a --timeout 600
+anvil jobs cancel job-20261224-083512-9f3a
+```
+
+The job is the same run `anvil run` would have done, with the same flags, in a process of its own:
+it writes its answer and its status lines into the log, and how it ended into its record. `anvil jobs
+wait` exits non-zero unless the job ended `done`, so a script can wait on it. `anvil jobs cancel`
+stops the job and everything it started, and a job that was already stopped keeps that end.
+
 ## Serve real accounts
 
 ```json
@@ -650,6 +677,11 @@ pnpm anvil commands --cwd .tmp-m0 --json
 pnpm anvil subagents --cwd .tmp-m0
 pnpm anvil subagents --cwd .tmp-m0 --json
 
+# a run that keeps working after this terminal is gone, and what it did
+pnpm anvil run --background --cwd .tmp-m0 --prompt "build it"
+pnpm anvil jobs --cwd .tmp-m0
+pnpm anvil jobs logs <id> --cwd .tmp-m0 --follow
+
 # a browser UI on http://127.0.0.1:8788: sessions, transcript, events and inline approvals
 pnpm anvil ui --cwd .tmp-m0
 
@@ -740,6 +772,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/memory` | Project and user instructions, plus the `remember` tool and its notes file. |
 | `@anvil/skills` | Skill discovery, the system-prompt catalog, and the `skill` tool. |
 | `@anvil/subagents` | The subagent profiles a project defines: their front matter, their instructions, and the directory they live in. |
+| `@anvil/jobs` | The runs a workspace left to work on their own: one record and one log per job, the detached start, and the stop that takes a job's children with it. |
 | `@anvil/codemode` | The `code` tool: a program that calls the run's tools from a worker thread. |
 | `@anvil/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |
 | `@anvil/worktrees` | Git worktrees on `anvil/*` branches: create, list, merge, remove. |
@@ -753,7 +786,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil commands`, `anvil subagents`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

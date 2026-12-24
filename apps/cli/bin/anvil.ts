@@ -31,10 +31,11 @@ import {
 } from "@anvil/gateway";
 import { isUpstreamProtocol, mergePriceCatalogs, mergeProviderOptions, priceTokens, pricesFromSource, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
+import { cancelJob, finishJob, jobFile, jobLog, jobsDir, listJobs, newJobId, readJob, readJobLog, startJob, viewOf } from "@anvil/jobs";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
 import { SandboxUnavailableError } from "@anvil/sandbox";
-import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
+import { runPrompt, type RunBudget, type RunModelCost, type RunOptions, type RunResult } from "@anvil/server";
 import { loadSubagents, subagentsDir } from "@anvil/subagents";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
@@ -67,6 +68,11 @@ Usage:
               [--sandbox off|auto|required]
               [--thinking enabled|disabled] [--thinking-budget <tokens>] [--safe-prompt true|false]
               [--random-seed <n>] [--parallel-tool-calls true|false] [--cached-content <name>]
+              [--background]
+  anvil jobs [--cwd <dir>] [--json]
+  anvil jobs logs <id> [--cwd <dir>] [--follow]
+  anvil jobs cancel <id> [--cwd <dir>]
+  anvil jobs wait <id> [--cwd <dir>] [--timeout <seconds>] [--json]
   anvil chat [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--provider <id>]
               [--model mock-anthropic]
               [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat] [--session-dir <dir>]
@@ -413,7 +419,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 	};
 }
 
-async function run(flags: Record<string, string>): Promise<void> {
+async function runTurn(flags: Record<string, string>): Promise<RunResult | undefined> {
 	const prompt = flags.prompt;
 	if (prompt === undefined || prompt === "true") throw new Error("--prompt is required");
 	const result = await runPrompt({
@@ -475,6 +481,52 @@ async function run(flags: Record<string, string>): Promise<void> {
 		console.error(`[anvil] error: ${result.error}`);
 		process.exitCode = 1;
 	}
+	return result;
+}
+
+/** One turn, and how it ended written into the job that runs it. */
+async function run(flags: Record<string, string>): Promise<void> {
+	const file = flags["job-file"];
+	if (file === undefined) {
+		await runTurn(flags);
+		return;
+	}
+	try {
+		const result = await runTurn(flags);
+		const code = typeof process.exitCode === "number" ? process.exitCode : 0;
+		await finishJob(file, {
+			status: code === 0 ? "done" : "failed",
+			exitCode: code,
+			...(result === undefined ? {} : { sessionId: result.sessionId, sessionFile: result.sessionFile }),
+			...(result?.error === undefined ? {} : { error: result.error }),
+		});
+	} catch (error) {
+		await finishJob(file, {
+			status: "failed",
+			exitCode: 1,
+			error: error instanceof Error ? error.message : String(error),
+		});
+		throw error;
+	}
+}
+
+/** A turn that keeps working after this terminal is gone: a detached process with a record of its own. */
+async function startBackgroundRun(flags: Record<string, string>): Promise<void> {
+	const prompt = flags.prompt;
+	if (prompt === undefined || prompt === "true") throw new Error("--prompt is required");
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	const id = newJobId();
+	const record = await startJob({
+		cwd,
+		prompt,
+		id,
+		command: process.execPath,
+		args: [...process.execArgv, process.argv[1], ...process.argv.slice(2).filter((arg) => arg !== "--background"), "--job-file", jobFile(cwd, id)],
+		env: process.env,
+	});
+	console.log(`[anvil] job ${record.id} started as pid ${record.pid}`);
+	console.log(`[anvil] log ${jobLog(cwd, record.id)}`);
+	console.log(`[anvil] follow it with: anvil jobs logs ${record.id} --follow`);
 }
 
 /** One session, one turn per line: the terminal in front of `runPrompt`. */
@@ -559,6 +611,83 @@ async function subagentsCommand(flags: Record<string, string>): Promise<void> {
 		const tools = profile.tools === undefined ? "all" : profile.tools.join(",");
 		console.log(`${profile.name.padEnd(20, " ")} ${(profile.model ?? "-").padEnd(16, " ")} ${tools.padEnd(24, " ")} ${description}`);
 	}
+}
+
+/** The runs a workspace left to work on their own: what they are, what they printed, how they ended. */
+async function jobsCommand(positionals: readonly string[], flags: Record<string, string>): Promise<void> {
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	const action = positionals[1];
+	const id = positionals[2];
+	if (action === undefined) {
+		const jobs = await listJobs(cwd);
+		if (flags.json === "true") {
+			console.log(JSON.stringify(jobs, null, 2));
+			return;
+		}
+		if (jobs.length === 0) {
+			console.log(`no jobs in ${jobsDir(cwd)}: start one with anvil run --background --prompt "<text>"`);
+			return;
+		}
+		console.log(`${"job".padEnd(24, " ")} ${"status".padEnd(10, " ")} ${"pid".padEnd(8, " ")} ${"session".padEnd(24, " ")} prompt`);
+		for (const job of jobs) {
+			const prompt = job.prompt.replaceAll(/\s+/g, " ").slice(0, 60);
+			console.log(
+				`${job.id.padEnd(24, " ")} ${job.status.padEnd(10, " ")} ${String(job.pid).padEnd(8, " ")} ${(job.sessionId ?? "-").padEnd(24, " ")} ${prompt}`,
+			);
+		}
+		return;
+	}
+	if (id === undefined) throw new Error(`anvil jobs ${action} needs a job id`);
+	if (action === "logs") {
+		await readJob(cwd, id);
+		if (flags.follow !== "true") {
+			process.stdout.write(await readJobLog(cwd, id));
+			return;
+		}
+		let printed = 0;
+		for (;;) {
+			const log = await readJobLog(cwd, id);
+			if (log.length > printed) {
+				process.stdout.write(log.slice(printed));
+				printed = log.length;
+			}
+			if (!viewOf(await readJob(cwd, id), cwd).alive) {
+				const rest = await readJobLog(cwd, id);
+				if (rest.length > printed) process.stdout.write(rest.slice(printed));
+				return;
+			}
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		}
+	}
+	if (action === "cancel") {
+		const record = await cancelJob(cwd, id);
+		console.log(`[anvil] job ${record.id} cancelled`);
+		return;
+	}
+	if (action === "wait") {
+		const timeout = flags.timeout;
+		if (timeout !== undefined && !/^\d+(\.\d+)?$/.test(timeout)) throw new Error(`invalid --timeout ${timeout}`);
+		const started = Date.now();
+		for (;;) {
+			const job = viewOf(await readJob(cwd, id), cwd);
+			if (job.status !== "running") {
+				console.log(
+					flags.json === "true"
+						? JSON.stringify(job, null, 2)
+						: `[anvil] job ${job.id} ${job.status}${job.exitCode === undefined ? "" : ` (exit ${job.exitCode})`}`,
+				);
+				if (job.status !== "done") process.exitCode = 1;
+				return;
+			}
+			if (timeout !== undefined && Date.now() - started >= Number(timeout) * 1000) {
+				throw new Error(`job ${id} is still running after ${timeout} second(s)`);
+			}
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		}
+	}
+	throw new Error(
+		`unknown jobs action "${action}": try anvil jobs, anvil jobs logs <id>, anvil jobs cancel <id> or anvil jobs wait <id>`,
+	);
 }
 
 /** The checkpoint store of one session: the one named, or the newest in the session directory. */
@@ -1391,8 +1520,12 @@ async function main(): Promise<void> {
 		await poolCommand(flags);
 	} else if (command === "login") {
 		await loginCommand(positionals, flags);
+	} else if (command === "run" && flags.background === "true") {
+		await startBackgroundRun(flags);
 	} else if (command === "run") {
 		await run(flags);
+	} else if (command === "jobs") {
+		await jobsCommand(positionals, flags);
 	} else if (command === "chat") {
 		await chatCommand(flags);
 	} else if (command === "commands") {

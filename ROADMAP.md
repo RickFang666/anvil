@@ -94,6 +94,12 @@ to the sub-agent's system prompt. Front matter may carry a `description`, a `mod
 allowlist, so a reviewer can be given `read, grep` and nothing else; the report names the profile it
 ran, `anvil subagents [--json]` prints what a project defines, and a name nobody defined is refused
 with the names that exist.
+A run can now be left to work on its own: `anvil run --background` starts the same turn in a detached
+process with a record and a log under `.anvil/jobs`, the job writes how it ended into its own record,
+`anvil jobs` lists every job with the status it reads right now (a record that says `running` while
+its process is gone reads as `lost`), `anvil jobs logs <id> [--follow]` prints what it printed,
+`anvil jobs wait <id> [--timeout <seconds>]` blocks until it ends and exits non-zero unless it ended
+`done`, and `anvil jobs cancel <id>` stops the job and everything it started.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

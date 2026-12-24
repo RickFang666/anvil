@@ -72,6 +72,11 @@ provider 的切换按目标账户提供的模型过闸门。
 `subagent` 里点名，文件名是档案名，正文会追加到子代理的 system prompt。front matter 可以写
 `description`、`model` 与 `tools` 白名单，所以一个 reviewer 可以只拿到 `read, grep`；委派报告会写明用的是
 哪份档案，`anvil subagents [--json]` 打印项目定义了哪些档案，点了不存在的名字会报错并列出已有的名字。
+一次运行现在可以留在后台自己干活：`anvil run --background` 把同一轮对话放进一个脱离终端的进程，
+`.anvil/jobs` 下给它一份记录与一个日志，作业自己把结局写进记录；`anvil jobs` 列出全部作业与此刻读到的
+状态（记录写着 `running` 而进程已经不在的，读作 `lost`），`anvil jobs logs <id> [--follow]` 打印它输出过
+的内容，`anvil jobs wait <id> [--timeout <seconds>]` 阻塞到它结束、除非结局是 `done` 否则退出码非 0，
+`anvil jobs cancel <id>` 停掉作业以及它启动的一切。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

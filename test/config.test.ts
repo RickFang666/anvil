@@ -98,6 +98,7 @@ describe("anvil init", () => {
 			permission: "auto-edit",
 		});
 		expect(await readFile(join(cwd, ".anvil", ".gitignore"), "utf-8")).toContain("sessions/");
+		expect(await readFile(join(cwd, ".anvil", ".gitignore"), "utf-8")).toContain("jobs/");
 
 		await writeFile(join(cwd, "AGENTS.md"), "mine\n");
 		const second = await initProject(cwd);

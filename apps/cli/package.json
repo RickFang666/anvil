@@ -18,6 +18,7 @@
 		"@anvil/checkpoints": "workspace:*",
 		"@anvil/config": "workspace:*",
 		"@anvil/gateway": "workspace:*",
+		"@anvil/jobs": "workspace:*",
 		"@anvil/llm": "workspace:*",
 		"@anvil/mcp": "workspace:*",
 		"@anvil/policy": "workspace:*",
