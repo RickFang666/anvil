@@ -8,6 +8,7 @@ import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions } from "@anvil/server";
+import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
 import { eventFileFor, listSessions, readEvents, resolveSessionFile } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
@@ -40,6 +41,8 @@ Usage:
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
+  anvil ui [--cwd <dir>] [--port 8788] [--host 127.0.0.1] [--gateway http://127.0.0.1:8787]
+          [--provider <id>] [--model mock-anthropic] [--permission read-only|approval-required|auto-edit|full-access]
   anvil mcp [--cwd <dir>] [--permission read-only|approval-required|auto-edit|full-access]
   anvil providers
   anvil config [--cwd <dir>] [--json]
@@ -308,6 +311,20 @@ async function chatCommand(flags: Record<string, string>): Promise<void> {
 	);
 }
 
+/** The local web UI: one page in front of the same runs `anvil run` starts. */
+async function ui(flags: Record<string, string>): Promise<void> {
+	const port = Number(flags.port ?? "8788");
+	if (!Number.isInteger(port) || port < 0) throw new Error(`invalid --port ${flags.port}`);
+	const { resume: _resume, fork: _fork, forkEntry: _forkEntry, ...run } = await runOptionsOf(flags);
+	const server = await startUi({
+		run,
+		port,
+		...(flags.host === undefined ? {} : { host: flags.host }),
+		logger: (message) => console.log(`[ui] ${message}`),
+	});
+	console.log(`[ui] open ${server.url} in a browser`);
+}
+
 /** Serves the workspace tools to another agent over MCP on stdio. */
 async function mcp(flags: Record<string, string>): Promise<void> {
 	const policy = createPolicy({ mode: modeFlag(flags, "permission") ?? "full-access" });
@@ -437,6 +454,8 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await sessions(flags);
 } else if (command === "events") {
 	await events(flags, positionals);
+} else if (command === "ui") {
+	await ui(flags);
 } else if (command === "mcp") {
 	await mcp(flags);
 } else if (command === "providers") {

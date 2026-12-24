@@ -226,6 +226,9 @@ importers:
       '@anvil/tools':
         specifier: workspace:*
         version: link:packages/tools
+      '@anvil/ui':
+        specifier: workspace:*
+        version: link:apps/ui
       '@anvil/worktrees':
         specifier: workspace:*
         version: link:packages/worktrees
@@ -271,6 +274,30 @@ importers:
       '@anvil/tools':
         specifier: workspace:*
         version: link:../../packages/tools
+      '@anvil/ui':
+        specifier: workspace:*
+        version: link:../ui
+
+  apps/ui:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../../packages/agent-core
+      '@anvil/llm':
+        specifier: workspace:*
+        version: link:../../packages/llm
+      '@anvil/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
+      '@anvil/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@anvil/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@anvil/session':
+        specifier: workspace:*
+        version: link:../../packages/session
 
   packages/agent-core:
     dependencies:
@@ -280,6 +307,15 @@ importers:
       '@anvil/schema':
         specifier: workspace:*
         version: link:../schema
+
+  packages/checkpoints:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
+      '@anvil/tools':
+        specifier: workspace:*
+        version: link:../tools
 
   packages/codemode:
     dependencies:

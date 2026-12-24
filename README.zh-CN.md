@@ -17,6 +17,12 @@ worktree 委派、权限模式与双向 MCP。
   权限模式不允许的工具调用会就地询问（`allow write (write)? [y/N]`）；第一次 Ctrl+C 取消正在进行的一轮，
   再按一次退出。以 `\` 结尾的行会在下一行继续；每一轮结束都会打印状态行：停止原因、token、成本、模型、
   权限模式与会话。管道输入同样可用，脚本可以驱动整个会话。
+- **Web UI**（`apps/ui`）—— `anvil ui` 在 `127.0.0.1:8788` 上提供一个无需构建的页面：会话列表、带工具调用
+  及其 diff 的会话记录、事件时间线，以及一次运行的 token 与成本。Enter 发送消息，Stop（或关闭标签页）
+  取消运行，权限模式不允许直接执行的工具调用在页面里审批。页面只依赖一组很小的 JSON API
+  （`GET /api/state`、`GET /api/sessions/<id>`、`GET /api/sessions/<id>/events`）和一个流式端点
+  （`POST /api/run`），后者会送出 `text`、`tool`、`domain`、`approval` 与 `result` 事件。服务只监听
+  回环地址，只打开 id 形似会话 id 的会话，请求体按固定上限读取，并且绝不把运行输出当作标记渲染。
 - **网关**（`packages/gateway`）—— 单一 HTTP 入口，同时接受 Anthropic Messages（`POST /v1/messages`）、
   OpenAI Chat Completions（`POST /v1/chat/completions`）与 OpenAI Responses（`POST /v1/responses`）请求，
   把每个请求翻译成上游账户自己的协议，再按客户端协议把回答流式送回；`GET /v1/models` 列出模型。
@@ -156,6 +162,9 @@ pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
 # 交互式会话：每行一轮，/help 看命令，Ctrl+C 取消正在进行的一轮
 pnpm anvil chat --cwd .tmp-m0
 
+# 浏览器界面 http://127.0.0.1:8788：会话、对话记录、事件与就地审批
+pnpm anvil ui --cwd .tmp-m0
+
 # 通过 stdio 把工作区工具暴露给别的 agent
 pnpm anvil mcp --cwd .tmp-m0
 
@@ -215,7 +224,8 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
 | `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
-| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil sessions`、`anvil events`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
+| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil events`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 参与贡献
 

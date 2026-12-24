@@ -11,36 +11,12 @@ The gateway (three client protocols, failover, the model-switch gate), the kerne
 workspace tools, the session tree with resume, fork and an event log, automatic compaction, deferred
 tool exposure, prompt cache breakpoints, a run budget, memory, skills, code mode, extensions,
 worktree delegation, permission modes, MCP in both directions, project configuration with
-`anvil init` and `anvil doctor`, provider presets, and the interactive `anvil chat`.
-[README.md](README.md) describes each of them.
+`anvil init` and `anvil doctor`, provider presets, the interactive `anvil chat`, and the local web
+UI (`anvil ui`). [README.md](README.md) describes each of them.
 
 ## Next
 
-### 1. A local web UI (`apps/ui`, `anvil ui`)
-
-The terminal is the only way to drive a run today. The first UI is deliberately small: a local HTTP
-server with a single-page frontend that has no build step, so `anvil ui` opens a page in a browser
-and nothing else has to be installed.
-
-- The server listens on `127.0.0.1:8788` by default and serves one page plus a small JSON API:
-  `GET /api/state` (working directory, model, permission mode, sessions), `GET /api/sessions/<id>`
-  (the transcript, normalized for display), `GET /api/sessions/<id>/events` (the domain event log)
-  and `POST /api/run`, which streams one run as server-sent events — `text`, `tool`, `domain`,
-  `approval`, `result` and `error`.
-- A tool call the permission mode does not allow on its own is asked about in the page: the run
-  sends an `approval` event and waits until the page answers `POST /api/approvals/<id>` with `allow`
-  or `deny`. Closing the connection cancels the run.
-- The page shows the session list, the transcript with tool calls and their diffs, the event
-  timeline, and the tokens and cost of the run. The composer sends a message with Enter and takes a
-  newline with Shift+Enter.
-- A session id taken from the URL is matched against `[A-Za-z0-9-]+` before it reaches
-  `resolveSessionFile`, a request body is read up to a fixed limit, and the server never listens on
-  a public interface unless it is asked to.
-- Wiring: `anvil ui [--cwd <dir>] [--port <port>] [--host <host>]` in `apps/cli`, `@anvil/ui` added
-  to `apps/cli/package.json` and to the root `package.json`, and `test/ui.test.ts` driving the server
-  against the same fake gateway the other run tests use.
-
-### 2. Workspace checkpoints and undo (`packages/checkpoints`)
+### 1. Workspace checkpoints and undo (`packages/checkpoints`)
 
 A run that edits a file should be reversible without reaching for git.
 
@@ -58,18 +34,18 @@ A run that edits a file should be reversible without reaching for git.
   committed yet: `src/checkpoints.ts` is the first file to write, and it has to export
   `checkpointDir(cwd, sessionId)` for the CLI and the chat.
 
-### 3. Retries in the client
+### 2. Retries in the client
 
 A 429 or a 5xx from a provider ends the turn today. The client should retry with a bounded backoff,
 honour `retry-after`, and give up with the same error a run reports now.
 
-### 4. Hooks
+### 3. Hooks
 
 Commands that run around a run's lifecycle — before a tool call, after a run finishes — configured
 in `.anvil/config.json`, under the same rule extensions already follow: a hook that fails is
 reported and skipped.
 
-### 5. `anvil export`
+### 4. `anvil export`
 
 Turn a session into something that can be read outside Anvil: a Markdown transcript, and a JSON dump
 of its entries and events.

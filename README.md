@@ -21,6 +21,14 @@ in both directions.
   while the next one leaves. A line that ends in `\` continues on the next line, and every turn ends
   with a status line: stop reason, tokens, cost, model, permission mode and session. Piped input
   works too, so a script can drive a whole session.
+- **Web UI** (`apps/ui`) — `anvil ui` serves one page on `127.0.0.1:8788` with no build step: the
+  session list, the transcript with tool calls and their diffs, the event timeline, and the tokens
+  and cost of a run. Enter sends a message, Stop (or closing the tab) cancels the run, and a tool
+  call the permission mode does not allow on its own is approved in the page. The page talks to a
+  small JSON API (`GET /api/state`, `GET /api/sessions/<id>`, `GET /api/sessions/<id>/events`) and
+  one streaming endpoint (`POST /api/run`), which sends `text`, `tool`, `domain`, `approval` and
+  `result` events. The server binds to the loopback interface, only opens a session whose id looks
+  like one, reads a body up to a fixed limit, and never renders a run's output as markup.
 - **Gateway** (`packages/gateway`) — one HTTP surface that accepts Anthropic Messages
   (`POST /v1/messages`), OpenAI Chat Completions (`POST /v1/chat/completions`) and OpenAI Responses
   (`POST /v1/responses`) requests, translates each to the upstream account's own protocol, streams
@@ -186,6 +194,9 @@ pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
 # an interactive session: one turn per line, /help for commands, Ctrl+C cancels the turn in flight
 pnpm anvil chat --cwd .tmp-m0
 
+# a browser UI on http://127.0.0.1:8788: sessions, transcript, events and inline approvals
+pnpm anvil ui --cwd .tmp-m0
+
 # serve the workspace tools to another agent over MCP on stdio
 pnpm anvil mcp --cwd .tmp-m0
 
@@ -245,7 +256,8 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
 | `@anvil/gateway` | Accounts, routing, failover, protocol translation, and the model-switch gate. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
-| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil sessions`, `anvil events`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
+| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil events`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Contributing
 
