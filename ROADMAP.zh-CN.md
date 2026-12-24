@@ -12,7 +12,7 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 工作区工具、可续跑可分叉可检索并带事件日志的
 会话树、工作区检查点与撤销、自动压缩、延迟暴露工具、prompt 缓存断点（Anthropic、OpenAI，以及
 `--cache-ttl long` 下的 Bedrock）、运行预算、客户端有界重试、
-记忆、Skills、代码模式、扩展、生命周期钩子、worktree 委派、权限模式、双向 MCP（工作区工具与三个只读
+记忆、Skills、代码模式、扩展、生命周期钩子、worktree 委派、权限模式与权限规则、双向 MCP（工作区工具与三个只读
 会话工具一起暴露给别的 agent）、带 `anvil init`、`anvil doctor` 与按模型的价格目录（`anvil prices`，
 可用 `anvil prices --sync` 从公开价格源读进 `.anvil/prices.json`，`anvil usage` 也用它给网关账本定价）的
 项目配置、provider 预设、交互式 `anvil chat`、本地 Web UI（`anvil ui`）、
@@ -123,6 +123,11 @@ prompt；运行的 `result.todos` 带着最终清单，`todo.updated` 事件会�
 内容（没打印就写它为什么没能正常退出），同时记一条 `hook.denied` 事件，运行继续；回答不了的闸门也算
 拒绝，所以坏掉的闸门不会放行任何调用，被拒绝的调用也不会触发 `afterTool` 钩子。其余钩子仍然只观察，
 `afterTool` 或 `runFinished` 钩子上写 `gate` 会在读配置时被拒绝。
+权限规则现在叠在模式之上：`.anvil/config.json` 的 `rules` 是一个有序列表，每条用 glob 点名 `tool`、`path`
+或 `command`，并写明 `allow`、`deny` 或 `ask`；点名到的每个字段都吻合的第一条规则说了算——`deny` 规则即使在
+`full-access` 下也拒绝，`ask` 规则即使在那里也要停下来问人，`allow` 规则只是跳过模式本会问的那一问，所以任何
+规则都无法放宽模式。拒绝时会指名是哪条规则，`policy.denied` 事件也带上它；委派出去的子运行继承发起它的运行
+的规则；没有任何规则点名的调用仍由模式决定。规则只管 Anvil 自己的工具；外部 agent 的调用只由模式回答。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

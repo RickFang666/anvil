@@ -19,7 +19,7 @@ import {
 	type PriceCatalog,
 	type UpstreamProtocolId,
 } from "@anvil/llm";
-import { isPermissionMode, type PermissionMode } from "@anvil/policy";
+import { isPermissionMode, parsePolicyRules, type PermissionMode, type PolicyRule } from "@anvil/policy";
 import type { SandboxMode } from "@anvil/sandbox";
 import { parseWebConfig, type WebConfig } from "@anvil/web";
 
@@ -60,6 +60,8 @@ export interface AnvilConfig {
 	providerOptions?: CanonicalProviderOptions;
 	maxRetries?: number;
 	hooks?: HookConfig[];
+	/** Rules that refuse, ask about or wave through single tool calls, on top of the mode. */
+	rules?: PolicyRule[];
 	/** Outside agents a delegation can hand a worktree to, by name. */
 	agents?: Record<string, OutsideAgentConfig>;
 }
@@ -79,6 +81,7 @@ type Kind =
 	| "sandbox"
 	| "cacheTtl"
 	| "hooks"
+	| "rules"
 	| "prices"
 	| "providerOptions"
 	| "agents"
@@ -116,6 +119,7 @@ const KINDS: Record<keyof AnvilConfig, Kind> = {
 	providerOptions: "providerOptions",
 	maxRetries: "nonNegativeInteger",
 	hooks: "hooks",
+	rules: "rules",
 	agents: "agents",
 };
 
@@ -165,6 +169,12 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 		case "hooks":
 			try {
 				return parseHookConfigs(value);
+			} catch (error) {
+				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
+			}
+		case "rules":
+			try {
+				return parsePolicyRules(value);
 			} catch (error) {
 				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
 			}

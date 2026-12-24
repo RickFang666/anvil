@@ -7,7 +7,7 @@
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
 一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
 prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置、自定义斜杠命令、每次运行的待办清单、运行中途向人提问，以及记忆、Skills、代码模式、扩展、
-生命周期钩子、worktree 委派、定时运行、权限模式、可选的操作系统沙箱与双向 MCP。
+生命周期钩子、worktree 委派、定时运行、权限模式与权限规则、可选的操作系统沙箱与双向 MCP。
 
 它与 Claude Code、Codex CLI、OpenCode、Gemini CLI、Aider、Goose、Crush、Amp、Hermes Agent、T3 Code、
 pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/COMPARISON.zh-CN.md)，Anvil 落后在
@@ -269,7 +269,12 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
 - **权限模式**（`packages/policy`）—— 每次工具调用都被归类为读、写或执行，由运行所处的模式决定结果：
   `read-only` 拒绝一切改动，`approval-required` 每次改动前都要审批，`auto-edit` 放行写入、命令仍需审批，
   `full-access` 全部放行。被拒绝的调用不会进入工具，而是作为模型可读的错误返回。子代理继承父运行的模式且
-  不能升权：继承来的模式超出上限会被收窄，显式请求超出上限的模式会被直接拒绝。
+  不能升权：继承来的模式超出上限会被收窄，显式请求超出上限的模式会被直接拒绝。`rules` 设置在模式之上再叠
+  一层规则：每条规则用 glob 点名 `tool`、`path` 或 `command`，并写明 `allow`、`deny` 或 `ask`；点名到的每个
+  字段都吻合的第一条规则说了算——`deny` 规则即使在 `full-access` 下也拒绝，`ask` 规则即使在那里也要停下来问
+  人，`allow` 规则只是跳过模式本会问的那一问，所以它永远无法放宽模式。拒绝时会把规则说给模型听
+  （`refused by a rule that forbids tool "write", path "**/.env"`），`policy.denied` 事件也带上它，委派出去的
+  子运行继承发起它的运行的规则。规则只管 Anvil 自己的工具；外部 agent 的调用只由运行所处的模式回答。
 - **操作系统沙箱**（`packages/sandbox`）—— 审批闸门决定哪些调用可以发生，沙箱决定被放行的命令还能碰到什么。
   `--sandbox auto`（或 `.anvil/config.json` 里的 `"sandbox"`）会把 `bash` 工具启动的 shell 包进 macOS 上经
   `sandbox-exec` 的 Seatbelt，或 Linux 上的 bubblewrap：除本次运行可写的路径外，整个文件系统只读；除非权限模式是
@@ -350,6 +355,24 @@ export default {
 
 每个钩子都在工作区目录里执行、从 stdin 读载荷，逐个串行运行，并且永远不会让运行停下。失败的钩子会被
 汇报出来（`[anvil] hook problem: afterTool write: exited with code 1`），运行照常继续。
+
+## 用规则守住一次调用
+
+```json
+// .anvil/config.json
+{
+  "rules": [
+    { "tool": "write", "path": "**/.env", "effect": "deny" },
+    { "tool": "bash", "command": "git push*", "effect": "ask" },
+    { "tool": "write", "path": "docs/**", "effect": "allow" }
+  ]
+}
+```
+
+一条规则点了多个字段时，只有每个字段都吻合才算命中：`tool` 与 `command` 里 `*` 匹配任意多个字符、`?` 匹配
+一个字符；`path` 里 `*` 与 `?` 不跨目录层级，`**` 才跨层级（`**/` 也可以匹配空，所以 `**/.env` 既覆盖 `.env`
+也覆盖 `config/.env`），路径里的反斜杠按 `/` 算。第一条命中的规则生效，所以把最严格的写在前面。规则点了调用
+没带的字段（比如给 `write` 点 `command`）就永远不命中；没有任何规则点名的调用，仍由权限模式决定。
 
 ## 写一个命令
 
@@ -744,7 +767,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/codemode` | `code` 工具：在 worker 线程里调用本次运行工具的程序。 |
 | `@anvil/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |
 | `@anvil/worktrees` | `anvil/*` 分支上的 git worktree：创建、列出、合并、移除。 |
-| `@anvil/policy` | 权限模式、工具效果归类与审批闸门。 |
+| `@anvil/policy` | 权限模式、工具效果归类、审批闸门，以及叠在模式之上的规则。 |
 | `@anvil/sandbox` | 可选的操作系统边界：Seatbelt 与 bubblewrap 计划、说明什么可写的策略，以及证明沙箱真能启动的探测。 |
 | `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
 | `@anvil/web` | `web_fetch` 与 `web_search`：抓取要遵守的主机规则、把 HTML 读成文字的转换，以及项目可以指名的搜索后端。 |

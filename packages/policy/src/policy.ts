@@ -2,10 +2,12 @@
  * Permission modes: one knob that decides which tool calls run, which need a human, and which are
  * refused. A run never gains authority from the run that delegated to it: an inherited mode is
  * narrowed to the ceiling, while a mode that is asked for above the ceiling is refused outright.
+ * Rules narrow a mode further, or ask about a call the mode would allow on its own.
  */
 
 import type { AgentTool } from "@anvil/agent-core";
 import { errorResult } from "@anvil/tools";
+import { describeRule, matchRule, type PolicyRule } from "./rules.ts";
 
 export const PERMISSION_MODES = ["read-only", "approval-required", "auto-edit", "full-access"] as const;
 
@@ -15,7 +17,7 @@ export type ToolEffect = "read" | "write" | "execute";
 
 export type ApprovalDecision = "allow" | "deny";
 
-export type DenialReason = "mode_read_only" | "approval_denied" | "no_approver";
+export type DenialReason = "mode_read_only" | "approval_denied" | "no_approver" | "rule_denied";
 
 export interface ApprovalRequest {
 	tool: string;
@@ -31,6 +33,8 @@ export interface PolicyDenial {
 	effect: ToolEffect;
 	mode: PermissionMode;
 	reason: DenialReason;
+	/** What the rule that refused the call says about itself. Set only for a `deny` rule. */
+	rule?: string;
 }
 
 export interface PolicyOptions {
@@ -39,11 +43,14 @@ export interface PolicyOptions {
 	effects?: Record<string, ToolEffect>;
 	/** Asked whenever a call needs approval. Without one, a call that needs approval is refused. */
 	approve?: Approver;
+	/** Rules read from the configuration, tried in order. The first one that matches decides. */
+	rules?: readonly PolicyRule[];
 	onDenied?: (denial: PolicyDenial) => void;
 }
 
 export interface Policy {
 	readonly mode: PermissionMode;
+	readonly rules: readonly PolicyRule[];
 	disposition(effect: ToolEffect): "allow" | "approve" | "deny";
 	effectOf(tool: { name: string; effect?: unknown }): ToolEffect;
 	/** The reason the call is refused, or undefined when it may run. */
@@ -73,6 +80,7 @@ const DENIAL_TEXT: Record<DenialReason, string> = {
 	mode_read_only: "read-only mode forbids it",
 	approval_denied: "the approval was denied",
 	no_approver: "no approver is available",
+	rule_denied: "a rule forbids it",
 };
 
 function disposition(mode: PermissionMode, effect: ToolEffect): "allow" | "approve" | "deny" {
@@ -84,8 +92,10 @@ function disposition(mode: PermissionMode, effect: ToolEffect): "allow" | "appro
 
 export function createPolicy(options: PolicyOptions): Policy {
 	const mode = options.mode;
+	const rules = options.rules ?? [];
 	const policy: Policy = {
 		mode,
+		rules,
 		disposition: (effect) => disposition(mode, effect),
 		effectOf(tool) {
 			const declared = tool.effect;
@@ -94,17 +104,26 @@ export function createPolicy(options: PolicyOptions): Policy {
 		},
 		async check(tool, params) {
 			const effect = policy.effectOf(tool);
+			const rule = matchRule(rules, tool.name, params);
 			const verdict = disposition(mode, effect);
-			if (verdict === "allow") return undefined;
 
 			let reason: DenialReason | undefined;
-			if (verdict === "deny") reason = "mode_read_only";
-			else if (options.approve === undefined) reason = "no_approver";
-			else if ((await options.approve({ tool: tool.name, effect, mode, params })) !== "allow") {
-				reason = "approval_denied";
+			if (rule?.effect === "deny") reason = "rule_denied";
+			else if (verdict === "deny") reason = "mode_read_only";
+			else if (rule?.effect === "ask" || (verdict === "approve" && rule?.effect !== "allow")) {
+				if (options.approve === undefined) reason = "no_approver";
+				else if ((await options.approve({ tool: tool.name, effect, mode, params })) !== "allow") {
+					reason = "approval_denied";
+				}
 			}
 			if (reason === undefined) return undefined;
-			options.onDenied?.({ tool: tool.name, effect, mode, reason });
+			options.onDenied?.({
+				tool: tool.name,
+				effect,
+				mode,
+				reason,
+				...(reason === "rule_denied" && rule !== undefined ? { rule: describeRule(rule) } : {}),
+			});
 			return reason;
 		},
 	};
@@ -118,9 +137,18 @@ export function applyPolicy(tool: AgentTool<any>, policy: Policy): AgentTool<any
 		async execute(toolCallId, params, signal, onUpdate) {
 			const reason = await policy.check(tool, params);
 			if (reason === undefined) return tool.execute(toolCallId, params, signal, onUpdate);
-			const denial: PolicyDenial = { tool: tool.name, effect: policy.effectOf(tool), mode: policy.mode, reason };
+			const rule = reason === "rule_denied" ? matchRule(policy.rules, tool.name, params) : undefined;
+			const denial: PolicyDenial = {
+				tool: tool.name,
+				effect: policy.effectOf(tool),
+				mode: policy.mode,
+				reason,
+				...(rule === undefined ? {} : { rule: describeRule(rule) }),
+			};
 			return errorResult(
-				`The ${denial.effect} tool "${tool.name}" was refused in ${policy.mode} mode: ${DENIAL_TEXT[reason]}.`,
+				rule === undefined
+					? `The ${denial.effect} tool "${tool.name}" was refused in ${policy.mode} mode: ${DENIAL_TEXT[reason]}.`
+					: `The ${denial.effect} tool "${tool.name}" was refused by a rule that forbids ${denial.rule}.`,
 				denial,
 			);
 		},

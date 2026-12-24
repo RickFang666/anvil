@@ -14,7 +14,7 @@ workspace tools, the session tree with resume, fork, search and an event log, wo
 undo, automatic compaction, deferred tool exposure, prompt cache breakpoints (Anthropic, OpenAI, and
 Bedrock under `--cache-ttl long`), a run budget, bounded
 client retries, memory, skills, code mode, extensions, lifecycle hooks, worktree delegation, permission
-modes, MCP in both directions (the workspace tools and the three read-only session tools served to
+modes and rules, MCP in both directions (the workspace tools and the three read-only session tools served to
 another agent), project configuration with `anvil init`, `anvil doctor` and a per-model price catalog
 (`anvil prices`) that `anvil prices --sync` reads from a published source into `.anvil/prices.json`
 and that `anvil usage` prices the gateway's ledger from, provider presets, the interactive `anvil chat`, the local web UI (`anvil ui`), `anvil export`
@@ -162,6 +162,13 @@ exit cleanly), a `hook.denied` event records it and the run goes on; a gate that
 refuses, so a broken gate never lets a call through, and a refused call runs no `afterTool` hook.
 Every other hook still only observes, and `gate` on an `afterTool` or `runFinished` hook is refused
 when the configuration is read.
+Permission rules now sit on top of a mode: `rules` in `.anvil/config.json` is an ordered list whose
+entries name a `tool`, a `path` or a `command` as a glob and say `allow`, `deny` or `ask`. The first
+rule whose every named field fits the call decides — a `deny` rule refuses even in `full-access`, an
+`ask` rule stops for a human even there, and an `allow` rule only skips the question the mode would
+ask, so no rule can widen a mode. A refusal names the rule it came from, `policy.denied` carries it,
+a delegation inherits the rules of the run that started it, and a call no rule names is left to the
+mode. Rules cover Anvil's own tools; an outside agent's calls are answered by the mode alone.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

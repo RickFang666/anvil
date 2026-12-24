@@ -454,6 +454,7 @@ async function runOptionsOf(
 		checkpoints: off("no-checkpoints", undefined),
 		...(retry === undefined ? {} : { retry }),
 		...(hooks === undefined ? {} : { hooks }),
+		...(config.rules === undefined ? {} : { rules: config.rules }),
 		...(config.agents === undefined ? {} : { agents: config.agents }),
 	};
 }
@@ -1380,7 +1381,7 @@ function describeEvent(event: DomainEvent): string {
 		case "tool.finished":
 			return `${event.tool} ${event.isError ? "failed" : "ok"}${event.durationMs === undefined ? "" : ` ${event.durationMs}ms`}`;
 		case "policy.denied":
-			return `${event.tool} (${event.effect}) ${event.reason}`;
+			return `${event.tool} (${event.effect}) ${event.reason}${event.rule === undefined ? "" : `: ${event.rule}`}`;
 		case "hook.failed":
 			return `${event.hook}${event.tool === undefined ? "" : ` ${event.tool}`}: ${event.failure}`;
 		case "hook.denied":

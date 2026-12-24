@@ -10,7 +10,7 @@ workspace tools, an append-only session tree you can resume and fork, automatic 
 tool exposure, prompt cache breakpoints, a run budget, bounded retries, an interactive chat, an event
 log, project configuration, your own slash commands, a per-run todo list, a question the run can ask,
 memory, skills, code mode, extensions, lifecycle hooks, worktree
-delegation, scheduled runs, permission modes, an opt-in OS sandbox and MCP in both directions.
+delegation, scheduled runs, permission modes and rules, an opt-in OS sandbox and MCP in both directions.
 
 How it compares with Claude Code, Codex CLI, OpenCode, Gemini CLI, Aider, Goose, Crush, Amp, Hermes
 Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is still behind:
@@ -358,7 +358,14 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   asks before every change, `auto-edit` lets writes through and asks before commands, `full-access`
   allows everything. A refused call never reaches the tool and comes back as an error the model can
   read. A sub-agent inherits its parent's mode and cannot widen it: an inherited mode above the
-  ceiling is narrowed, a mode asked for above the ceiling is refused.
+  ceiling is narrowed, a mode asked for above the ceiling is refused. The `rules` setting puts
+  rules on top of the mode: each one names a `tool`, a `path` or a `command` as a glob and says
+  `allow`, `deny` or `ask`. The first rule whose every named field fits the call decides — a `deny`
+  rule refuses even in `full-access`, an `ask` rule stops for a human even there, and an `allow`
+  rule only skips the question the mode would ask, so it can never widen what the mode permits.
+  A refusal names the rule (`refused by a rule that forbids tool "write", path "**/.env"`), a
+  `policy.denied` event carries it, and a delegation inherits the rules of the run that started it.
+  Rules cover Anvil's own tools; an outside agent's calls are answered by the run's mode alone.
 - **OS sandbox** (`packages/sandbox`) — the permission gate decides which calls may happen; this
   decides what a command that was allowed can still reach. `--sandbox auto` (or `"sandbox"` in
   `.anvil/config.json`) wraps the shell the `bash` tool spawns in Seatbelt through `sandbox-exec` on
@@ -455,6 +462,26 @@ export default {
 Each hook runs in the workspace directory with the payload on stdin, one after another, and never
 stops the run. A hook that fails is reported (`[anvil] hook problem: afterTool write: exited with
 code 1`) and the run carries on.
+
+## Guard a call with a rule
+
+```json
+// .anvil/config.json
+{
+  "rules": [
+    { "tool": "write", "path": "**/.env", "effect": "deny" },
+    { "tool": "bash", "command": "git push*", "effect": "ask" },
+    { "tool": "write", "path": "docs/**", "effect": "allow" }
+  ]
+}
+```
+
+A rule that names several fields matches only when all of them fit: `tool` and `command` take `*`
+for any run of characters and `?` for one, `path` keeps `*` and `?` inside one segment while `**`
+crosses segments (`**/` also matches nothing, so `**/.env` covers `.env` as well as
+`config/.env`), and backslashes in a path count as `/`. The first matching rule wins, so order the
+strict ones first. A rule that names a field the call does not carry — a `command` on a `write` —
+never matches, and a call no rule names is left to the permission mode.
 
 ## Write a command
 
@@ -872,7 +899,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/codemode` | The `code` tool: a program that calls the run's tools from a worker thread. |
 | `@anvil/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |
 | `@anvil/worktrees` | Git worktrees on `anvil/*` branches: create, list, merge, remove. |
-| `@anvil/policy` | Permission modes, tool-effect classification, and the approval gate. |
+| `@anvil/policy` | Permission modes, tool-effect classification, the approval gate, and the rules that sit on top of a mode. |
 | `@anvil/sandbox` | The opt-in OS boundary for a shell command: Seatbelt and bubblewrap plans, the policy that says what may be written, and the probe that proves a sandbox starts. |
 | `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
 | `@anvil/web` | `web_fetch` and `web_search`: the host rules a fetch obeys, the reader that turns HTML into text, and the search backends a project may name. |

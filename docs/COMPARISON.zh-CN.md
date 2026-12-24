@@ -67,7 +67,7 @@ Anvil 目前还落后在哪些地方。写这一页的目的，是让读者能�
 | pi | 没有：不存在工具审批系统，只有对项目内 `.pi` 与 `.agents/skills` 的项目信任（`-a/--approve`、`-na/--no-approve`） | 不会在每次工具调用前询问 | 没有内置；文档建议用 Gondolin、Docker 或 OpenShell | 扩展事件：`session_start`、`project_trust`、`before_agent_start`、`context`、`turn_end`、`bash` 的 `spawnHook` |
 | Orca | 每个 agent 可选 Yolo 或 Manual | **Yolo**：它会替你填好各 CLI 的跳过审批参数 | 对 agent 没有——“worktree 是隔离的检出，不是安全沙箱” | worktree 初始化钩子与 Orca 托管的状态钩子 |
 | Magpie | 不适用：没有工具审批；网关密钥带日、周、月 token 与成本上限 | 不适用 | 未确认 | 插件中间件（`onRequest`、`onEvent`、`onResponse`）与插件鉴权钩子 |
-| Anvil | `read-only`、`approval-required`、`auto-edit`、`full-access`，并有子代理无法突破的上限 | 不指定时为 `full-access` | 可选（`--sandbox auto`）：macOS 用 Seatbelt、Linux 用 bubblewrap，信任前先探测，除非模式是 `full-access` 否则断网；Windows 上没有，且只覆盖本地 shell | `beforeTool`、`afterTool`、`runFinished`，只观察不拦截，只有自己声明为闸门的 `beforeTool` 钩子可以拒绝调用 |
+| Anvil | `read-only`、`approval-required`、`auto-edit`、`full-access`，并有子代理无法突破的上限，另有一份按顺序匹配的 `allow`/`deny`/`ask` 规则（针对工具、路径与命令），且规则无法放宽模式 | 不指定时为 `full-access` | 可选（`--sandbox auto`）：macOS 用 Seatbelt、Linux 用 bubblewrap，信任前先探测，除非模式是 `full-access` 否则断网；Windows 上没有，且只覆盖本地 shell | `beforeTool`、`afterTool`、`runFinished`，只观察不拦截，只有自己声明为闸门的 `beforeTool` 钩子可以拒绝调用 |
 
 ## 触达
 
@@ -210,6 +210,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | prompt 缓存断点、运行预算 | Claude Code 的成本控制、Codex 的 `/status` | 两种线格式上每次请求三个断点，预算在两轮之间让运行停下 |
 | 双向 MCP，加上会话工具 | Claude Code 与 Codex 作为客户端，Goose 与 Crush 作为服务器 | `anvil mcp` 还会暴露 `session_list`、`session_read` 与 `session_search`，别的 agent 能读到某个会话做过什么，还能拿到作为资源的会话与作为提示词的项目命令；一次运行还能用工具拿到服务器的资源、模板与提示词 |
 | 记忆文件、Skills、钩子、扩展 | Claude Code、Codex、Gemini CLI、OpenCode | 同样四种形态，写在一个配置文件里，钩子只观察——只有声明为闸门的 `beforeTool` 钩子可以拒绝调用，回答不了的闸门同样算拒绝 |
+| 叠在模式之上的权限规则 | Claude Code 的 allow/deny/ask 规则、OpenCode 的有序规则、Crush 的 allow/deny、Codex 的 execpolicy | 一份按顺序匹配的 glob 列表，针对工具、路径与命令：`deny` 规则即使在 `full-access` 下也拒绝，`ask` 规则即使在那里也要问人，`allow` 规则只跳过模式本会问的那一问，拒绝时指名是哪条规则，委派出去的子运行继承它们 |
 | 项目自定义斜杠命令 | Claude Code 的 `.claude/commands` | `.anvil/commands` 下每个命令一个 Markdown 文件：正文就是 prompt，`$ARGUMENTS` 与 `$1` 到 `$9` 取命令名后面敲的内容，front matter 可以指定模型，正文没点名的参数会追加在末尾，与内置命令重名的会被忽略并说明，`anvil commands` 列出项目定义了哪些命令 |
 | 项目自定义子代理档案 | Claude Code 的 `.claude/agents`、Codex 的自定义 agent | `.anvil/subagents` 下每份档案一个 Markdown 文件：正文会追加到子代理的 system prompt，front matter 可以指定模型与 `tools` 白名单，`delegate` 用 `subagent` 点名并在报告里写明用的是哪一份，`anvil subagents` 列出项目定义了哪些档案 |
 | 终端关掉之后继续干活的运行 | Hermes 的后台与定时任务、T3 Code 的长驻线程 | `anvil run --background` 把同一轮对话脱离终端启动，`.anvil/jobs` 下给它一份记录与一个日志；作业自己把结局写进记录，记录写着 `running` 而进程已经不在的读作 `lost`，`anvil jobs logs <id> --follow` 跟随日志，`anvil jobs wait <id>` 阻塞到结束、除非结局是 `done` 否则退出码非 0，`anvil jobs cancel <id>` 停掉作业以及它启动的每个进程 |

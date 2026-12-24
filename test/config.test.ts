@@ -61,6 +61,18 @@ describe("config files", () => {
 		);
 	});
 
+	it("reads the rules a run puts on top of its permission mode", () => {
+		expect(parseConfig('{"rules":[{"tool":"bash","command":"rm *","effect":"deny"}]}', "cfg.json")).toEqual({
+			rules: [{ tool: "bash", command: "rm *", effect: "deny" }],
+		});
+		expect(() => parseConfig('{"rules":[{"tool":"bash"}]}', "cfg.json")).toThrow(
+			/cfg\.json: "rules" must be rule 1: "effect" must be allow, deny, ask/,
+		);
+		expect(() => parseConfig('{"rules":{"tool":"bash"}}', "cfg.json")).toThrow(
+			/cfg\.json: "rules" must be an array of rule objects/,
+		);
+	});
+
 	it("lays the project file over the user file", async () => {
 		const { cwd, home } = await workspace();
 		await writeFile(join(home, ".anvil", "config.json"), '{"model":"user-model","permission":"read-only","memory":false}');

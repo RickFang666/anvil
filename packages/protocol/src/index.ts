@@ -112,6 +112,7 @@ export type DomainEvent =
 			effect: string;
 			mode: string;
 			reason: string;
+			rule?: string;
 	  })
 	| (DomainEventBase & {
 			type: "hook.failed";

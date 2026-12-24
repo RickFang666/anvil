@@ -57,6 +57,7 @@ import {
 	createPolicy,
 	type PermissionMode,
 	type PolicyDenial,
+	type PolicyRule,
 	resolveMode,
 	type ToolEffect,
 } from "@anvil/policy";
@@ -194,6 +195,8 @@ export interface RunOptions {
 	sandbox?: SandboxMode;
 	/** Asked before a tool call that the mode does not allow on its own. */
 	onApproval?: Approver;
+	/** Rules on top of the mode: the first one that matches a call decides. Default: none. */
+	rules?: readonly PolicyRule[];
 	/** Answered when the run asks the person a question. Without one the run offers no `ask_user` tool. */
 	onAsk?: Asker;
 	/** Effects of tools this run adds, for tools that do not declare one. */
@@ -372,6 +375,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		mode: permissionMode,
 		...(options.toolEffects === undefined ? {} : { effects: options.toolEffects }),
 		...(approve === undefined ? {} : { approve }),
+		...(options.rules === undefined ? {} : { rules: options.rules }),
 		onDenied: (denial) => {
 			permissionDenials.push(denial);
 			session.emit({
@@ -380,6 +384,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 				effect: denial.effect,
 				mode: denial.mode,
 				reason: denial.reason,
+				...(denial.rule === undefined ? {} : { rule: denial.rule }),
 			});
 		},
 	});
@@ -567,6 +572,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						permissionMode,
 						permissionCeiling: permissionMode,
 						...(approve === undefined ? {} : { onApproval: approve }),
+						...(options.rules === undefined ? {} : { rules: options.rules }),
 						...(ask === undefined ? {} : { onAsk: ask }),
 						...(options.ask === undefined ? {} : { ask: options.ask }),
 						...(options.toolEffects === undefined ? {} : { toolEffects: options.toolEffects }),

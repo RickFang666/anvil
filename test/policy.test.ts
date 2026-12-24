@@ -3,9 +3,13 @@ import {
 	type ApprovalRequest,
 	applyPolicy,
 	createPolicy,
+	describeRule,
 	isPermissionMode,
+	matchRule,
+	parsePolicyRules,
 	PERMISSION_MODES,
 	type PolicyDenial,
+	type PolicyRule,
 	resolveMode,
 } from "@anvil/policy";
 import { describe, expect, it } from "vitest";
@@ -113,5 +117,119 @@ describe("policy", () => {
 		expect(isPermissionMode("auto-edit")).toBe(true);
 		expect(isPermissionMode("yolo")).toBe(false);
 		expect(isPermissionMode(undefined)).toBe(false);
+	});
+});
+
+describe("policy rules", () => {
+	it("reads the rules of a configuration file and names the one it cannot", () => {
+		expect(
+			parsePolicyRules([
+				{ tool: "bash", command: "rm *", effect: "deny" },
+				{ path: "**/.env", effect: "ask" },
+			]),
+		).toEqual([
+			{ tool: "bash", command: "rm *", effect: "deny" },
+			{ path: "**/.env", effect: "ask" },
+		]);
+
+		expect(() => parsePolicyRules({})).toThrow(/an array of rule objects/);
+		expect(() => parsePolicyRules(["deny"])).toThrow(/rule 1 must be an object/);
+		expect(() => parsePolicyRules([{ tool: "bash" }])).toThrow(/rule 1: "effect" must be allow, deny, ask/);
+		expect(() => parsePolicyRules([{ tool: "bash", effect: "maybe" }])).toThrow(
+			/rule 1: "effect" must be allow, deny, ask/,
+		);
+		expect(() => parsePolicyRules([{ tool: "bash", effect: "deny", nope: 1 }])).toThrow(
+			/rule 1 has an unknown field "nope"/,
+		);
+		expect(() => parsePolicyRules([{ tool: "", effect: "deny" }])).toThrow(
+			/rule 1: "tool" must be a non-empty pattern/,
+		);
+		expect(() => parsePolicyRules([{ effect: "deny" }])).toThrow(
+			/rule 1 must name a tool, a path or a command/,
+		);
+	});
+
+	it("matches the first rule whose every named field fits the call", () => {
+		const rules = parsePolicyRules([
+			{ tool: "write", path: "**/.env", effect: "deny" },
+			{ tool: "bash", command: "git *", effect: "ask" },
+			{ tool: "read", effect: "allow" },
+			{ path: "src/*", effect: "deny" },
+		]);
+
+		expect(matchRule(rules, "write", { path: ".env" })).toMatchObject({ effect: "deny" });
+		expect(matchRule(rules, "write", { path: "src/config/.env" })).toMatchObject({ effect: "deny" });
+		expect(matchRule(rules, "write", { path: "src\\config\\.env" })).toMatchObject({ effect: "deny" });
+		expect(matchRule(rules, "write", { path: "./src/app.ts" })).toMatchObject({ path: "src/*" });
+		expect(matchRule(rules, "write", { path: "src/deep/app.ts" })).toBeUndefined();
+		expect(matchRule(rules, "bash", { command: "git status" })).toMatchObject({ effect: "ask" });
+		expect(matchRule(rules, "bash", { command: "npm test" })).toBeUndefined();
+		expect(matchRule(rules, "bash", {})).toBeUndefined();
+		expect(matchRule(rules, "read", { path: "a.txt" })).toMatchObject({ effect: "allow" });
+		expect(matchRule([], "read", {})).toBeUndefined();
+
+		expect(describeRule({ tool: "bash", command: "rm *", effect: "deny" })).toBe('tool "bash", command "rm *"');
+	});
+
+	it("refuses, asks and waves through by the first matching rule", async () => {
+		const denials: PolicyDenial[] = [];
+		const requests: ApprovalRequest[] = [];
+		const rules: PolicyRule[] = [
+			{ tool: "write", path: "**/.env", effect: "deny" },
+			{ tool: "bash", command: "git *", effect: "ask" },
+			{ tool: "write", path: "docs/**", effect: "allow" },
+		];
+
+		const full = createPolicy({
+			mode: "full-access",
+			rules,
+			approve: (request) => {
+				requests.push(request);
+				return "allow";
+			},
+			onDenied: (denial) => denials.push(denial),
+		});
+		expect(await full.check({ name: "write" }, { path: ".env" })).toBe("rule_denied");
+		expect(await full.check({ name: "bash" }, { command: "git push" })).toBeUndefined();
+		expect(requests.map((request) => request.tool)).toEqual(["bash"]);
+		expect(await full.check({ name: "write" }, { path: "docs/a.md" })).toBeUndefined();
+		expect(denials).toEqual([
+			{
+				tool: "write",
+				effect: "write",
+				mode: "full-access",
+				reason: "rule_denied",
+				rule: 'tool "write", path "**/.env"',
+			},
+		]);
+
+		const asked = createPolicy({ mode: "approval-required", rules });
+		expect(await asked.check({ name: "write" }, { path: "docs/a.md" })).toBeUndefined();
+		expect(await asked.check({ name: "write" }, { path: "src/a.ts" })).toBe("no_approver");
+
+		const readOnly = createPolicy({ mode: "read-only", rules });
+		expect(await readOnly.check({ name: "write" }, { path: "docs/a.md" })).toBe("mode_read_only");
+		expect(await readOnly.check({ name: "write" }, { path: ".env" })).toBe("rule_denied");
+	});
+
+	it("tells the model which rule refused the call", async () => {
+		const ran: string[] = [];
+		const policy = createPolicy({
+			mode: "full-access",
+			rules: [{ tool: "write", path: ".env", effect: "deny" }],
+		});
+		const refused = await applyPolicy(fakeTool("write", ran), policy).execute("call-1", { path: ".env" });
+		expect(refused.isError).toBe(true);
+		expect(refused.content.map((part) => (part.type === "text" ? part.text : "")).join("")).toContain(
+			'refused by a rule that forbids tool "write", path ".env"',
+		);
+		expect(refused.details).toEqual({
+			tool: "write",
+			effect: "write",
+			mode: "full-access",
+			reason: "rule_denied",
+			rule: 'tool "write", path ".env"',
+		});
+		expect(ran).toEqual([]);
 	});
 });
