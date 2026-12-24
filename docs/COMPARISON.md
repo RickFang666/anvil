@@ -88,7 +88,7 @@ is not the same as *does not exist*.
 | pi | stdio and Streamable HTTP, no legacy SSE | Not confirmed | Not confirmed | None inbound; outbound custom providers with OpenAI- or Anthropic-compatible base URLs, plus extension-registered virtual models | Yes |
 | Orca | Settings, per host, with a catalog and one sign-in (`orca mcp list --json`) | Not confirmed | Not confirmed | None; it configures each agent's own base URL | Through the agents it hosts |
 | Magpie | Claimed: the Claude path bridges your agent's tools over MCP | Yes: `/mcp/magpie/hub` and `/hub/{agent}` over Streamable HTTP, behind a toggle | Not its own; it supplies models to ACP agents | Yes: OpenAI Chat, OpenAI Responses over SSE and WebSocket, Anthropic Messages with `count_tokens`, Gemini `generateContent`, audio, and Ollama-shaped endpoints | Yes, and it pools subscriptions as well as keys |
-| Anvil | stdio and Streamable HTTP, tools deferred behind `tool_search` | Yes: `anvil mcp` serves the workspace tools and three read-only session tools | Both ways: `anvil acp` serves v1 to an editor, and `delegate` drives the agents configured under `agents` over it, with six checked presets and a handshake check | Yes: three client protocols in, five upstream protocols out, from one adapter registry | Yes: `.anvil/gateway.json`, keys from the environment |
+| Anvil | stdio and Streamable HTTP, tools deferred behind `tool_search` | Yes: `anvil mcp` serves the workspace tools and three read-only session tools | Both ways: `anvil acp` serves v1 to an editor, and `delegate` drives the agents configured under `agents` over it, with six checked presets and a handshake check | Yes: three client protocols in, six upstream protocols out, from one adapter registry | Yes: `.anvil/gateway.json`, keys from the environment |
 
 ## Scale
 
@@ -223,7 +223,7 @@ gateway.
 | Anvil capability | Where the idea comes from | What Anvil does differently |
 | --- | --- | --- |
 | Agent loop, wire layer, workspace tools, session tree | Vendored from pi-mono (MIT) | Kept as a small set of packages, with no framework runtime |
-| Protocol-translating gateway, failover, usage ledger | OpenCode's wire layer, Codex's `model_providers`, Amp's routing order, Magpie's routing groups | Three client protocols and five upstream protocols in one adapter registry, a per-account ledger on disk, keys that stay in the environment, and a gate for cross-provider switches |
+| Protocol-translating gateway, failover, usage ledger | OpenCode's wire layer, Codex's `model_providers`, Amp's routing order, Magpie's routing groups | Three client protocols and six upstream protocols in one adapter registry, a per-account ledger on disk, keys that stay in the environment, and a gate for cross-provider switches |
 | Session export and import | OpenCode's `session export` and `session import` | A dump keeps its entry ids, so compaction summaries survive the round trip, and the event log comes along renamed for the new session |
 | Permission modes with a ceiling | Claude Code's modes, Codex's sandbox presets | Every tool declares an effect, and a sub-agent's inherited mode is narrowed to the ceiling instead of trusted |
 | Checkpoints, `anvil undo`, `anvil diff` | Claude Code's `/rewind`, OpenCode's snapshots, Aider's git | No git required: a copy before every write, and a unified diff per session |
@@ -242,15 +242,17 @@ gateway.
 - **No desktop or mobile client, and no IDE extension.** `anvil ui` is one local page.
 - **A thin host of agents.** `delegate` can hand a worktree to another vendor's agent over ACP, and
   that agent reads, writes and runs commands through Anvil under the delegating run's policy.
-  `anvil agents add` writes one of six checked presets into a project and `anvil agents check`
-  proves that the agent answers a handshake without spending anything, but Anvil does not install
-  or sign in to an agent for you, an outside agent cannot delegate further, and — unlike T3 Code
+  `anvil agents add` writes one of six checked presets into a project, `anvil agents install`
+  runs the install command the preset carries and `anvil agents check` proves that the agent
+  answers a handshake without spending anything, but Anvil does not sign in to an agent for you,
+  an outside agent cannot delegate further, and — unlike T3 Code
   and Orca — there is no view that shows several agents side by side.
 - **No key or subscription pooling.** Accounts come from a file with their keys in the environment;
   Magpie pools Claude, ChatGPT, Copilot, Gemini and Grok subscriptions and rewrites each installed
   agent's config to point at its gateway.
 - **Fewer wire protocols than OpenCode.** Three client protocols come in and an account may speak
-  any of five; Cohere and Mistral are not translated, and OpenCode covers seven.
+  any of six; Mistral's own dialect is not translated — its OpenAI-compatible endpoint is — while
+  OpenCode covers seven.
 - **No plugin marketplace, no signed plugins, no telemetry.** Extensions are local modules.
 - **Not on npm yet.** Every package builds to `dist` and carries a publish manifest, but nothing has
   been published; see [ROADMAP.md](../ROADMAP.md).

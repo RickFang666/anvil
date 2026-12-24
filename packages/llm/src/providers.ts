@@ -88,6 +88,19 @@ export const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
 		baseUrl: "https://bedrock-runtime.us-east-1.amazonaws.com",
 		apiKeyEnv: "AWS_BEARER_TOKEN_BEDROCK",
 	},
+	cohere: {
+		id: "cohere",
+		protocol: "cohere-chat",
+		baseUrl: "https://api.cohere.com",
+		apiKeyEnv: "COHERE_API_KEY",
+	},
+	mistral: {
+		id: "mistral",
+		protocol: "openai-chat-completions",
+		// Mistral's OpenAI-compatible endpoint; the native one at /v1 speaks its own dialect.
+		baseUrl: "https://api.mistral.ai/openai/v1",
+		apiKeyEnv: "MISTRAL_API_KEY",
+	},
 };
 
 /** The preset for a provider id, or undefined when no preset carries that name. */

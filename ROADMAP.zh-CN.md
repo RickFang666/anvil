@@ -19,8 +19,8 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 路径，统一 diff 形式）。ACP agent（`anvil acp`，协议版本 1）让编辑器可以开会话、流式拿到每条消息与
 工具调用、发起权限询问并回放已保存的会话；声明了 `fs.readTextFile`、`fs.writeTextFile` 或 `terminal`
 的客户端还会用自己的缓冲区、自己的文件历史与自己的终端来支撑这次运行。上游账户现在也可以说 Gemini
-`generateContent` 或 Bedrock
-Converse，走网关或 `--provider gemini`、`--provider bedrock` 都能直连。同一个协议也能反过来用：写在
+`generateContent`、Bedrock Converse 或 Cohere Chat v2，走网关或 `--provider gemini`、
+`--provider bedrock`、`--provider cohere` 都能直连。同一个协议也能反过来用：写在
 `.anvil/config.json` 的 `agents` 里的 agent 会被当作子进程启动，由 `delegate` 通过 ACP 驱动，各自独占一个
 worktree，读、写、执行命令都经由 Anvil，能做什么由本次运行的权限模式决定（`anvil agents` 会列出它们）。
 另有一份预设注册表，记着 Claude Code、Codex CLI、GitHub Copilot CLI、Gemini CLI、Goose 与 OpenCode 的
@@ -35,10 +35,15 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 
 ## 下一步
 
-### 1. 完整 Web UI
+### 1. 补齐线层
+
+Mistral 自己的方言，这样账户就能说 OpenCode 能转换的每一种协议；以及规范化结构目前还带不上的
+那些各协议细节。
+
+### 2. 完整 Web UI —— 暂停中
 
 用 React + Vite 取代现在 `anvil ui` 的单页：文件树、diff 视图、终端与成本图表，沿用同一套 JSON API
-与同一条运行流。
+与同一条运行流。目前暂停，先做上面这一项。
 
 ## 更远
 

@@ -5,8 +5,8 @@
 
 export type WireProtocol = "anthropic-messages" | "openai-chat-completions" | "openai-responses";
 
-/** Every protocol an upstream account can speak: the client protocols plus Gemini and Bedrock. */
-export type UpstreamProtocol = WireProtocol | "gemini-generate-content" | "bedrock-converse";
+/** Every protocol an upstream account can speak: the client protocols plus Gemini, Bedrock and Cohere. */
+export type UpstreamProtocol = WireProtocol | "gemini-generate-content" | "bedrock-converse" | "cohere-chat";
 
 /** How an API key is presented to an upstream. */
 export type WireAuth = "x-api-key" | "bearer" | "x-goog-api-key";

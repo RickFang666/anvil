@@ -15,6 +15,7 @@ import {
 	toAnthropicResponse,
 } from "./anthropic.ts";
 import { bedrockPath, fromBedrockResponse, parseBedrockStream, toBedrockRequest } from "./bedrock.ts";
+import { cohereUrl, fromCohereResponse, parseCohereStream, toCohereRequest } from "./cohere.ts";
 import { fromGeminiResponse, GeminiStreamDecoder, geminiPath, toGeminiRequest } from "./gemini.ts";
 import {
 	fromOpenAIChatRequest,
@@ -38,7 +39,11 @@ import { endpointUrl } from "./urls.ts";
 export type WireProtocolId = "anthropic-messages" | "openai-chat-completions" | "openai-responses";
 
 /** Every protocol an upstream account can speak, the client protocols included. */
-export type UpstreamProtocolId = WireProtocolId | "gemini-generate-content" | "bedrock-converse";
+export type UpstreamProtocolId =
+	| WireProtocolId
+	| "gemini-generate-content"
+	| "bedrock-converse"
+	| "cohere-chat";
 
 export type WireEndpoint = "messages" | "chat/completions" | "responses";
 
@@ -179,6 +184,15 @@ const UPSTREAM_ADAPTERS: Record<UpstreamProtocolId, UpstreamAdapter> = {
 		buildBody: toBedrockRequest,
 		parseResponse: fromBedrockResponse,
 		stream: parseBedrockStream,
+	},
+	"cohere-chat": {
+		id: "cohere-chat",
+		auth: "bearer",
+		headers: (request) => ({ accept: request.stream ? "text/event-stream" : "application/json" }),
+		url: (baseUrl) => cohereUrl(baseUrl),
+		buildBody: toCohereRequest,
+		parseResponse: fromCohereResponse,
+		stream: parseCohereStream,
 	},
 };
 

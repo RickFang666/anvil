@@ -39,10 +39,12 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   the answer back in the client's protocol, and lists models on `GET /v1/models`. Every protocol is
   one entry in a shared adapter registry (`packages/llm/src/wire/registry.ts`), so the clients and
   the gateway cannot drift apart. An upstream account speaks one of the three client protocols,
-  Gemini `generateContent` (`packages/llm/src/wire/gemini.ts`) or Bedrock Converse
-  (`packages/llm/src/wire/bedrock.ts`). The last two name the model and the streaming mode in the
-  URL: Gemini presents its key as `x-goog-api-key`, and Bedrock streams in the AWS event stream
-  framing, which its adapter reads frame by frame.
+  Gemini `generateContent` (`packages/llm/src/wire/gemini.ts`), Bedrock Converse
+  (`packages/llm/src/wire/bedrock.ts`) or Cohere Chat v2 (`packages/llm/src/wire/cohere.ts`).
+  Gemini and Bedrock name the model and the streaming mode in the URL: Gemini presents its key as
+  `x-goog-api-key`, and Bedrock streams in the AWS event stream framing, which its adapter reads
+  frame by frame. Cohere answers on `POST /v2/chat` with a bearer key and streams as server-sent
+  events, which its decoder reads with or without an `event:` line.
 - **Gateway accounts** (`packages/gateway/src/accounts-file.ts`) — the accounts a gateway serves come
   from `.anvil/gateway.json` (or `--accounts <file>`): each one names its upstream, the protocol it
   speaks, the models it serves and the environment variable that holds its key, so the file can be
@@ -51,8 +53,9 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
 - **Providers** (`packages/llm/src/providers.ts`) — a run does not need the gateway: `--provider
   <id>` talks to a service directly, with the base URL, wire protocol and key variable the preset
   names (`anthropic`, `openai`, `openai-chat`, `openrouter`, `deepseek`, `moonshot`, `zhipu`,
-  `volcengine-ark`, `volcengine-ark-anthropic`, `gemini`, `bedrock`). `anvil providers` prints the
-  list with the protocol and the environment variable each one reads. The `bedrock` preset reads
+  `volcengine-ark`, `volcengine-ark-anthropic`, `gemini`, `bedrock`, `cohere`, `mistral`). `anvil
+  providers` prints the list with the protocol and the environment variable each one reads. The
+  `bedrock` preset reads
   `AWS_BEARER_TOKEN_BEDROCK` and points at `us-east-1`; a gateway account names the region you use.
 - **Configuration** (`packages/config`) — the settings that do not change between runs live in
   `.anvil/config.json`, read from the user's home directory and then from the project, so a project
@@ -492,7 +495,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | --- | --- |
 | `@anvil/protocol` | Shared domain types: session entries, domain events, routing decisions, the gate. |
 | `@anvil/schema` | JSON Schema builders and validation. |
-| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for the three client protocols, Gemini `generateContent` and Bedrock Converse, the adapter registry, provider presets, the price catalog, SSE, the AWS event stream reader, bounded retries, and the stream functions the kernel calls. |
+| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for the three client protocols, Gemini `generateContent`, Bedrock Converse and Cohere Chat v2, the adapter registry, provider presets, the price catalog, SSE, the AWS event stream reader, bounded retries, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`, each of them able to go through a host that owns the files and the shell. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, session listing, session search, the Markdown and JSON exports, session import, and the read-only session tools. |
