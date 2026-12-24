@@ -74,6 +74,14 @@ export type DomainEvent =
 			limitValue: number;
 	  })
 	| (DomainEventBase & { type: "run.finished"; stopReason: string; error?: string })
+	| (DomainEventBase & {
+			type: "provider.retry";
+			attempt: number;
+			delayMs: number;
+			reason: "status" | "network";
+			status?: number;
+			error?: string;
+	  })
 	| (DomainEventBase & { type: "tool.started"; tool: string; toolCallId: string })
 	| (DomainEventBase & {
 			type: "tool.finished";

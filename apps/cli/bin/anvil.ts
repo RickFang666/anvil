@@ -27,6 +27,7 @@ Usage:
               [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
               [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp]
               [--no-checkpoints] [--budget-tokens <tokens>] [--budget-cost <usd>]
+              [--max-retries <n>] [--no-retry]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
@@ -37,6 +38,7 @@ Usage:
               [--no-extensions] [--no-codemode] [--no-compaction] [--context-window <tokens>]
               [--keep-recent <tokens>] [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long]
               [--no-delegate] [--no-mcp] [--budget-tokens <tokens>] [--budget-cost <usd>]
+              [--max-retries <n>] [--no-retry]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
@@ -193,6 +195,12 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 				: { retention: cacheTtl };
 	const off = (name: string, fromConfig: boolean | undefined): boolean | undefined =>
 		flags[name] === "true" ? false : fromConfig;
+	const maxRetries = flags["max-retries"] ?? config.maxRetries?.toString();
+	if (maxRetries !== undefined && !/^\d+$/.test(maxRetries)) {
+		throw new Error(`invalid --max-retries ${maxRetries}`);
+	}
+	const retry =
+		flags["no-retry"] === "true" ? false : maxRetries === undefined ? undefined : { maxRetries: Number(maxRetries) };
 	const gatewayUrl = flags.gateway ?? config.gatewayUrl ?? (provider === undefined ? "http://127.0.0.1:8787" : undefined);
 	return {
 		cwd,
@@ -221,6 +229,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 		delegate: off("no-delegate", config.delegate),
 		mcp: off("no-mcp", config.mcp),
 		checkpoints: off("no-checkpoints", undefined),
+		...(retry === undefined ? {} : { retry }),
 	};
 }
 
@@ -256,6 +265,7 @@ async function run(flags: Record<string, string>): Promise<void> {
 	}
 	console.error(`[anvil] permission mode: ${result.permissionMode}`);
 	if (result.compactions > 0) console.error(`[anvil] compacted the transcript ${result.compactions} time(s)`);
+	if (result.retries > 0) console.error(`[anvil] retried ${result.retries} provider request(s)`);
 	if (result.budgetStop !== undefined) {
 		const { limit, spent, limitValue } = result.budgetStop;
 		const unit = limit === "tokens" ? "tokens" : "USD";
@@ -423,6 +433,8 @@ function describeEvent(event: DomainEvent): string {
 			return `${event.limit} ${event.spent} of ${event.limitValue}`;
 		case "run.finished":
 			return event.error === undefined ? event.stopReason : `${event.stopReason}: ${event.error}`;
+		case "provider.retry":
+			return `attempt ${event.attempt} in ${event.delayMs}ms (${event.status === undefined ? event.reason : `HTTP ${event.status}`})`;
 		case "tool.started":
 			return `${event.tool} ${event.toolCallId}`;
 		case "tool.finished":

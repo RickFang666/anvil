@@ -8,6 +8,7 @@ import type {
 	Api,
 	AssistantMessage,
 	AssistantMessageEventStream,
+	FetchFunction,
 	Model,
 	ModelCost,
 	SimpleStreamOptions,
@@ -18,6 +19,14 @@ import { mergeClientIdentity, ANVIL_ATTRIBUTION, getIdentityHeaders } from "../i
 import { AssistantMessageEventStream as EventStream } from "../vendor/event-stream.ts";
 import { ToolCallArgumentsStream } from "../vendor/streaming-json.ts";
 import { transcriptToCanonical, type CanonicalStreamEvent, type CanonicalUsage } from "../canonical.ts";
+import {
+	DEFAULT_MAX_RETRIES,
+	isRetryableError,
+	isRetryableStatus,
+	retryDelayMs,
+	waitFor,
+	type RetryOptions,
+} from "../retry.ts";
 import { endpointUrl } from "../wire/urls.ts";
 import { parseSSE } from "../wire/sse.ts";
 import { wireAdapter, type WireAdapter, type WireProtocolId } from "../wire/registry.ts";
@@ -72,26 +81,82 @@ async function run(
 			...(streamOptions?.toolChoice === undefined ? {} : { toolChoice: streamOptions.toolChoice }),
 		});
 		const fetchFn = streamOptions?.fetch ?? globalThis.fetch;
-		const response = await fetchFn(endpointUrl(model.baseUrl, adapter.endpoint), {
-			method: "POST",
-			headers: buildHeaders(adapter, options, model, streamOptions),
-			body: JSON.stringify(adapter.buildBody(request)),
-			...(streamOptions?.signal === undefined ? {} : { signal: streamOptions.signal }),
-		});
-		await streamOptions?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers) }, model);
-		if (!response.ok || response.body === null) {
-			const text = await response.text().catch(() => "");
-			writer.fail(`HTTP ${response.status}: ${text.slice(0, 2000)}`, false);
+		const sent = await send(
+			fetchFn,
+			endpointUrl(model.baseUrl, adapter.endpoint),
+			{
+				method: "POST",
+				headers: buildHeaders(adapter, options, model, streamOptions),
+				body: JSON.stringify(adapter.buildBody(request)),
+				...(streamOptions?.signal === undefined ? {} : { signal: streamOptions.signal }),
+			},
+			model,
+			streamOptions,
+		);
+		if (sent.response === undefined) {
+			writer.fail(sent.failure, sent.aborted);
 			return;
 		}
+		const response = sent.response;
 		const decoder = adapter.createDecoder();
-		for await (const frame of parseSSE(response.body)) {
+		for await (const frame of parseSSE(response.body as ReadableStream<Uint8Array>)) {
 			for (const event of decoder.push(frame)) writer.handle(event);
 		}
 		for (const event of decoder.flush()) writer.handle(event);
 		writer.finishIfPending();
 	} catch (error) {
 		writer.fail(error instanceof Error ? error.message : String(error), streamOptions?.signal?.aborted === true);
+	}
+}
+
+type SendResult = { response: Response; failure?: undefined } | { response?: undefined; failure: string; aborted: boolean };
+
+/**
+ * One request, retried while the provider is rate limiting or failing: the body is only read once a
+ * response is usable, so nothing a consumer has already seen is ever replayed.
+ */
+async function send(
+	fetchFn: FetchFunction,
+	url: string,
+	init: RequestInit,
+	model: Model<Api>,
+	options: SimpleStreamOptions | undefined,
+): Promise<SendResult> {
+	const maxRetries = options?.maxRetries ?? DEFAULT_MAX_RETRIES;
+	const retryOptions: RetryOptions = {
+		...(options?.maxRetryDelayMs === undefined ? {} : { maxRetryDelayMs: options.maxRetryDelayMs }),
+	};
+	for (let attempt = 0; ; attempt++) {
+		let response: Response;
+		try {
+			response = await fetchFn(url, init);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			const delayMs =
+				attempt < maxRetries && isRetryableError(error, options?.signal)
+					? retryDelayMs(attempt + 1, retryOptions)
+					: undefined;
+			if (delayMs === undefined) return { failure: message, aborted: options?.signal?.aborted === true };
+			await options?.onRetry?.(
+				{ attempt: attempt + 1, maxRetries, delayMs, reason: "network", error: message },
+				model,
+			);
+			await waitFor(delayMs, options?.signal);
+			continue;
+		}
+		await options?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers) }, model);
+		if (response.ok && response.body !== null) return { response };
+		const text = await response.text().catch(() => "");
+		const delayMs =
+			attempt < maxRetries && isRetryableStatus(response.status)
+				? retryDelayMs(attempt + 1, { ...retryOptions, headers: response.headers })
+				: undefined;
+		if (delayMs === undefined) return { failure: `HTTP ${response.status}: ${text.slice(0, 2000)}`, aborted: false };
+		await options?.onRetry?.(
+			{ attempt: attempt + 1, maxRetries, delayMs, reason: "status", status: response.status },
+			model,
+		);
+		await waitFor(delayMs, options?.signal);
 	}
 }
 

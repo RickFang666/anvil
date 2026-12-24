@@ -6,7 +6,7 @@
 
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
 一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
-prompt 缓存断点、运行预算、交互式 chat、事件日志、项目配置，以及记忆、Skills、代码模式、扩展、
+prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置，以及记忆、Skills、代码模式、扩展、
 worktree 委派、权限模式与双向 MCP。
 
 ## 目前可用的能力
@@ -39,6 +39,12 @@ worktree 委派、权限模式与双向 MCP。
   配置、模型通路、git 与 MCP。
 - **故障转移** —— 某个账户返回可重试状态（429、5xx）时，自动切到服务同一模型的下一个账户；响应头带上
   `x-anvil-account` 与 `x-anvil-route-reason`。
+- **重试**（`packages/llm/src/retry.ts`）—— 所有账户都试过之后，客户端会把请求再发一次：限流（`429`）、
+  请求超时（`408`）与服务端错误（`5xx`）默认重试两次，退避逐次翻倍，并遵守 `retry-after` 与
+  `retry-after-ms`。服务端要求等待超过一分钟时不会傻等；传输失败同样重试，除非请求已被取消；被服务商
+  直接拒绝的请求（`400`、`401`、`404`）绝不重发。只有请求本身会重试，已经开始的流不会重放，消费者已经
+  看到的内容不会被重复。每次重试都会记为一条 `provider.retry` 领域事件，运行会报告重试了几次，
+  `--max-retries <n>` 调整次数，`--no-retry` 整体关闭。
 - **模型切换闸门** —— 会话要切到另一个 provider 时返回 `409` 和 `gateId`，直到客户端用
   `x-anvil-gate-approval` 批准。拒绝体只包含限长的 diff 与限长的失败测试输出，绝不包含完整对话记录。
 - **内核**（`packages/agent-core`、`packages/tools`）—— agent 循环与 `read`、`write`、`edit`、`bash`、
@@ -194,6 +200,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-pr
 pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-tokens 50000
 pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-cost 1 --cost-input 3 --cost-output 15
 
+# 限流或出错的服务商可以多问四次，或者一次都不重试
+pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --max-retries 4
+pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-retry
+
 # 不经网关直接连服务商：base URL 与协议都由预设决定
 pnpm anvil providers
 OPENAI_API_KEY=... pnpm anvil run --cwd .tmp-m0 --prompt "hello" --provider openai --model gpt-5
@@ -217,7 +227,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | --- | --- |
 | `@anvil/protocol` | 共享领域类型：会话条目、领域事件、路由决策、闸门。 |
 | `@anvil/schema` | JSON Schema 构造与校验。 |
-| `@anvil/llm` | 规范化的请求/响应/流结构、三种协议的线格式互转、适配层注册表、provider 预设、SSE，以及内核调用的流函数。 |
+| `@anvil/llm` | 规范化的请求/响应/流结构、三种协议的线格式互转、适配层注册表、provider 预设、SSE、有界重试，以及内核调用的流函数。 |
 | `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
 | `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`。 |
 | `@anvil/session` | 会话树、它的 JSONL 文件、事件日志与会话列表。 |

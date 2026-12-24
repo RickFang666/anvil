@@ -7,9 +7,9 @@ English | [简体中文](README.zh-CN.md)
 An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
 vertical slice: a gateway that speaks all three client protocols, a self-written agent loop with six
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
-tool exposure, prompt cache breakpoints, a run budget, an interactive chat, an event log, project
-configuration, memory, skills, code mode, extensions, worktree delegation, permission modes and MCP
-in both directions.
+tool exposure, prompt cache breakpoints, a run budget, bounded retries, an interactive chat, an event
+log, project configuration, memory, skills, code mode, extensions, worktree delegation, permission
+modes and MCP in both directions.
 
 ## What works today
 
@@ -49,6 +49,14 @@ in both directions.
   model access, git and MCP one item at a time.
 - **Failover** — a request that gets a retryable status (429, 5xx) from one account moves to the next
   account serving the same model; the response carries `x-anvil-account` and `x-anvil-route-reason`.
+- **Retries** (`packages/llm/src/retry.ts`) — once every account has been tried, the client sends the
+  request again: a rate limit (`429`), a request timeout (`408`) or a server error (`5xx`) is retried
+  twice by default, with a backoff that doubles and honours `retry-after` and `retry-after-ms`. A
+  server that asks for more than a minute is not waited for, a transport failure is retried the same
+  way unless the request was aborted, and a request the provider refused outright (`400`, `401`, `404`)
+  is never sent again. Only the request is retried, never a stream that already started, so nothing a
+  consumer has seen is replayed. Each retry is recorded as a `provider.retry` domain event, a run
+  reports how many it needed, `--max-retries <n>` changes the allowance and `--no-retry` turns it off.
 - **Model-switch gate** — a session that switches to another provider is refused with `409` and a
   `gateId` until the client approves it with `x-anvil-gate-approval`. The refusal carries only a
   bounded diff and bounded failing-test output, never the transcript.
@@ -228,6 +236,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-pr
 pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-tokens 50000
 pnpm anvil run --cwd .tmp-m0 --prompt "refactor everything" --budget-cost 1 --cost-input 3 --cost-output 15
 
+# let a rate limited or failing provider be asked four more times, or not at all
+pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --max-retries 4
+pnpm anvil run --cwd .tmp-m0 --prompt "keep going" --resume <session-id> --no-retry
+
 # skip the gateway and talk to a provider directly; the preset picks the base URL and the protocol
 pnpm anvil providers
 OPENAI_API_KEY=... pnpm anvil run --cwd .tmp-m0 --prompt "hello" --provider openai --model gpt-5
@@ -251,7 +263,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | --- | --- |
 | `@anvil/protocol` | Shared domain types: session entries, domain events, routing decisions, the gate. |
 | `@anvil/schema` | JSON Schema builders and validation. |
-| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for all three protocols, the adapter registry, provider presets, SSE, and the stream functions the kernel calls. |
+| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for all three protocols, the adapter registry, provider presets, SSE, bounded retries, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, and session listing. |

@@ -9,25 +9,21 @@ repository and covered by tests; the rest is design intent, and no item carries 
 
 The gateway (three client protocols, failover, the model-switch gate), the kernel and its six
 workspace tools, the session tree with resume, fork and an event log, workspace checkpoints and
-undo, automatic compaction, deferred tool exposure, prompt cache breakpoints, a run budget, memory,
-skills, code mode, extensions, worktree delegation, permission modes, MCP in both directions, project
-configuration with `anvil init` and `anvil doctor`, provider presets, the interactive `anvil chat`,
-and the local web UI (`anvil ui`). [README.md](README.md) describes each of them.
+undo, automatic compaction, deferred tool exposure, prompt cache breakpoints, a run budget, bounded
+client retries, memory, skills, code mode, extensions, worktree delegation, permission modes, MCP in
+both directions, project configuration with `anvil init` and `anvil doctor`, provider presets, the
+interactive `anvil chat`, and the local web UI (`anvil ui`). [README.md](README.md) describes each of
+them.
 
 ## Next
 
-### 1. Retries in the client
-
-A 429 or a 5xx from a provider ends the turn today. The client should retry with a bounded backoff,
-honour `retry-after`, and give up with the same error a run reports now.
-
-### 2. Hooks
+### 1. Hooks
 
 Commands that run around a run's lifecycle — before a tool call, after a run finishes — configured
 in `.anvil/config.json`, under the same rule extensions already follow: a hook that fails is
 reported and skipped.
 
-### 3. `anvil export`
+### 2. `anvil export`
 
 Turn a session into something that can be read outside Anvil: a Markdown transcript, and a JSON dump
 of its entries and events.

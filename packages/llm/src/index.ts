@@ -1,4 +1,5 @@
 export * from "./identity.ts";
+export * from "./retry.ts";
 export * from "./types.ts";
 export * from "./canonical.ts";
 export * from "./providers.ts";

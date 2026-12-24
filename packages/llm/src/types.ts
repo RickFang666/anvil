@@ -7,6 +7,7 @@
  */
 
 import type { ClientIdentity } from "./identity.ts";
+import type { RetryInfo } from "./retry.ts";
 
 export type { AssistantMessageEventStream } from "./vendor/event-stream.ts";
 
@@ -58,6 +59,8 @@ export interface ProviderRequestOptions<TModel = Model<Api>> {
 	onPayload?: (payload: unknown, model: TModel) => unknown | undefined | Promise<unknown | undefined>;
 	/** Invoked after each HTTP response is received, including error responses. */
 	onResponse?: (response: ProviderResponse, model: TModel) => void | Promise<void>;
+	/** Invoked before the client waits out a retry. */
+	onRetry?: (info: RetryInfo, model: TModel) => void | Promise<void>;
 	/** Merged with provider defaults; caller values win. A null value suppresses a default header. */
 	headers?: ProviderHeaders;
 	/** How the request identifies the calling app. */

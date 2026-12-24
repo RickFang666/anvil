@@ -136,6 +136,8 @@ export interface RunOptions {
 	delegate?: boolean;
 	/** Record a checkpoint before every write and edit, so the run can be undone. Default: on. */
 	checkpoints?: boolean;
+	/** Send a provider request again when the provider rate limits or fails. Default: on. */
+	retry?: boolean | { maxRetries?: number; maxRetryDelayMs?: number };
 	/** MCP servers whose tools join the run. Default: the user's and the project's `.anvil/mcp.json`. */
 	mcp?: boolean | { servers?: McpServerConfig[] };
 	/** Permission mode of this run. Default: `ANVIL_PERMISSION_MODE`, else `full-access`. */
@@ -187,6 +189,8 @@ export interface RunResult {
 	compactions: number;
 	/** How many checkpoints the run recorded. */
 	checkpoints: number;
+	/** How many times the run sent a provider request again. */
+	retries: number;
 	/** Set when the run stopped because it reached its budget. */
 	budgetStop?: BudgetStop;
 	/** True when the run continued a session that already existed. */
@@ -280,6 +284,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 			: typeof options.promptCache === "object" && options.promptCache.retention !== undefined
 				? options.promptCache.retention
 				: "short";
+	let retries = 0;
 	const streamFn: StreamFn = (streamModel, context, streamOptions) =>
 		upstream(streamModel, context, {
 			...streamOptions,
@@ -287,6 +292,22 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 			sessionId: session.id,
 			headers: { ...streamOptions?.headers, "x-anvil-session": session.id },
 			...(apiKey === undefined ? {} : { apiKey }),
+			...(options.retry === false
+				? { maxRetries: 0 }
+				: typeof options.retry === "object"
+					? options.retry
+					: {}),
+			onRetry: (info) => {
+				retries++;
+				session.emit({
+					type: "provider.retry",
+					attempt: info.attempt,
+					delayMs: info.delayMs,
+					reason: info.reason,
+					...(info.status === undefined ? {} : { status: info.status }),
+					...(info.error === undefined ? {} : { error: info.error }),
+				});
+			},
 		});
 
 	const workspace = createWorkspace(options.cwd);
@@ -408,6 +429,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						...(options.deferTools === undefined ? {} : { deferTools: options.deferTools }),
 						...(options.promptCache === undefined ? {} : { promptCache: options.promptCache }),
 						...(options.mcp === undefined ? {} : { mcp: options.mcp }),
+						...(options.retry === undefined ? {} : { retry: options.retry }),
 						...(input.signal === undefined ? {} : { signal: input.signal }),
 						...(input.onTextDelta === undefined ? {} : { onTextDelta: input.onTextDelta }),
 					});
@@ -614,6 +636,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		usage,
 		compactions,
 		checkpoints: checkpointCount,
+		retries,
 		...(budgetStop === undefined ? {} : { budgetStop }),
 		resumed: options.resume !== undefined,
 		...(session.eventsFile === undefined ? {} : { eventsFile: session.eventsFile }),

@@ -63,6 +63,7 @@ function statusLine(result: RunResult, model: string): string {
 		`session ${result.sessionId.slice(0, 8)}`,
 	];
 	if (result.compactions > 0) parts.push(`compacted x${result.compactions}`);
+	if (result.retries > 0) parts.push(`retried x${result.retries}`);
 	if (result.budgetStop !== undefined) parts.push(`budget ${result.budgetStop.limit} reached`);
 	return `[anvil] ${parts.join(" · ")}`;
 }

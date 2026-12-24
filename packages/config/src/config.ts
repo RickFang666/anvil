@@ -34,6 +34,7 @@ export interface AnvilConfig {
 	budgetCost?: number;
 	costInput?: number;
 	costOutput?: number;
+	maxRetries?: number;
 }
 
 /** A configuration file that cannot be read, parsed, or understood. */
@@ -74,6 +75,7 @@ const KINDS: Record<keyof AnvilConfig, Kind> = {
 	budgetCost: "nonNegativeNumber",
 	costInput: "nonNegativeNumber",
 	costOutput: "nonNegativeNumber",
+	maxRetries: "nonNegativeInteger",
 };
 
 function message(error: unknown): string {

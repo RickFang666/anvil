@@ -469,6 +469,8 @@ function describe(event) {
 			return event.error === undefined ? event.stopReason : event.stopReason + ": " + event.error;
 		case "run.budget_exceeded":
 			return event.limit + " " + event.spent + "/" + event.limitValue;
+		case "provider.retry":
+			return "attempt " + event.attempt + " in " + event.delayMs + "ms";
 		case "tool.started":
 			return event.tool;
 		case "tool.finished":
