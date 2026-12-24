@@ -11,7 +11,7 @@ import {
 	probeOutsideAgent,
 	signInToOutsideAgent,
 } from "@anvil/acp-client";
-import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor, setOutsideAgent } from "@anvil/config";
+import { type AnvilConfig, fetchPriceSource, formatChecks, hasFailure, initProject, loadConfig, PRICE_SOURCE_URL, priceTableFile, readPriceTable, runDoctor, setOutsideAgent, writePriceTable, type PriceTable } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import {
 	defaultAccounts,
@@ -23,7 +23,7 @@ import {
 	type TokenRefresh,
 	type UsageSnapshot,
 } from "@anvil/gateway";
-import { isUpstreamProtocol, mergeProviderOptions, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions } from "@anvil/llm";
+import { isUpstreamProtocol, mergePriceCatalogs, mergeProviderOptions, pricesFromSource, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
@@ -92,7 +92,7 @@ Usage:
           [--permission read-only|approval-required|auto-edit|full-access]
           [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil providers
-  anvil prices [--cwd <dir>] [--json]
+  anvil prices [--cwd <dir>] [--sync] [--source <url>] [--provider <id[,id]>] [--json]
   anvil agents [--cwd <dir>] [--json]
   anvil agents add <preset> [--as <name>] [--cwd <dir>]
   anvil agents install <preset>
@@ -282,6 +282,7 @@ function modelCostOf(flags: Record<string, string>, config: AnvilConfig): RunMod
 async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOptions, "prompt">> {
 	const cwd = resolve(flags.cwd ?? process.cwd());
 	const { config } = await loadConfig(cwd);
+	const prices = mergePriceCatalogs((await readPriceTable(priceTableFile(cwd)))?.prices, config.prices);
 	const protocol = flags.protocol ?? config.protocol;
 	if (protocol !== undefined && !isUpstreamProtocol(protocol)) {
 		throw new Error(`unknown --protocol ${protocol}`);
@@ -351,7 +352,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 		...(promptCache === undefined ? {} : { promptCache }),
 		...(budgetOf(flags, config) === undefined ? {} : { budget: budgetOf(flags, config) }),
 		...(modelCostOf(flags, config) === undefined ? {} : { modelCost: modelCostOf(flags, config) }),
-		...(config.prices === undefined ? {} : { prices: config.prices }),
+		...(Object.keys(prices).length === 0 ? {} : { prices }),
 		...(providerOptions === undefined ? {} : { providerOptions }),
 		delegate: off("no-delegate", config.delegate),
 		mcp: off("no-mcp", config.mcp),
@@ -916,27 +917,61 @@ function providers(): void {
 	}
 }
 
-/** What each model costs, as the configuration says: USD per million tokens. */
+/** What each model costs, as the project's price table and its configuration say: USD per million tokens. */
 async function pricesCommand(flags: Record<string, string>): Promise<void> {
-	const { config, sources } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
-	const catalog = config.prices ?? {};
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	if (flags.sync === "true") {
+		await syncPrices(cwd, flags);
+		return;
+	}
+	const { config, sources } = await loadConfig(cwd);
+	const file = priceTableFile(cwd);
+	const table = await readPriceTable(file);
+	const catalog = mergePriceCatalogs(table?.prices, config.prices);
 	if (flags.json === "true") {
 		console.log(JSON.stringify(catalog, null, 2));
 		return;
 	}
 	if (Object.keys(catalog).length === 0) {
-		console.log("no prices configured; a run then reports no cost. Add them to .anvil/config.json:");
+		console.log("no prices configured; a run then reports no cost. Read them from a published source:");
+		console.log("  anvil prices --sync");
+		console.log("or add them to .anvil/config.json:");
 		console.log(
 			JSON.stringify({ prices: { "model-id": { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } } }, null, 2),
 		);
 		return;
 	}
+	if (table !== undefined) console.log(`# ${file} (${table.source}, fetched ${table.fetchedAt})`);
 	for (const source of sources) console.log(`# ${source}`);
 	const cell = (value: number | undefined): string => (value === undefined ? "-" : String(value)).padStart(10, " ");
 	console.log(`${"model".padEnd(32, " ")} ${"in".padStart(10, " ")} ${"out".padStart(10, " ")} ${"cache r".padStart(10, " ")} ${"cache w".padStart(10, " ")}`);
 	for (const [model, price] of Object.entries(catalog)) {
 		console.log(
 			`${model.padEnd(32, " ")} ${cell(price.input)} ${cell(price.output)} ${cell(price.cacheRead)} ${cell(price.cacheWrite)}`,
+		);
+	}
+}
+
+/** Read prices from a published source into the project's price table. */
+async function syncPrices(cwd: string, flags: Record<string, string>): Promise<void> {
+	const source = flags.source ?? PRICE_SOURCE_URL;
+	if (!/^https?:\/\/\S+$/.test(source)) throw new Error(`invalid --source ${source}; expected an http or https URL`);
+	const providers = flags.provider === undefined ? [] : flags.provider.split(",").map((name) => name.trim()).filter((name) => name.length > 0);
+	if (flags.provider !== undefined && providers.length === 0) throw new Error(`invalid --provider ${flags.provider}`);
+	const result = pricesFromSource(await fetchPriceSource(source), providers.length === 0 ? {} : { provider: providers });
+	if (Object.keys(result.prices).length === 0) throw new Error(`no model in ${source} carries a price`);
+	const file = priceTableFile(cwd);
+	const table: PriceTable = { source, fetchedAt: new Date().toISOString(), prices: result.prices };
+	await writePriceTable(file, table);
+	if (flags.json === "true") {
+		console.log(JSON.stringify({ file, ...table, models: result.models, ambiguous: result.ambiguous }, null, 2));
+		return;
+	}
+	console.log(`wrote ${file}`);
+	console.log(`${result.models} models from ${source} (${result.providers} providers)`);
+	if (result.ambiguous.length > 0) {
+		console.log(
+			`${result.ambiguous.length} ids are priced by more than one provider and kept the first price; --provider <id> reads one provider`,
 		);
 	}
 }

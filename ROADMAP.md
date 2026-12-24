@@ -16,8 +16,8 @@ Bedrock under `--cache-ttl long`), a run budget, bounded
 client retries, memory, skills, code mode, extensions, lifecycle hooks, worktree delegation, permission
 modes, MCP in both directions (the workspace tools and the three read-only session tools served to
 another agent), project configuration with `anvil init`, `anvil doctor` and a per-model price catalog
-(`anvil prices`), provider
-presets, the interactive `anvil chat`, the local web UI (`anvil ui`), `anvil export`
+(`anvil prices`) that `anvil prices --sync` reads from a published source into `.anvil/prices.json`,
+provider presets, the interactive `anvil chat`, the local web UI (`anvil ui`), `anvil export`
 (Markdown transcript, or entries and events as JSON) with `anvil import` to read such a dump back,
 and `anvil diff` (every path a session
 changed, as a unified diff). The ACP agent (`anvil acp`, protocol version 1) lets an editor open
@@ -86,8 +86,8 @@ terminal and cost charts, on the same JSON API and the same run stream. Paused f
 - Signing in to a pooled account from the gateway itself, where the provider's own login flow mints
   the key instead of a `tokenCommand` printing one.
 - Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.
-- A built-in price table, once a provider publishes prices in a form that can be read and checked
-  instead of copied by hand.
+- Prices that follow what an account was actually charged, instead of the list prices
+  `anvil prices --sync` reads.
 
 ## Before the first public push
 

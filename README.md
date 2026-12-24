@@ -189,7 +189,11 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   without any flag: `prices` maps a model id to `input`, `output` and, when the provider charges for
   them, `cacheRead` and `cacheWrite`; `anvil prices` prints what is in effect (`--json` for the same
   as data); and a flag or the config's own `costInput`/`costOutput` still wins over the catalog.
-  Anvil ships no list prices of its own, so a model nobody priced still reports no cost.
+  Nobody has to copy list prices by hand: `anvil prices --sync` reads them from a published source
+  (`https://models.dev/api.json`, or `--source <url>`) into `.anvil/prices.json`, a table that records
+  which document it came from and when; `--provider <id[,id]>` reads only the providers a project
+  uses, and the prices written in `.anvil/config.json` still win over the table, rate by rate. A
+  model nobody priced still reports no cost.
 - **Memory** (`packages/memory`) — project and user instructions (`AGENTS.override.md` or
   `AGENTS.md`, one per directory from the project root down to the working directory, plus
   `~/.anvil/AGENTS.md`) are replayed into the system prompt under a byte budget that the most

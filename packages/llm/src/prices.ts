@@ -23,6 +23,18 @@ function rate(value: unknown, model: string, key: string): number {
 	return value;
 }
 
+/** One catalog laid over another, model by model and rate by rate: the later catalog wins. */
+export function mergePriceCatalogs(...catalogs: (PriceCatalog | undefined)[]): PriceCatalog {
+	const merged: PriceCatalog = {};
+	for (const catalog of catalogs) {
+		if (catalog === undefined) continue;
+		for (const [model, price] of Object.entries(catalog)) {
+			merged[model] = { ...merged[model], ...price };
+		}
+	}
+	return merged;
+}
+
 /** A catalog from configuration, checked model by model. */
 export function parsePriceCatalog(value: unknown): PriceCatalog {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {

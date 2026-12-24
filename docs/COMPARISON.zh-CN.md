@@ -233,8 +233,10 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 - **没有插件市场、没有签名插件、没有遥测。** 扩展就是本地模块。
 - **还没发到 npm。** 每个包都会构建到 `dist` 并带上发布清单，但目前一个都还没发布，见
   [ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md)。
-- **没有内置价格目录。** 一次运行按 `.anvil/config.json` 里的 `prices` 映射给所用模型定价，或用
-  `--cost-input` 与 `--cost-output`；Anvil 不自带任何标价，目录里没有的模型就不汇报成本。
+- **只有标价，不是账单。** 一次运行按 `.anvil/config.json` 里的 `prices` 映射、`--cost-input` 与
+  `--cost-output`，或 `.anvil/prices.json`（`anvil prices --sync` 从公开价格源读来的表，默认
+  `https://models.dev/api.json`）给所用模型定价；没人定价的模型不汇报成本，而运行汇报的始终是标价，不是账户
+  实际被扣的费用。
 
 ## 资料来源
 

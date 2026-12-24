@@ -262,9 +262,11 @@ gateway.
 - **No plugin marketplace, no signed plugins, no telemetry.** Extensions are local modules.
 - **Not on npm yet.** Every package builds to `dist` and carries a publish manifest, but nothing has
   been published; see [ROADMAP.md](../ROADMAP.md).
-- **No built-in price catalog.** A run prices the model it uses from the `prices` map in
-  `.anvil/config.json`, or from `--cost-input` and `--cost-output`; Anvil ships no list prices, so a
-  model nobody priced reports no cost.
+- **List prices, not a bill.** A run prices the model it uses from the `prices` map in
+  `.anvil/config.json`, from `--cost-input` and `--cost-output`, or from `.anvil/prices.json`, the
+  table `anvil prices --sync` reads from a published source (`https://models.dev/api.json` by
+  default); a model nobody priced reports no cost, and what a run reports is a list price, never
+  what an account was actually charged.
 
 ## Sources
 

@@ -13,7 +13,8 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 会话树、工作区检查点与撤销、自动压缩、延迟暴露工具、prompt 缓存断点（Anthropic、OpenAI，以及
 `--cache-ttl long` 下的 Bedrock）、运行预算、客户端有界重试、
 记忆、Skills、代码模式、扩展、生命周期钩子、worktree 委派、权限模式、双向 MCP（工作区工具与三个只读
-会话工具一起暴露给别的 agent）、带 `anvil init`、`anvil doctor` 与按模型的价格目录（`anvil prices`）的
+会话工具一起暴露给别的 agent）、带 `anvil init`、`anvil doctor` 与按模型的价格目录（`anvil prices`，
+可用 `anvil prices --sync` 从公开价格源读进 `.anvil/prices.json`）的
 项目配置、provider 预设、交互式 `anvil chat`、本地 Web UI（`anvil ui`）、
 `anvil export`（Markdown 对话记录，或条目与事件的 JSON 导出）与把这种 dump 读回来的 `anvil import`，以及
 `anvil diff`（会话改动过的每个
@@ -68,7 +69,7 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 - 一个把进行中的委派并排展示的视图，而不是 `anvil watch` 的逐事件单行与 `anvil delegations` 在结束之后才打印的那张表。
 - 由网关自己登录池里的账户：由 provider 自己的登录流程签发密钥，而不是让 `tokenCommand` 打印一把。
 - 桌面与移动外壳（Electron、Expo），以及它们之间的端到端加密同步。
-- 内置价格表，等有 provider 以可读、可核对的形式公布价格，而不是靠手工抄写。
+- 跟着账户实际被扣的费用走的成本，而不是 `anvil prices --sync` 读来的标价。
 
 ## 首次公开推送之前
 
