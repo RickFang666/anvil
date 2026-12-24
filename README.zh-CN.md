@@ -7,7 +7,7 @@
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
 一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
 prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置，以及记忆、Skills、代码模式、扩展、
-worktree 委派、权限模式与双向 MCP。
+生命周期钩子、worktree 委派、权限模式与双向 MCP。
 
 ## 目前可用的能力
 
@@ -104,6 +104,14 @@ worktree 委派、权限模式与双向 MCP。
   都能调用。反方向上，项目与用户 `.anvil/mcp.json` 里 `mcpServers` 列出的服务器会以
   `mcp__<server>__<tool>` 的形式加入本次运行，支持 stdio 与 Streamable HTTP。远程工具在策略里按“执行”
   归类，能否运行仍由权限模式决定。
+- **钩子**（`packages/hooks`）—— 围绕一次运行的生命周期执行的命令，写在 `.anvil/config.json` 的 `hooks` 里：
+  `beforeTool` 与 `afterTool` 包住每次工具调用，`runFinished` 在运行结束（无论结果如何）时执行一次。
+  钩子从 stdin 读 JSON 载荷（`event`、`sessionId`、`cwd`、`tool`、`toolCallId`、`args`、`isError`、
+  `stopReason`、`error`），同样的信息也放在 `ANVIL_HOOK_EVENT`、`ANVIL_SESSION_ID`、`ANVIL_CWD`、
+  `ANVIL_TOOL`、`ANVIL_TOOL_CALL_ID` 环境变量里；`tools` 把钩子限定到它点名的工具，`timeoutSeconds`
+  （默认 30）会杀掉挂住的钩子，钩子打印的内容最多保留 8 KB。钩子只观察：它不能拦下工具调用，也不会让
+  运行失败，所以失败、超时或起不来的钩子会被记成 `hook.failed` 事件、由运行汇报出来并跳过。`--no-hooks`
+  一个钩子都不跑。
 
 ## 写一个扩展
 
@@ -127,6 +135,21 @@ export default {
 ```
 
 用 `@anvil/extensions` 的 `defineExtension` 可以把同样的对象固定到带类型的结构上。
+
+## 配一个钩子
+
+```json
+// .anvil/config.json
+{
+  "hooks": [
+    { "event": "afterTool", "tools": ["write", "edit"], "command": "pnpm prettier --write ." },
+    { "event": "runFinished", "command": "node scripts/notify.mjs", "timeoutSeconds": 10 }
+  ]
+}
+```
+
+每个钩子都在工作区目录里执行、从 stdin 读载荷，逐个串行运行，并且永远不会让运行停下。失败的钩子会被
+汇报出来（`[anvil] hook problem: afterTool write: exited with code 1`），运行照常继续。
 
 ## 接入一个 MCP 服务器
 
@@ -240,6 +263,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |
 | `@anvil/worktrees` | `anvil/*` 分支上的 git worktree：创建、列出、合并、移除。 |
 | `@anvil/policy` | 权限模式、工具效果归类与审批闸门。 |
+| `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
 | `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
 | `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门。 |

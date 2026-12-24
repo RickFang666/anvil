@@ -477,6 +477,8 @@ function describe(event) {
 			return event.tool + (event.isError ? " failed" : " ok");
 		case "policy.denied":
 			return event.tool + " (" + event.effect + ") " + event.reason;
+		case "hook.failed":
+			return event.hook + (event.tool === undefined ? "" : " " + event.tool) + ": " + event.failure;
 		default:
 			return "";
 	}

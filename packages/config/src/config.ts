@@ -7,6 +7,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { parseHookConfigs, type HookConfig } from "@anvil/hooks";
 import { isWireProtocol, providerPreset, type WireProtocolId } from "@anvil/llm";
 import { isPermissionMode, type PermissionMode } from "@anvil/policy";
 
@@ -35,6 +36,7 @@ export interface AnvilConfig {
 	costInput?: number;
 	costOutput?: number;
 	maxRetries?: number;
+	hooks?: HookConfig[];
 }
 
 /** A configuration file that cannot be read, parsed, or understood. */
@@ -49,7 +51,8 @@ type Kind =
 	| "protocol"
 	| "provider"
 	| "permission"
-	| "cacheTtl";
+	| "cacheTtl"
+	| "hooks";
 
 const KINDS: Record<keyof AnvilConfig, Kind> = {
 	model: "string",
@@ -76,6 +79,7 @@ const KINDS: Record<keyof AnvilConfig, Kind> = {
 	costInput: "nonNegativeNumber",
 	costOutput: "nonNegativeNumber",
 	maxRetries: "nonNegativeInteger",
+	hooks: "hooks",
 };
 
 function message(error: unknown): string {
@@ -117,6 +121,12 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 				: fail("read-only, approval-required, auto-edit, or full-access");
 		case "cacheTtl":
 			return value === "short" || value === "long" ? value : fail('"short" or "long"');
+		case "hooks":
+			try {
+				return parseHookConfigs(value);
+			} catch (error) {
+				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
+			}
 	}
 }
 

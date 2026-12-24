@@ -27,7 +27,7 @@ Usage:
               [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
               [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp]
               [--no-checkpoints] [--budget-tokens <tokens>] [--budget-cost <usd>]
-              [--max-retries <n>] [--no-retry]
+              [--max-retries <n>] [--no-retry] [--no-hooks]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
@@ -38,7 +38,7 @@ Usage:
               [--no-extensions] [--no-codemode] [--no-compaction] [--context-window <tokens>]
               [--keep-recent <tokens>] [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long]
               [--no-delegate] [--no-mcp] [--budget-tokens <tokens>] [--budget-cost <usd>]
-              [--max-retries <n>] [--no-retry]
+              [--max-retries <n>] [--no-retry] [--no-hooks]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
@@ -202,6 +202,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 	const retry =
 		flags["no-retry"] === "true" ? false : maxRetries === undefined ? undefined : { maxRetries: Number(maxRetries) };
 	const gatewayUrl = flags.gateway ?? config.gatewayUrl ?? (provider === undefined ? "http://127.0.0.1:8787" : undefined);
+	const hooks = flags["no-hooks"] === "true" ? false : config.hooks;
 	return {
 		cwd,
 		...(gatewayUrl === undefined ? {} : { gatewayUrl }),
@@ -230,6 +231,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 		mcp: off("no-mcp", config.mcp),
 		checkpoints: off("no-checkpoints", undefined),
 		...(retry === undefined ? {} : { retry }),
+		...(hooks === undefined ? {} : { hooks }),
 	};
 }
 
@@ -266,6 +268,7 @@ async function run(flags: Record<string, string>): Promise<void> {
 	console.error(`[anvil] permission mode: ${result.permissionMode}`);
 	if (result.compactions > 0) console.error(`[anvil] compacted the transcript ${result.compactions} time(s)`);
 	if (result.retries > 0) console.error(`[anvil] retried ${result.retries} provider request(s)`);
+	for (const failure of result.hookFailures) console.error(`[anvil] hook problem: ${failure}`);
 	if (result.budgetStop !== undefined) {
 		const { limit, spent, limitValue } = result.budgetStop;
 		const unit = limit === "tokens" ? "tokens" : "USD";
@@ -441,6 +444,8 @@ function describeEvent(event: DomainEvent): string {
 			return `${event.tool} ${event.isError ? "failed" : "ok"}${event.durationMs === undefined ? "" : ` ${event.durationMs}ms`}`;
 		case "policy.denied":
 			return `${event.tool} (${event.effect}) ${event.reason}`;
+		case "hook.failed":
+			return `${event.hook}${event.tool === undefined ? "" : ` ${event.tool}`}: ${event.failure}`;
 	}
 }
 

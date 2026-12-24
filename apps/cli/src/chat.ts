@@ -237,6 +237,7 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 			tokens += result.usage.totalTokens;
 			cost += result.usage.cost.total;
 			if (result.error !== undefined) io.write(`\n[anvil] error: ${result.error}\n`);
+			for (const failure of result.hookFailures) io.write(`[anvil] hook problem: ${failure}\n`);
 			for (const denial of result.permissionDenials) {
 				io.write(`[anvil] denied ${denial.tool} (${denial.effect}): ${denial.reason}\n`);
 			}

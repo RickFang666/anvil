@@ -96,6 +96,14 @@ export type DomainEvent =
 			effect: string;
 			mode: string;
 			reason: string;
+	  })
+	| (DomainEventBase & {
+			type: "hook.failed";
+			hook: "beforeTool" | "afterTool" | "runFinished";
+			tool?: string;
+			command: string;
+			failure: string;
+			durationMs: number;
 	  });
 
 // ---------------------------------------------------------------------------------------------

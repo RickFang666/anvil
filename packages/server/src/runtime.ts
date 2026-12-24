@@ -4,7 +4,14 @@
  */
 
 import { join } from "node:path";
-import { Agent, type AgentEvent, type AgentTool, type StreamFn } from "@anvil/agent-core";
+import {
+	Agent,
+	type AfterToolCallContext,
+	type AgentEvent,
+	type AgentTool,
+	type BeforeToolCallContext,
+	type StreamFn,
+} from "@anvil/agent-core";
 import { CHECKPOINTED_TOOLS, checkpointDir, createCheckpointStore, withCheckpoints } from "@anvil/checkpoints";
 import {
 	planCompaction,
@@ -27,6 +34,7 @@ import {
 	renderExtensionPrompts,
 	resolveExtensionTools,
 } from "@anvil/extensions";
+import { runHooks, type HookConfig, type HookPayload } from "@anvil/hooks";
 import {
 	createStreamFn,
 	providerPreset,
@@ -138,6 +146,8 @@ export interface RunOptions {
 	checkpoints?: boolean;
 	/** Send a provider request again when the provider rate limits or fails. Default: on. */
 	retry?: boolean | { maxRetries?: number; maxRetryDelayMs?: number };
+	/** Commands that run around every tool call and once the run is over. Default: none. */
+	hooks?: false | readonly HookConfig[];
 	/** MCP servers whose tools join the run. Default: the user's and the project's `.anvil/mcp.json`. */
 	mcp?: boolean | { servers?: McpServerConfig[] };
 	/** Permission mode of this run. Default: `ANVIL_PERMISSION_MODE`, else `full-access`. */
@@ -191,6 +201,8 @@ export interface RunResult {
 	checkpoints: number;
 	/** How many times the run sent a provider request again. */
 	retries: number;
+	/** Everything a hook got wrong, one line each. */
+	hookFailures: string[];
 	/** Set when the run stopped because it reached its budget. */
 	budgetStop?: BudgetStop;
 	/** True when the run continued a session that already existed. */
@@ -260,6 +272,25 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 					});
 	const meta = session.meta();
 	session.subscribe((event) => options.onDomainEvent?.(event));
+
+	const hookConfigs = options.hooks === false || options.hooks === undefined ? [] : [...options.hooks];
+	const hookFailures: string[] = [];
+	/** Runs the hooks of one event and records whatever they got wrong. A hook never stops the run. */
+	const fireHooks = async (payload: HookPayload, signal?: AbortSignal): Promise<void> => {
+		for (const run of await runHooks({ ...payload, hooks: hookConfigs, ...(signal === undefined ? {} : { signal }) })) {
+			if (run.ok) continue;
+			const failure = run.failure ?? "failed";
+			hookFailures.push(`${payload.tool === undefined ? payload.event : `${payload.event} ${payload.tool}`}: ${failure}`);
+			session.emit({
+				type: "hook.failed",
+				hook: payload.event,
+				...(payload.tool === undefined ? {} : { tool: payload.tool }),
+				command: run.hook.command,
+				failure,
+				durationMs: run.durationMs,
+			});
+		}
+	};
 
 	const policy = createPolicy({
 		mode: permissionMode,
@@ -430,6 +461,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						...(options.promptCache === undefined ? {} : { promptCache: options.promptCache }),
 						...(options.mcp === undefined ? {} : { mcp: options.mcp }),
 						...(options.retry === undefined ? {} : { retry: options.retry }),
+						...(options.hooks === undefined ? {} : { hooks: options.hooks }),
 						...(input.signal === undefined ? {} : { signal: input.signal }),
 						...(input.onTextDelta === undefined ? {} : { onTextDelta: input.onTextDelta }),
 					});
@@ -507,6 +539,39 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 			session.emit({ type: "run.budget_exceeded", ...stop });
 			return { action: "end" };
 		},
+		...(hookConfigs.length === 0
+			? {}
+			: {
+					beforeToolCall: async (context: BeforeToolCallContext, signal?: AbortSignal) => {
+						await fireHooks(
+							{
+								event: "beforeTool",
+								sessionId: session.id,
+								cwd: options.cwd,
+								tool: context.toolCall.name,
+								toolCallId: context.toolCall.id,
+								args: context.args,
+							},
+							signal,
+						);
+						return undefined;
+					},
+					afterToolCall: async (context: AfterToolCallContext, signal?: AbortSignal) => {
+						await fireHooks(
+							{
+								event: "afterTool",
+								sessionId: session.id,
+								cwd: options.cwd,
+								tool: context.toolCall.name,
+								toolCallId: context.toolCall.id,
+								args: context.args,
+								isError: context.isError,
+							},
+							signal,
+						);
+						return undefined;
+					},
+				}),
 	});
 
 	const abort = (): void => agent.abort();
@@ -601,6 +666,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		session.emit({ type: "run.finished", stopReason: "error", error: message });
+		await fireHooks({ event: "runFinished", sessionId: session.id, cwd: options.cwd, stopReason: "error", error: message });
 		await session.flush();
 		throw error;
 	} finally {
@@ -613,6 +679,13 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	const error = last?.role === "assistant" ? last.errorMessage : undefined;
 	session.emit({
 		type: "run.finished",
+		stopReason,
+		...(error === undefined ? {} : { error }),
+	});
+	await fireHooks({
+		event: "runFinished",
+		sessionId: session.id,
+		cwd: options.cwd,
 		stopReason,
 		...(error === undefined ? {} : { error }),
 	});
@@ -637,6 +710,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		compactions,
 		checkpoints: checkpointCount,
 		retries,
+		hookFailures,
 		...(budgetStop === undefined ? {} : { budgetStop }),
 		resumed: options.resume !== undefined,
 		...(session.eventsFile === undefined ? {} : { eventsFile: session.eventsFile }),

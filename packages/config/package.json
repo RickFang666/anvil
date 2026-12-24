@@ -11,6 +11,7 @@
 		}
 	},
 	"dependencies": {
+		"@anvil/hooks": "workspace:*",
 		"@anvil/llm": "workspace:*",
 		"@anvil/mcp": "workspace:*",
 		"@anvil/policy": "workspace:*"

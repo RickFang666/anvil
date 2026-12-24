@@ -8,8 +8,8 @@ An agent kernel with a protocol-translating model gateway in front of it. This r
 vertical slice: a gateway that speaks all three client protocols, a self-written agent loop with six
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
 tool exposure, prompt cache breakpoints, a run budget, bounded retries, an interactive chat, an event
-log, project configuration, memory, skills, code mode, extensions, worktree delegation, permission
-modes and MCP in both directions.
+log, project configuration, memory, skills, code mode, extensions, lifecycle hooks, worktree
+delegation, permission modes and MCP in both directions.
 
 ## What works today
 
@@ -140,6 +140,15 @@ modes and MCP in both directions.
   `mcpServers` in the project's or the user's `.anvil/mcp.json` join a run as `mcp__<server>__<tool>`
   tools, over stdio or Streamable HTTP. A remote tool counts as an execute for the policy, so the
   permission mode still decides whether it may run.
+- **Hooks** (`packages/hooks`) — commands that run around a run's lifecycle, listed under `hooks` in
+  `.anvil/config.json`: `beforeTool` and `afterTool` around every tool call, `runFinished` once the
+  run is over, whatever its outcome. A hook reads its payload as JSON on stdin (`event`, `sessionId`,
+  `cwd`, `tool`, `toolCallId`, `args`, `isError`, `stopReason`, `error`) and finds the same facts in
+  `ANVIL_HOOK_EVENT`, `ANVIL_SESSION_ID`, `ANVIL_CWD`, `ANVIL_TOOL` and `ANVIL_TOOL_CALL_ID`; `tools`
+  narrows a hook to the tools it names, `timeoutSeconds` (30 by default) kills one that hangs, and
+  what a hook printed is kept up to 8 KB. A hook only observes: it cannot block a tool call or fail a
+  run, so one that fails, times out or cannot start is recorded as a `hook.failed` event, reported by
+  the run and skipped. `--no-hooks` runs none of them.
 
 ## Write an extension
 
@@ -163,6 +172,22 @@ export default {
 ```
 
 `defineExtension` from `@anvil/extensions` pins the same object to the typed shape.
+
+## Run a hook
+
+```json
+// .anvil/config.json
+{
+  "hooks": [
+    { "event": "afterTool", "tools": ["write", "edit"], "command": "pnpm prettier --write ." },
+    { "event": "runFinished", "command": "node scripts/notify.mjs", "timeoutSeconds": 10 }
+  ]
+}
+```
+
+Each hook runs in the workspace directory with the payload on stdin, one after another, and never
+stops the run. A hook that fails is reported (`[anvil] hook problem: afterTool write: exited with
+code 1`) and the run carries on.
 
 ## Connect an MCP server
 
@@ -276,6 +301,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |
 | `@anvil/worktrees` | Git worktrees on `anvil/*` branches: create, list, merge, remove. |
 | `@anvil/policy` | Permission modes, tool-effect classification, and the approval gate. |
+| `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
 | `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, and the doctor checks. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
 | `@anvil/gateway` | Accounts, routing, failover, protocol translation, and the model-switch gate. |

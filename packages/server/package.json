@@ -18,6 +18,7 @@
 		"@anvil/deferral": "workspace:*",
 		"@anvil/extensions": "workspace:*",
 		"@anvil/gateway": "workspace:*",
+		"@anvil/hooks": "workspace:*",
 		"@anvil/llm": "workspace:*",
 		"@anvil/mcp": "workspace:*",
 		"@anvil/memory": "workspace:*",
