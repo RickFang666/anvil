@@ -178,6 +178,26 @@ agent 提供写入，请求会得到 `-32601`。取消运行会发 `session/canc
 留在磁盘上，等 `worktree_merge` 或 `worktree_discard` 处置。外部 agent 不留 Anvil 会话文件，也不能继续
 委派。
 
+### 预设与握手检查
+
+条目不必手写。`@anvil/acp-client` 里的 `OUTSIDE_AGENT_PRESETS` 为每个已对照官方文档核对过 ACP 命令的
+agent 记下了命令与参数、安装方式、登录方式以及文档地址：`claude`（`claude-agent-acp`）、`codex`
+（`codex-acp`）、`copilot`（`copilot --acp`）、`gemini`（`gemini --acp`）、`goose`（`goose acp`）与
+`opencode`（`opencode acp`）。`anvil agents add <preset> [--as <name>]` 会把其中一个写进项目的
+`.anvil/config.json`（文件里的其它设置一律保留），并打印安装命令、登录命令以及检查它的命令。
+
+`anvil agents check [name]` 用来证明 agent 在场并且讲这个协议。对每个已配置的 agent，它会启动程序、
+带上工作目录发 `initialize` 与 `session/new`，然后把它停掉；全程不发 prompt，所以不花钱也不写任何
+文件。报告会给出 `ok`、协议版本、agent 自己报上来的名字与版本（如果它报的话），以及它提供的登录方式
+——或者失败原因，加上与该条目匹配的预设的安装与登录命令。一直不应答的 agent 默认二十秒后放弃，只要
+有检查失败，退出码就不是 0。`--json` 输出一个数组，元素形如
+`{ agent, ok, protocolVersion?, name?, version?, authMethods?, error?, install?, signIn? }`。
+
+所有子进程——agent 本身、它通过 `terminal/create` 启动的命令，以及 stdio 的 MCP 服务器——都走同一个
+启动函数。在 Windows 上它会按 `PATH` 与 `PATHEXT` 解析命令，解析到 `.cmd` 或 `.bat` 时经 `cmd.exe`
+运行并给参数加好引号；参数里若含有 `cmd.exe` 会重新解释的字符（`%`、`^`、`&`、`|`、`<`、`>`、换行），
+则直接报错拒绝，而不是传下去。
+
 ## 未实现
 
 - **计划、子 agent、斜杠命令与会话标题**这些协议特性。

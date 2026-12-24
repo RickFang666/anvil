@@ -86,7 +86,7 @@ Anvil 目前还落后在哪些地方。写这一页的目的，是让读者能�
 | pi | stdio 与 Streamable HTTP，不支持旧版 SSE | 未确认 | 未确认 | 入站没有；出站可用 OpenAI 或 Anthropic 兼容的 base URL，扩展还能注册虚拟模型 | 支持 |
 | Orca | 设置里按主机配置，带目录与一次登录（`orca mcp list --json`） | 未确认 | 未确认 | 没有；它只配置各 agent 自己的 base URL | 通过它托管的 agent |
 | Magpie | 声称：Claude 那条路径会把你的 agent 工具桥接到 MCP | 有：`/mcp/magpie/hub` 与 `/hub/{agent}`，Streamable HTTP，需开开关 | 不是它自己的；它给 ACP agent 供模型 | 有：OpenAI Chat、SSE 与 WebSocket 上的 OpenAI Responses、带 `count_tokens` 的 Anthropic Messages、Gemini `generateContent`、音频，以及 Ollama 形状的端点 | 支持，而且密钥与订阅一起池化 |
-| Anvil | stdio 与 Streamable HTTP，工具延迟到 `tool_search` 之后才暴露 | 有：`anvil mcp` 暴露工作区工具与三个只读会话工具 | 双向：`anvil acp` 向编辑器提供 v1，`delegate` 用它驱动 `agents` 里配置的 agent | 有：三种客户端协议进、五种上游协议出，共用一套适配层注册表 | 支持：`.anvil/gateway.json`，密钥取自环境变量 |
+| Anvil | stdio 与 Streamable HTTP，工具延迟到 `tool_search` 之后才暴露 | 有：`anvil mcp` 暴露工作区工具与三个只读会话工具 | 双向：`anvil acp` 向编辑器提供 v1，`delegate` 用它驱动 `agents` 里配置的 agent，配六个核对过的预设与握手检查 | 有：三种客户端协议进、五种上游协议出，共用一套适配层注册表 | 支持：`.anvil/gateway.json`，密钥取自环境变量 |
 
 ## 规模
 
@@ -203,7 +203,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | 带上限的权限模式 | Claude Code 的模式、Codex 的沙箱预设 | 每个工具声明自己的效果，子代理继承来的模式会被收窄到上限而不是被信任 |
 | 检查点、`anvil undo`、`anvil diff` | Claude Code 的 `/rewind`、OpenCode 的快照、Aider 的 git | 不需要 git：每次写入前留一份副本，并按会话给出统一 diff |
 | worktree 委派 | Claude Code 的 `--worktree`、Codex 与 OpenCode 的 worktree 工具 | 委派、合并、丢弃都是模型可调用的工具，且子代理不能再次委派 |
-| 通过 ACP 驱动外部 agent | T3 Code 与 Orca 的 agent 托管、Goose 的 ACP provider | 外部 agent 在自己的 worktree 里干活，权限不超过发起委派的运行：读、写、执行命令都经由 Anvil，它的权限询问由本次运行的策略裁决 |
+| 通过 ACP 驱动外部 agent | T3 Code 与 Orca 的 agent 托管、Goose 的 ACP provider | 外部 agent 在自己的 worktree 里干活，权限不超过发起委派的运行：读、写、执行命令都经由 Anvil，它的权限询问由本次运行的策略裁决；另有一份预设注册表记着每个 agent 怎么启动、怎么安装、怎么登录，`anvil agents check` 不发 prompt 就能证明握手成功 |
 | 绝不改写历史的压缩 | 这里每一个工具 | 切点永远落在用户消息上，原条目全部留在文件里 |
 | 延迟暴露的工具目录 | 大型 MCP 目录的代价 | `tool_search` 与 `tool_call` 把 schema 挡在请求之外，直到被问到 |
 | prompt 缓存断点、运行预算 | Claude Code 的成本控制、Codex 的 `/status` | 两种线格式上每次请求三个断点，预算在两轮之间让运行停下 |
@@ -215,9 +215,10 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 - **没有系统级沙箱。** 策略闸门拒绝调用，但并不隔离调用。Codex CLI 是这方面的标杆，Anvil 还没开始做。
 - **没有桌面或移动客户端，也没有 IDE 插件。** `anvil ui` 只是一个本地页面。
 - **agent 托管还很薄。** `delegate` 可以把一个 worktree 交给另一个厂商的、通过 ACP 说话的 agent，这个
-  agent 在发起委派的那次运行的策略之下通过 Anvil 读文件、写文件、执行命令。但它仍要在
-  `.anvil/config.json` 里手工配置，没有 provider 注册表，不留下 Anvil 的对话记录，也不能继续委派。
-  T3 Code 与 Orca 还能把多个 agent 并排展示，Anvil 没有这样的视图。
+  agent 在发起委派的那次运行的策略之下通过 Anvil 读文件、写文件、执行命令。`anvil agents add` 能把六个
+  逐一核对过的预设之一写进项目，`anvil agents check` 能不花任何代价地证明它应答握手；但 Anvil 不会替你
+  安装或登录 agent，外部 agent 不留下 Anvil 的对话记录，也不能继续委派，而且不像 T3 Code 与 Orca 那样
+  有把多个 agent 并排展示的视图。
 - **没有密钥或订阅池化。** 账户来自文件，密钥取自环境变量；Magpie 把 Claude、ChatGPT、Copilot、Gemini
   与 Grok 的订阅池化，并改写每个已安装 agent 的配置让它们指向自己的网关。
 - **线协议比 OpenCode 少。** 进来的是三种客户端协议，账户可以说五种上游协议中的任意一种；Cohere 与

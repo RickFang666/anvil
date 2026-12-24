@@ -5,19 +5,20 @@
  * the agent calls it. Nothing a delegation started outlives it.
  */
 
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { isAbsolute, resolve } from "node:path";
 import type { Approver, PermissionMode } from "@anvil/policy";
 import type { OutsidePermission } from "./client.ts";
-import { AcpError, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND } from "./connection.ts";
+import { AcpError, errorText, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND } from "./connection.ts";
 import { disposition } from "./permissions.ts";
 import { recordOf } from "./record.ts";
+import { spawnProgram } from "./spawn.ts";
 
 /** Newest output kept for one terminal when the agent names no limit. */
 const DEFAULT_OUTPUT_BYTE_LIMIT = 100 * 1024;
 
 interface Terminal {
-	child: ChildProcess;
+	child: ChildProcessWithoutNullStreams;
 	/** The newest output, at most `limit` bytes of it. */
 	chunks: Buffer[];
 	size: number;
@@ -87,12 +88,17 @@ export function createTerminalHost(options: TerminalHostOptions): TerminalHost {
 		options.onPermission({ title: [command, ...args].join(" "), effect: "execute", decision });
 		if (decision === "deny") throw new AcpError(INVALID_REQUEST, "the run that delegated refused this command");
 
-		const child = spawn(command, args, {
-			cwd,
-			env: { ...process.env, ...envOf(params.env) },
-			stdio: ["ignore", "pipe", "pipe"],
-			windowsHide: true,
-		});
+		let child: ChildProcessWithoutNullStreams;
+		try {
+			child = spawnProgram(command, args, {
+				cwd,
+				env: { ...process.env, ...envOf(params.env) },
+				stdio: ["ignore", "pipe", "pipe"],
+				windowsHide: true,
+			});
+		} catch (error) {
+			throw new AcpError(INVALID_REQUEST, `could not start ${command}: ${errorText(error)}`);
+		}
 		// A command that cannot be started must not take the turn down with an unhandled stream error.
 		child.stdout.on("error", () => {});
 		child.stderr.on("error", () => {});

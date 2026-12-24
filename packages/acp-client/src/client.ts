@@ -5,7 +5,6 @@
  * it inherited.
  */
 
-import { spawn } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import type { Approver, PermissionMode, ToolEffect } from "@anvil/policy";
@@ -13,21 +12,16 @@ import type { OutsideAgentConfig } from "./agents.ts";
 import {
 	ACP_PROTOCOL_VERSION,
 	AcpError,
-	type AcpConnection,
 	type AcpHandlers,
 	errorText,
 	INVALID_PARAMS,
 	INVALID_REQUEST,
 	METHOD_NOT_FOUND,
-	serveAcp,
 } from "./connection.ts";
 import { ALLOW_KINDS, disposition, effectOf, optionFor, REJECT_KINDS } from "./permissions.ts";
+import { type AgentProcess, GRACE_MS, startAgentProcess } from "./process.ts";
 import { recordOf } from "./record.ts";
 import { createTerminalHost } from "./terminal.ts";
-
-/** How long a finished or cancelled agent gets to exit before it is killed. */
-const GRACE_MS = 2000;
-const STDERR_LIMIT = 8 * 1024;
 
 export interface OutsidePromptInput {
 	agent: OutsideAgentConfig;
@@ -89,31 +83,8 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 		onPermission: (permission) => result.permissions.push(permission),
 	});
 
-	const child = spawn(input.agent.command, input.agent.args ?? [], {
-		cwd: input.cwd,
-		env: { ...process.env, ...input.agent.env },
-		stdio: ["pipe", "pipe", "pipe"],
-		windowsHide: true,
-	});
-	// An agent that dies mid-conversation must not take the run down with an unhandled stream error.
-	child.stdin.on("error", () => {});
-	let stderr = "";
-	child.stderr.setEncoding("utf8");
-	child.stderr.on("data", (chunk: string) => {
-		if (stderr.length >= STDERR_LIMIT) return;
-		stderr += chunk;
-		for (const line of chunk.split("\n")) {
-			if (line.trim() !== "") log(`[${input.agent.command}] ${line.trim()}`);
-		}
-	});
-
-	const started = new Promise<void>((resolveStarted, rejectStarted) => {
-		child.once("spawn", () => resolveStarted());
-		child.once("error", (error) => rejectStarted(error));
-	});
-
-	let connection: AcpConnection | undefined;
 	let sessionId = "";
+	let agent: AgentProcess | undefined;
 
 	const pathOf = (value: unknown): string => {
 		if (typeof value !== "string" || value === "") throw new AcpError(INVALID_PARAMS, "path is required");
@@ -228,42 +199,19 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 		},
 	};
 
-	const server = serveAcp({
-		input: child.stdout,
-		output: child.stdin,
-		create: (created) => {
-			connection = created;
-			return handlers;
-		},
-		logger: (message) => log(`[acp] ${message}`),
-	});
-	server.done.catch(() => undefined);
-
-	const stop = async (): Promise<void> => {
-		if (child.exitCode !== null || child.signalCode !== null) return;
-		child.stdin.end();
-		const exited = new Promise<void>((resolveExit) => child.once("exit", () => resolveExit()));
-		const kill = setTimeout(() => child.kill(), GRACE_MS);
-		await Promise.race([exited, new Promise<void>((resolveExit) => setTimeout(resolveExit, GRACE_MS * 2))]);
-		clearTimeout(kill);
-		if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-	};
-
 	// A cancelled turn is asked to stop first; an agent that ignores the request is killed. Whatever
 	// command the agent started goes with it.
 	const cancel = (): void => {
 		terminals.close();
-		if (sessionId !== "") connection?.notify("session/cancel", { sessionId });
-		setTimeout(() => {
-			if (child.exitCode === null && child.signalCode === null) child.kill();
-		}, GRACE_MS).unref();
+		if (sessionId !== "") agent?.connection.notify("session/cancel", { sessionId });
+		setTimeout(() => agent?.kill(), GRACE_MS).unref();
 	};
 	input.signal?.addEventListener("abort", cancel, { once: true });
 
 	try {
-		await started;
+		agent = await startAgentProcess({ agent: input.agent, cwd: input.cwd, handlers, logger: log });
 		const initialize = recordOf(
-			await connection!.request("initialize", {
+			await agent.connection.request("initialize", {
 				protocolVersion: ACP_PROTOCOL_VERSION,
 				clientCapabilities: { fs: { readTextFile: true, writeTextFile: mayWrite }, terminal: mayWrite },
 			}),
@@ -273,13 +221,13 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 				`the agent speaks ACP version ${initialize.protocolVersion}, this client speaks ${ACP_PROTOCOL_VERSION}`,
 			);
 		}
-		const created = recordOf(await connection!.request("session/new", { cwd: input.cwd, mcpServers: [] }));
+		const created = recordOf(await agent.connection.request("session/new", { cwd: input.cwd, mcpServers: [] }));
 		if (typeof created.sessionId !== "string") throw new Error("the agent opened no session");
 		sessionId = created.sessionId;
 		result.sessionId = sessionId;
 		if (input.signal?.aborted === true) cancel();
 		const answer = recordOf(
-			await connection!.request("session/prompt", { sessionId, prompt: [{ type: "text", text: input.prompt }] }),
+			await agent.connection.request("session/prompt", { sessionId, prompt: [{ type: "text", text: input.prompt }] }),
 		);
 		result.stopReason = typeof answer.stopReason === "string" ? answer.stopReason : "end_turn";
 		// An agent that answered after the run was abandoned still ran a cancelled turn.
@@ -290,11 +238,11 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 	} finally {
 		input.signal?.removeEventListener("abort", cancel);
 		terminals.close();
-		await stop();
+		await agent?.stop();
 	}
 
 	result.toolCalls = [...toolCalls.values()];
-	const tail = stderr.trim();
+	const tail = (agent?.stderr() ?? "").trim();
 	if (result.error !== undefined && tail !== "") {
 		result.error = `${result.error}\n${tail.split("\n").slice(-5).join("\n")}`;
 	}

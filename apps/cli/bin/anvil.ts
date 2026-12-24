@@ -4,7 +4,8 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createAcpAgent, serveAcp } from "@anvil/acp";
-import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor } from "@anvil/config";
+import { OUTSIDE_AGENT_PRESETS, outsideAgentPreset, probeOutsideAgent } from "@anvil/acp-client";
+import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor, setOutsideAgent } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import { defaultAccounts, loadAccounts, startGateway, type UsageSnapshot } from "@anvil/gateway";
 import { isUpstreamProtocol, PROVIDER_PRESETS, providerPreset } from "@anvil/llm";
@@ -67,6 +68,8 @@ Usage:
   anvil providers
   anvil prices [--cwd <dir>] [--json]
   anvil agents [--cwd <dir>] [--json]
+  anvil agents add <preset> [--as <name>] [--cwd <dir>]
+  anvil agents check [name] [--cwd <dir>] [--json]
   anvil config [--cwd <dir>] [--json]
   anvil init [--cwd <dir>]
   anvil doctor [--cwd <dir>] [--json]
@@ -698,38 +701,84 @@ async function pricesCommand(flags: Record<string, string>): Promise<void> {
 	}
 }
 
-/** The outside agents a delegation can hand a worktree to. */
-async function agentsCommand(flags: Record<string, string>): Promise<void> {
-	const { config, sources } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
+/** The outside agents a delegation can hand a worktree to, and the ones Anvil knows how to start. */
+async function agentsCommand(positionals: readonly string[], flags: Record<string, string>): Promise<void> {
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	const action = positionals[0];
+	if (action === "add") {
+		await addAgent(cwd, positionals[1], flags);
+		return;
+	}
+	if (action === "check") {
+		await checkAgents(cwd, positionals[1], flags);
+		return;
+	}
+	if (action !== undefined) throw new Error(`unknown agents command "${action}"; try "anvil agents add" or "anvil agents check"`);
+
+	const { config, sources } = await loadConfig(cwd);
 	const agents = config.agents ?? {};
 	if (flags.json === "true") {
 		console.log(JSON.stringify(agents, null, 2));
 		return;
 	}
 	if (Object.keys(agents).length === 0) {
-		console.log("no outside agents configured; add them to .anvil/config.json:");
-		console.log(
-			JSON.stringify(
-				{
-					agents: {
-						codex: {
-							command: "codex",
-							args: ["acp"],
-							description: "another vendor's agent, driven over ACP in its own worktree",
-						},
-					},
-				},
-				null,
-				2,
-			),
-		);
-		return;
+		console.log("no outside agents configured; add one with `anvil agents add <preset>`");
+	} else {
+		for (const source of sources) console.log(`# ${source}`);
+		for (const [name, agent] of Object.entries(agents)) {
+			const command = [agent.command, ...(agent.args ?? [])].join(" ");
+			console.log(`${name.padEnd(16, " ")} ${command}${agent.description === undefined ? "" : `  - ${agent.description}`}`);
+		}
 	}
-	for (const source of sources) console.log(`# ${source}`);
-	for (const [name, agent] of Object.entries(agents)) {
-		const command = [agent.command, ...(agent.args ?? [])].join(" ");
-		console.log(`${name.padEnd(16, " ")} ${command}${agent.description === undefined ? "" : `  - ${agent.description}`}`);
+	console.log(`presets: ${OUTSIDE_AGENT_PRESETS.map((preset) => preset.name).join(", ")}`);
+}
+
+/** Write one preset into the project's configuration, and say how to get the agent running. */
+async function addAgent(cwd: string, wanted: string | undefined, flags: Record<string, string>): Promise<void> {
+	const names = OUTSIDE_AGENT_PRESETS.map((preset) => preset.name).join(", ");
+	if (wanted === undefined) throw new Error(`name the agent to add; presets: ${names}`);
+	const preset = outsideAgentPreset(wanted);
+	if (preset === undefined) throw new Error(`no preset named "${wanted}"; presets: ${names}`);
+	const name = flags.as ?? preset.name;
+	const { file, replaced } = await setOutsideAgent(cwd, name, preset.agent);
+	console.log(`${replaced ? "replaced" : "added"} ${name} in ${file}`);
+	console.log(`install: ${preset.install}`);
+	console.log(`sign in: ${preset.signIn}`);
+	console.log(`check it with: anvil agents check ${name}`);
+}
+
+/** Handshake with every configured agent, or with one of them, and report what answered. */
+async function checkAgents(cwd: string, only: string | undefined, flags: Record<string, string>): Promise<void> {
+	const { config } = await loadConfig(cwd);
+	const agents = config.agents ?? {};
+	if (only !== undefined && agents[only] === undefined) {
+		throw new Error(`no outside agent named "${only}" is configured; see \`anvil agents\``);
 	}
+	const names = only === undefined ? Object.keys(agents) : [only];
+	const reports = [];
+	for (const name of names) {
+		const agent = agents[name] as (typeof agents)[string];
+		const probe = await probeOutsideAgent({ agent, cwd });
+		const preset = outsideAgentPreset(name) ?? OUTSIDE_AGENT_PRESETS.find((known) => known.agent.command === agent.command);
+		reports.push({ agent: name, ...probe, ...(preset === undefined ? {} : { install: preset.install, signIn: preset.signIn }) });
+	}
+	if (flags.json === "true") {
+		console.log(JSON.stringify(reports, null, 2));
+	} else {
+		for (const report of reports) {
+			const label = report.agent.padEnd(16, " ");
+			if (report.ok) {
+				const identity = [report.name, report.version].filter((part) => part !== undefined).join(" ");
+				console.log(`${label} ok  ACP ${report.protocolVersion ?? "?"}${identity === "" ? "" : `  ${identity}`}`);
+				if (report.authMethods !== undefined) console.log(`${" ".repeat(16)} sign-in methods: ${report.authMethods.join(", ")}`);
+				continue;
+			}
+			console.log(`${label} failed  ${report.error ?? "the agent did not answer"}`);
+			if (report.install !== undefined) console.log(`${" ".repeat(16)} install: ${report.install}`);
+			if (report.signIn !== undefined) console.log(`${" ".repeat(16)} sign in: ${report.signIn}`);
+		}
+	}
+	if (reports.some((report) => !report.ok)) process.exitCode = 1;
 }
 
 /** The settings a run reads here: the user file with the project file laid over it. */
@@ -798,7 +847,7 @@ if (command === undefined || command === "help" || flags.help === "true") {
 } else if (command === "prices") {
 	await pricesCommand(flags);
 } else if (command === "agents") {
-	await agentsCommand(flags);
+	await agentsCommand(positionals.slice(1), flags);
 } else if (command === "config") {
 	await configCommand(flags);
 } else if (command === "init") {

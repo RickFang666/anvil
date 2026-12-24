@@ -196,6 +196,31 @@ The delegation's report names the agent, the tool calls it reported and every pe
 refused, and the worktree it worked in stays on disk for `worktree_merge` or `worktree_discard`. An
 outside agent keeps no Anvil session file and cannot delegate further.
 
+### Presets and the handshake check
+
+An entry does not have to be written by hand. `OUTSIDE_AGENT_PRESETS` in `@anvil/acp-client` records,
+for each agent whose ACP command was checked against its documentation, the command and arguments,
+how to install it, how to sign in to it and where its docs are: `claude` (`claude-agent-acp`),
+`codex` (`codex-acp`), `copilot` (`copilot --acp`), `gemini` (`gemini --acp`), `goose` (`goose acp`)
+and `opencode` (`opencode acp`). `anvil agents add <preset> [--as <name>]` writes one into the
+project's `.anvil/config.json` — keeping every other setting in the file — and prints the install
+line, the sign-in line and the command that checks it.
+
+`anvil agents check [name]` proves that an agent is there and speaks the protocol. For each
+configured agent it starts the program, sends `initialize` and `session/new` with the working
+directory, and stops it again; no prompt is sent, so nothing is spent and nothing is written. A
+report says `ok` with the protocol version, the agent's own name and version when it sends them, and
+the sign-in methods it offers — or the failure, with the install and sign-in lines of the preset that
+matches the entry. An agent that never answers is given up on after twenty seconds by default, and a
+check that fails exits non-zero. `--json` prints the reports as an array of
+`{ agent, ok, protocolVersion?, name?, version?, authMethods?, error?, install?, signIn? }`.
+
+Every child process — the agent itself, the commands it starts through `terminal/create` and the
+stdio MCP servers — goes through one starter. On Windows it resolves the command on `PATH` with
+`PATHEXT`, and a `.cmd` or `.bat` it finds is run through `cmd.exe` with its arguments quoted; an
+argument that holds a character `cmd.exe` would reinterpret (`%`, `^`, `&`, `|`, `<`, `>`, a newline)
+is refused with an error instead of being passed on.
+
 ## Not implemented
 
 - **Plans, sub-agents, slash commands and session titles** as protocol features.

@@ -4,7 +4,8 @@
  * HTTP transport. Every request is bounded by a timeout and can be aborted.
  */
 
-import { spawn } from "node:child_process";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawnProgram } from "@anvil/acp-client";
 import {
 	errorText,
 	isResponse,
@@ -35,12 +36,17 @@ export interface HttpServerOptions {
 }
 
 function stdioTransport(server: StdioServerOptions): Transport {
-	const child = spawn(server.command, server.args ?? [], {
-		...(server.cwd === undefined ? {} : { cwd: server.cwd }),
-		env: { ...process.env, ...server.env },
-		stdio: ["pipe", "pipe", "pipe"],
-		windowsHide: true,
-	});
+	let child: ChildProcessWithoutNullStreams;
+	try {
+		child = spawnProgram(server.command, server.args ?? [], {
+			...(server.cwd === undefined ? {} : { cwd: server.cwd }),
+			env: { ...process.env, ...server.env },
+			stdio: ["pipe", "pipe", "pipe"],
+			windowsHide: true,
+		});
+	} catch (error) {
+		throw new Error(`mcp server ${server.command} failed to start: ${errorText(error)}`);
+	}
 	const pending = new Map<JsonRpcId, (response: JsonRpcResponse) => void>();
 	let buffer = "";
 	let stderr = "";

@@ -27,7 +27,11 @@ upstream account can also speak Gemini `generateContent` or Bedrock Converse, th
 through `--provider gemini` and `--provider bedrock`. The same protocol runs the other way: the
 agents listed under `agents` in `.anvil/config.json` are started as child processes and driven over
 ACP by `delegate`, each in a worktree of its own, with reads, writes and commands going through Anvil
-and the run's permission mode deciding what they may do (`anvil agents` lists them). Every package
+and the run's permission mode deciding what they may do (`anvil agents` lists them). A registry of
+presets knows the ACP command, the install line and the sign-in step of Claude Code, Codex CLI,
+GitHub Copilot CLI, Gemini CLI, Goose and OpenCode, so `anvil agents add <preset>` writes one into a
+project and `anvil agents check [name]` proves that it answers a handshake without sending a prompt.
+Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
 libraries and the CLI can be used outside this repository.
@@ -44,8 +48,8 @@ terminal and cost charts, on the same JSON API and the same run stream.
 
 - An OS-level sandbox for the workspace tools: Seatbelt on macOS, bubblewrap on Linux, a Windows
   sandbox, with the permission modes deciding which commands may leave it.
-- A registry of outside agents that knows how to install and sign in to each one, and a view that
-  shows several delegations side by side instead of one report at a time.
+- Installing and signing in to an outside agent from Anvil itself, instead of printing how to do it,
+  and a view that shows several delegations side by side instead of one report at a time.
 - Pooling of keys and subscriptions across accounts, the way a routing gateway does, on top of the
   usage ledger that already exists.
 - Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.

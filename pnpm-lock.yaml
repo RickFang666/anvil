@@ -262,6 +262,9 @@ importers:
       '@anvil/acp':
         specifier: workspace:*
         version: link:../../packages/acp
+      '@anvil/acp-client':
+        specifier: workspace:*
+        version: link:../../packages/acp-client
       '@anvil/checkpoints':
         specifier: workspace:*
         version: link:../../packages/checkpoints
@@ -460,6 +463,9 @@ importers:
 
   packages/mcp:
     dependencies:
+      '@anvil/acp-client':
+        specifier: workspace:*
+        version: link:../acp-client
       '@anvil/agent-core':
         specifier: workspace:*
         version: link:../agent-core

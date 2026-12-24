@@ -179,6 +179,16 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   governs Anvil's own tools. Cancelling the run cancels the agent and kills whatever command it
   started, and one that ignores the cancellation is stopped. `anvil agents` prints what is
   configured (`--json` for the same thing as data).
+  A registry of presets knows the ACP command, the install line and the sign-in step of Claude Code,
+  Codex CLI, GitHub Copilot CLI, Gemini CLI, Goose and OpenCode: `anvil agents add <preset>` writes
+  one into the project's configuration (`--as <name>` to name it something else) and prints how to
+  get the agent running, and `anvil agents check [name]` starts every configured agent, completes
+  the handshake without sending a prompt, and reports the protocol version and the sign-in methods
+  the agent offers or what went wrong — with the install and sign-in lines when a preset matches. A
+  check that fails exits non-zero, and `--json` prints the reports as data. Every program is started
+  through one helper, so on Windows a `.cmd` or `.bat` shim (an npm bin such as `npx`) runs through
+  `cmd.exe` with its arguments quoted, and an argument `cmd.exe` would reinterpret is refused
+  instead of passed on.
 - **Permission modes** (`packages/policy`) — every tool call is classified as a read, a write or an
   execute, and the run's mode decides what happens: `read-only` refuses changes, `approval-required`
   asks before every change, `auto-edit` lets writes through and asks before commands, `full-access`
@@ -289,6 +299,21 @@ them, and the `delegate` tool can then name one in `agent`:
 { "task": "Port the parser to the new tokenizer and make the tests pass", "agent": "codex" }
 ```
 
+An entry does not have to be written by hand. A preset knows the ACP command of each agent Anvil
+has checked, how to install it and how to sign in to it:
+
+```bash
+anvil agents add codex            # writes .anvil/config.json and prints the install and sign-in steps
+anvil agents add claude --as cc   # the same preset under a name of your own
+anvil agents check                # handshakes with every configured agent, sends no prompt
+anvil agents check codex --json   # one report as data
+```
+
+A check starts the agent, sends `initialize` and `session/new`, and stops it again, so it costs
+nothing and changes nothing. It prints `ok ACP <version>` with the sign-in methods the agent offers,
+or the failure with the install and sign-in lines of the matching preset, and it exits non-zero when
+an agent does not answer.
+
 The agent works in its own worktree on an `anvil/<name>` branch, so its result is a diff the parent
 run merges with `worktree_merge` or throws away with `worktree_discard`. It never sees the parent's
 transcript and cannot delegate further. The run's permission mode applies to it unchanged: a
@@ -394,6 +419,10 @@ pnpm anvil acp --cwd .tmp-m0
 # the outside agents a delegation may hand a worktree to (see .anvil/config.json)
 pnpm anvil agents --cwd .tmp-m0
 
+# add one from the registry of presets, then prove that it answers a handshake
+pnpm anvil agents add codex --cwd .tmp-m0
+pnpm anvil agents check --cwd .tmp-m0
+
 # continue a session, branch from one, list them and replay a session's events
 pnpm anvil run --cwd .tmp-m0 --prompt "now add a test" --resume <session-id>
 pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> --fork-entry <entry-id>
@@ -467,7 +496,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
 | `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, and the doctor checks. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
-| `@anvil/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, and the `agents` configuration. |
+| `@anvil/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, the registry of presets with the handshake check, the `agents` configuration, and the one program starter that also runs `.cmd` shims on Windows. |
 | `@anvil/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |

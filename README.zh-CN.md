@@ -135,6 +135,13 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `approval-required` 下它的每次写入与每条命令都要由发起委派的运行审批，它发来的权限询问由管辖 Anvil 自己
   工具的同一套策略裁决。取消运行会取消它，并杀掉它启动的命令；无视取消的 agent 会被强制停掉。
   `anvil agents` 打印当前配置（`--json` 输出同样的数据）。
+  另有一份预设注册表，记着 Claude Code、Codex CLI、GitHub Copilot CLI、Gemini CLI、Goose 与 OpenCode 各自
+  的 ACP 命令、安装方式与登录方式：`anvil agents add <preset>` 把其中一个写进项目配置（`--as <name>` 可以
+  换个名字），并打印怎么把它跑起来；`anvil agents check [name]` 会启动每个已配置的 agent，不发 prompt
+  只完成握手，然后报告协议版本与它提供的登录方式，或者哪里出了问题——匹配到预设时一并给出安装与登录
+  命令。只要有一个检查失败，退出码就不是 0，`--json` 则把报告当作数据输出。所有程序都经由同一个启动
+  函数，所以在 Windows 上，`.cmd` 或 `.bat` 垫片（比如 `npx` 这类 npm 全局 bin）会带着加好引号的参数经
+  `cmd.exe` 运行，而 `cmd.exe` 会重新解释的参数会被直接拒绝，不会传下去。
 - **权限模式**（`packages/policy`）—— 每次工具调用都被归类为读、写或执行，由运行所处的模式决定结果：
   `read-only` 拒绝一切改动，`approval-required` 每次改动前都要审批，`auto-edit` 放行写入、命令仍需审批，
   `full-access` 全部放行。被拒绝的调用不会进入工具，而是作为模型可读的错误返回。子代理继承父运行的模式且
@@ -238,6 +245,19 @@ export default {
 { "task": "把解析器迁到新的分词器上，并让测试通过", "agent": "codex" }
 ```
 
+条目不必手写。Anvil 逐一核对过的 agent，预设里都记着它的 ACP 命令、怎么安装、怎么登录：
+
+```bash
+anvil agents add codex            # 写入 .anvil/config.json，并打印安装与登录步骤
+anvil agents add claude --as cc   # 同一个预设，换成你自己的名字
+anvil agents check                # 与每个已配置的 agent 握手，不发 prompt
+anvil agents check codex --json   # 输出一份报告数据
+```
+
+检查会启动 agent、发 `initialize` 与 `session/new`，然后把它停掉，所以既不花钱也不改动任何东西。它会
+打印 `ok ACP <版本>` 与该 agent 提供的登录方式，或者失败原因加上匹配预设的安装与登录命令；只要有
+agent 不应答，退出码就不是 0。
+
 这个 agent 在自己的 worktree 与 `anvil/<name>` 分支上工作，所以它的结果是一份 diff，由父运行决定用
 `worktree_merge` 合并还是用 `worktree_discard` 丢弃。它看不到父运行的对话记录，也不能继续委派。本次运行的
 权限模式原样适用于它：`read-only` 的运行既不给它写入的途径，也不给它终端，`approval-required` 的运行会逐个
@@ -338,6 +358,10 @@ pnpm anvil acp --cwd .tmp-m0
 # 委派时可以交给 worktree 的外部 agent（见 .anvil/config.json）
 pnpm anvil agents --cwd .tmp-m0
 
+# 从预设注册表里加一个，再证明它能应答握手
+pnpm anvil agents add codex --cwd .tmp-m0
+pnpm anvil agents check --cwd .tmp-m0
+
 # 续跑会话、从会话分叉、列出会话、回放某个会话的事件
 pnpm anvil run --cwd .tmp-m0 --prompt "now add a test" --resume <session-id>
 pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> --fork-entry <entry-id>
@@ -411,7 +435,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
 | `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
-| `@anvil/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端，以及 `agents` 配置。 |
+| `@anvil/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端、带握手检查的预设注册表、`agents` 配置，以及在 Windows 上同样能跑 `.cmd` 垫片的统一启动函数。 |
 | `@anvil/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |

@@ -4,9 +4,9 @@
  * as flags. Precedence: a command-line flag beats the project file, which beats the user file.
  */
 
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseOutsideAgents, type OutsideAgentConfig } from "@anvil/acp-client";
 import { parseHookConfigs, type HookConfig } from "@anvil/hooks";
 import { isUpstreamProtocol, parsePriceCatalog, providerPreset, type PriceCatalog, type UpstreamProtocolId } from "@anvil/llm";
@@ -205,4 +205,41 @@ export async function loadConfig(cwd: string, options: LoadConfigOptions = {}): 
 		sources.push(file);
 	}
 	return { config, sources };
+}
+
+export interface SetOutsideAgentResult {
+	/** The project file that was written. */
+	file: string;
+	/** Whether an agent of this name was already configured there. */
+	replaced: boolean;
+}
+
+/** Add one outside agent to a project's configuration file, keeping every other setting. */
+export async function setOutsideAgent(
+	cwd: string,
+	name: string,
+	agent: OutsideAgentConfig,
+): Promise<SetOutsideAgentResult> {
+	const file = join(cwd, ".anvil", "config.json");
+	let settings: Record<string, unknown> = {};
+	try {
+		const text = await readFile(file, "utf-8");
+		const parsed: unknown = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+			throw new ConfigError(`${file} must hold a JSON object`);
+		}
+		settings = parsed as Record<string, unknown>;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+			throw error instanceof ConfigError ? error : new ConfigError(`${file} is not valid JSON: ${message(error)}`);
+		}
+	}
+	const agents = settings.agents === undefined ? {} : parseOutsideAgents(settings.agents);
+	const replaced = Object.hasOwn(agents, name);
+	const text = `${JSON.stringify({ ...settings, agents: { ...agents, [name]: agent } }, null, "\t")}\n`;
+	// The file is rewritten as a whole, so it has to be a configuration a run can read back.
+	parseConfig(text, file);
+	await mkdir(dirname(file), { recursive: true });
+	await writeFile(file, text, "utf-8");
+	return { file, replaced };
 }
