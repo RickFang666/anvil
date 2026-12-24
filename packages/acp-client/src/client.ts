@@ -7,7 +7,7 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
-import type { Approver, PermissionMode, ToolEffect } from "@anvil/policy";
+import type { Approver, PermissionMode, PolicyRule, ToolEffect } from "@anvil/policy";
 import type { OutsideAgentConfig } from "./agents.ts";
 import {
 	ACP_PROTOCOL_VERSION,
@@ -18,7 +18,7 @@ import {
 	INVALID_REQUEST,
 	METHOD_NOT_FOUND,
 } from "./connection.ts";
-import { ALLOW_KINDS, disposition, effectOf, optionFor, REJECT_KINDS } from "./permissions.ts";
+import { ALLOW_KINDS, decide, effectOf, optionFor, REJECT_KINDS } from "./permissions.ts";
 import { type AgentProcess, GRACE_MS, startAgentProcess } from "./process.ts";
 import { recordOf } from "./record.ts";
 import { createTerminalHost } from "./terminal.ts";
@@ -32,6 +32,8 @@ export interface OutsidePromptInput {
 	mode: PermissionMode;
 	/** Asked when the mode does not allow a call on its own. Without one such a call is refused. */
 	approve?: Approver;
+	/** Rules of the run that delegated, tried in order. The first one that matches decides. */
+	rules?: readonly PolicyRule[];
 	signal?: AbortSignal;
 	onTextDelta?: (delta: string) => void;
 	/** Called once for every tool call, when the agent first reports it. */
@@ -54,6 +56,8 @@ export interface OutsidePermission {
 	title: string;
 	effect: ToolEffect;
 	decision: "allow" | "deny";
+	/** What the rule that decided it says about itself, when a rule did. */
+	rule?: string;
 }
 
 export interface OutsidePromptResult {
@@ -90,6 +94,7 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 		mode: input.mode,
 		enabled: mayWrite,
 		...(input.approve === undefined ? {} : { approve: input.approve }),
+		...(input.rules === undefined ? {} : { rules: input.rules }),
 		onPermission: notePermission,
 	});
 
@@ -120,22 +125,23 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 					}
 					if (typeof record.content !== "string") throw new AcpError(INVALID_PARAMS, "content is required");
 					const path = pathOf(record.path);
-					if (input.mode === "approval-required") {
-						// The agent may have asked and been told yes; the write itself is still a write.
-						const answer =
-							input.approve === undefined
-								? "deny"
-								: await input.approve({
-										tool: "write",
-										effect: "write",
-										mode: input.mode,
-										params: { path, content: record.content },
-									});
-						const decision = answer === "allow" ? "allow" : "deny";
-						notePermission({ title: `Write ${path}`, effect: "write", decision });
-						if (decision === "deny") {
-							throw new AcpError(INVALID_REQUEST, "the run that delegated refused this write");
-						}
+					// The agent may have asked and been told yes; the write itself is still a write.
+					const { decision, rule } = await decide({
+						mode: input.mode,
+						effect: "write",
+						tool: "write",
+						params: { path, content: record.content },
+						...(input.rules === undefined ? {} : { rules: input.rules }),
+						...(input.approve === undefined ? {} : { approve: input.approve }),
+					});
+					notePermission({
+						title: `Write ${path}`,
+						effect: "write",
+						decision,
+						...(rule === undefined ? {} : { rule }),
+					});
+					if (decision === "deny") {
+						throw new AcpError(INVALID_REQUEST, "the run that delegated refused this write");
 					}
 					await writeFile(path, record.content, "utf-8");
 					return {};
@@ -144,21 +150,15 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 					const call = recordOf(record.toolCall);
 					const title = typeof call.title === "string" ? call.title : String(call.name ?? "tool call");
 					const effect = effectOf(call.kind);
-					const verdict = disposition(input.mode, effect);
-					let decision: "allow" | "deny" = verdict === "deny" ? "deny" : "allow";
-					if (verdict === "approve") {
-						const answer =
-							input.approve === undefined
-								? "deny"
-								: await input.approve({
-										tool: typeof call.name === "string" ? call.name : title,
-										effect,
-										mode: input.mode,
-										params: call.rawInput,
-									});
-						decision = answer === "allow" ? "allow" : "deny";
-					}
-					notePermission({ title, effect, decision });
+					const { decision, rule } = await decide({
+						mode: input.mode,
+						effect,
+						tool: typeof call.name === "string" ? call.name : title,
+						params: call.rawInput,
+						...(input.rules === undefined ? {} : { rules: input.rules }),
+						...(input.approve === undefined ? {} : { approve: input.approve }),
+					});
+					notePermission({ title, effect, decision, ...(rule === undefined ? {} : { rule }) });
 					const options = Array.isArray(record.options) ? record.options : [];
 					const optionId = optionFor(options, decision === "allow" ? ALLOW_KINDS : REJECT_KINDS);
 					// An agent that offers no way to say no is cancelled rather than talked into a yes.

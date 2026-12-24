@@ -365,7 +365,9 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   rule only skips the question the mode would ask, so it can never widen what the mode permits.
   A refusal names the rule (`refused by a rule that forbids tool "write", path "**/.env"`), a
   `policy.denied` event carries it, and a delegation inherits the rules of the run that started it.
-  Rules cover Anvil's own tools; an outside agent's calls are answered by the run's mode alone.
+  The rules answer an outside agent's calls too: the permissions it asks for, the files it writes
+  through Anvil and the commands it starts in a terminal are each matched like a call of Anvil's
+  own, a `deny` rule refuses them in any mode, and the refusal the agent sees names the rule.
 - **OS sandbox** (`packages/sandbox`) — the permission gate decides which calls may happen; this
   decides what a command that was allowed can still reach. `--sandbox auto` (or `"sandbox"` in
   `.anvil/config.json`) wraps the shell the `bash` tool spawns in Seatbelt through `sandbox-exec` on
@@ -482,6 +484,12 @@ crosses segments (`**/` also matches nothing, so `**/.env` covers `.env` as well
 `config/.env`), and backslashes in a path count as `/`. The first matching rule wins, so order the
 strict ones first. A rule that names a field the call does not carry — a `command` on a `write` —
 never matches, and a call no rule names is left to the permission mode.
+
+A run that delegates to an outside agent hands it the same rules. A permission the agent asks for
+is matched under the tool it names, a file it writes through Anvil is a `write` of that path, and a
+command it starts in a terminal is a `bash` whose `command` is the whole line it runs, so
+`{ "tool": "bash", "command": "git push*", "effect": "ask" }` stops that agent's push for a human
+too. The delegation report and the agent's own session both name the rule that refused a call.
 
 ## Write a command
 

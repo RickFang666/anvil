@@ -81,6 +81,7 @@ export async function recordOutsideRun(input: OutsideRecordInput): Promise<Outsi
 				effect: permission.effect,
 				mode: input.mode,
 				reason: "the run that delegated refused it",
+				...(permission.rule === undefined ? {} : { rule: permission.rule }),
 			});
 		},
 	});

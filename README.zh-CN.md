@@ -274,7 +274,8 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   字段都吻合的第一条规则说了算——`deny` 规则即使在 `full-access` 下也拒绝，`ask` 规则即使在那里也要停下来问
   人，`allow` 规则只是跳过模式本会问的那一问，所以它永远无法放宽模式。拒绝时会把规则说给模型听
   （`refused by a rule that forbids tool "write", path "**/.env"`），`policy.denied` 事件也带上它，委派出去的
-  子运行继承发起它的运行的规则。规则只管 Anvil 自己的工具；外部 agent 的调用只由运行所处的模式回答。
+  子运行继承发起它的运行的规则。规则同样回答外部 agent 的调用：它请求的权限、它经 Anvil 写入的文件、它在终端
+  里启动的命令，都按 Anvil 自己的调用来匹配，`deny` 规则在任何模式下都拒绝，agent 看到的拒绝会指名是哪条规则。
 - **操作系统沙箱**（`packages/sandbox`）—— 审批闸门决定哪些调用可以发生，沙箱决定被放行的命令还能碰到什么。
   `--sandbox auto`（或 `.anvil/config.json` 里的 `"sandbox"`）会把 `bash` 工具启动的 shell 包进 macOS 上经
   `sandbox-exec` 的 Seatbelt，或 Linux 上的 bubblewrap：除本次运行可写的路径外，整个文件系统只读；除非权限模式是
@@ -373,6 +374,11 @@ export default {
 一个字符；`path` 里 `*` 与 `?` 不跨目录层级，`**` 才跨层级（`**/` 也可以匹配空，所以 `**/.env` 既覆盖 `.env`
 也覆盖 `config/.env`），路径里的反斜杠按 `/` 算。第一条命中的规则生效，所以把最严格的写在前面。规则点了调用
 没带的字段（比如给 `write` 点 `command`）就永远不命中；没有任何规则点名的调用，仍由权限模式决定。
+
+把任务委派给外部 agent 时，同一份规则也会交给它：agent 请求的权限按它点名的工具来匹配，它经 Anvil 写入的文件
+算作对该路径的一次 `write`，它在终端里启动的命令算作一次 `bash`，其 `command` 是它执行的整条命令行——所以
+`{ "tool": "bash", "command": "git push*", "effect": "ask" }` 也会让那个 agent 的 push 停下来问人。委派报告与
+agent 自己的会话都会指名是哪条规则拒绝了调用。
 
 ## 写一个命令
 

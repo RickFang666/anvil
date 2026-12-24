@@ -7,10 +7,10 @@
 
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { isAbsolute, resolve } from "node:path";
-import type { Approver, PermissionMode } from "@anvil/policy";
+import type { Approver, PermissionMode, PolicyRule } from "@anvil/policy";
 import type { OutsidePermission } from "./client.ts";
 import { AcpError, errorText, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND } from "./connection.ts";
-import { disposition } from "./permissions.ts";
+import { decide } from "./permissions.ts";
 import { recordOf } from "./record.ts";
 import { spawnProgram } from "./spawn.ts";
 
@@ -34,6 +34,8 @@ export interface TerminalHostOptions {
 	mode: PermissionMode;
 	/** Asked when the mode does not allow a command on its own. Without one such a command is refused. */
 	approve?: Approver;
+	/** Rules of the run that delegated, tried in order. A rule's `command` matches the whole line. */
+	rules?: readonly PolicyRule[];
 	/** False in read-only mode: the client offers no terminal at all. */
 	enabled: boolean;
 	onPermission: (permission: OutsidePermission) => void;
@@ -76,16 +78,17 @@ export function createTerminalHost(options: TerminalHostOptions): TerminalHost {
 				? Math.floor(params.outputByteLimit)
 				: DEFAULT_OUTPUT_BYTE_LIMIT;
 
-		const verdict = disposition(options.mode, "execute");
-		let decision: "allow" | "deny" = verdict === "deny" ? "deny" : "allow";
-		if (verdict === "approve") {
-			const answer =
-				options.approve === undefined
-					? "deny"
-					: await options.approve({ tool: "bash", effect: "execute", mode: options.mode, params: { command, args, cwd } });
-			decision = answer === "allow" ? "allow" : "deny";
-		}
-		options.onPermission({ title: [command, ...args].join(" "), effect: "execute", decision });
+		const line = [command, ...args].join(" ");
+		const { decision, rule } = await decide({
+			mode: options.mode,
+			effect: "execute",
+			tool: "bash",
+			params: { command, args, cwd },
+			match: { command: line },
+			...(options.rules === undefined ? {} : { rules: options.rules }),
+			...(options.approve === undefined ? {} : { approve: options.approve }),
+		});
+		options.onPermission({ title: line, effect: "execute", decision, ...(rule === undefined ? {} : { rule }) });
 		if (decision === "deny") throw new AcpError(INVALID_REQUEST, "the run that delegated refused this command");
 
 		let child: ChildProcessWithoutNullStreams;

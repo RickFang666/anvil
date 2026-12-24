@@ -85,7 +85,10 @@ describe("outside agents over ACP", () => {
 		expect(result.toolCalls).toEqual([
 			{ id: "call-1", title: "Edit outside.txt", kind: "edit", status: "completed" },
 		]);
-		expect(result.permissions).toEqual([{ title: "Edit outside.txt", effect: "write", decision: "allow" }]);
+		expect(result.permissions).toEqual([
+			{ title: "Edit outside.txt", effect: "write", decision: "allow" },
+			{ title: `Write ${join(cwd, "outside.txt")}`, effect: "write", decision: "allow" },
+		]);
 		expect(await readFile(join(cwd, "outside.txt"), "utf8")).toBe("written by the outside agent");
 	}, 30_000);
 
@@ -105,7 +108,7 @@ describe("outside agents over ACP", () => {
 
 		expect(result.error).toBeUndefined();
 		expect(calls).toEqual(["call-1 Edit outside.txt pending", "call-1 completed"]);
-		expect(permissions).toEqual(["Edit outside.txt allow"]);
+		expect(permissions).toEqual(["Edit outside.txt allow", `Write ${join(cwd, "outside.txt")} allow`]);
 	}, 30_000);
 
 	it("refuses a write in read-only mode, even when the agent asks for no permission", async () => {
@@ -178,7 +181,10 @@ describe("outside agents over ACP", () => {
 	it("allows reads and refuses commands in auto-edit mode", async () => {
 		const cwd = await workspace();
 		const read = await prompt(cwd, "auto-edit", { FAKE_ACP_KIND: "read" });
-		expect(read.permissions).toEqual([{ title: "Edit outside.txt", effect: "read", decision: "allow" }]);
+		expect(read.permissions).toEqual([
+			{ title: "Edit outside.txt", effect: "read", decision: "allow" },
+			{ title: `Write ${join(cwd, "outside.txt")}`, effect: "write", decision: "allow" },
+		]);
 
 		const execute = await prompt(cwd, "auto-edit", { FAKE_ACP_KIND: "execute" });
 		expect(execute.permissions).toEqual([{ title: "Edit outside.txt", effect: "execute", decision: "deny" }]);
@@ -199,6 +205,7 @@ describe("outside agents over ACP", () => {
 		expect(result.error).toBeUndefined();
 		expect(result.text).toBe('hello world[outerr|false|{"exitCode":3}]');
 		expect(result.permissions).toEqual([
+			{ title: `Write ${join(cwd, "outside.txt")}`, effect: "write", decision: "allow" },
 			{ title: expect.stringContaining("-e"), effect: "execute", decision: "allow" },
 		]);
 	}, 30_000);
@@ -325,6 +332,111 @@ describe("outside agents over ACP", () => {
 
 		expect(result.stopReason).toBe("cancelled");
 		expect(result.error).toContain("closed the connection");
+	}, 30_000);
+});
+
+describe("an outside agent under the run's rules", () => {
+	it("lets a deny rule refuse a permission the mode would grant", async () => {
+		const cwd = await workspace();
+		const result = await promptOutsideAgent({
+			agent: fakeAgent(),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "full-access",
+			rules: [{ path: "**/outside.txt", effect: "deny" }],
+		});
+
+		expect(result.text).toBe("hello no write");
+		expect(existsSync(join(cwd, "outside.txt"))).toBe(false);
+		expect(result.permissions).toEqual([
+			{ title: "Edit outside.txt", effect: "write", decision: "deny", rule: 'path "**/outside.txt"' },
+		]);
+	}, 30_000);
+
+	it("lets a deny rule refuse the write the agent makes through the client", async () => {
+		const cwd = await workspace();
+		const result = await promptOutsideAgent({
+			agent: fakeAgent({ FAKE_ACP_SKIP_PERMISSION: "1" }),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "full-access",
+			rules: [{ tool: "write", path: "**/outside.txt", effect: "deny" }],
+		});
+
+		expect(result.text).toBe("hello no write");
+		expect(existsSync(join(cwd, "outside.txt"))).toBe(false);
+		expect(result.permissions).toEqual([
+			{
+				title: `Write ${join(cwd, "outside.txt")}`,
+				effect: "write",
+				decision: "deny",
+				rule: 'tool "write", path "**/outside.txt"',
+			},
+		]);
+	}, 30_000);
+
+	it("lets an ask rule stop a full-access run for the approver", async () => {
+		const cwd = await workspace();
+		const asked: ApprovalRequest[] = [];
+		const result = await promptOutsideAgent({
+			agent: fakeAgent(),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "full-access",
+			rules: [{ tool: "edit", effect: "ask" }],
+			approve: (request) => {
+				asked.push(request);
+				return "deny";
+			},
+		});
+
+		expect(result.text).toBe("hello no write");
+		expect(asked.map((request) => request.tool)).toEqual(["edit"]);
+		expect(result.permissions).toEqual([
+			{ title: "Edit outside.txt", effect: "write", decision: "deny", rule: 'tool "edit"' },
+		]);
+	}, 30_000);
+
+	it("lets an allow rule skip the question an approval-required run would ask", async () => {
+		const cwd = await workspace();
+		const asked: ApprovalRequest[] = [];
+		const result = await promptOutsideAgent({
+			agent: fakeAgent(),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "approval-required",
+			rules: [{ path: "**/outside.txt", effect: "allow" }],
+			approve: (request) => {
+				asked.push(request);
+				return "deny";
+			},
+		});
+
+		expect(await readFile(join(cwd, "outside.txt"), "utf8")).toBe("written by the outside agent");
+		expect(asked).toEqual([]);
+		expect(result.permissions.map((permission) => permission.decision)).toEqual(["allow", "allow"]);
+	}, 30_000);
+
+	it("matches a rule's command against the whole line of a terminal", async () => {
+		const cwd = await workspace();
+		const result = await promptOutsideAgent({
+			agent: fakeAgent({
+				FAKE_ACP_SKIP_PERMISSION: "1",
+				FAKE_ACP_TERMINAL: "process.stdout.write('hi')",
+			}),
+			cwd,
+			prompt: "edit outside.txt",
+			mode: "full-access",
+			rules: [{ tool: "bash", command: "*-e*", effect: "deny" }],
+		});
+
+		expect(result.text).toContain("terminal failed: the run that delegated refused this command");
+		expect(result.permissions).toContainEqual({
+			title: expect.stringContaining("-e"),
+			effect: "execute",
+			decision: "deny",
+			rule: 'tool "bash", command "*-e*"',
+		});
 	}, 30_000);
 });
 
@@ -462,6 +574,39 @@ describe("a run that delegates to an outside agent", () => {
 		expect(exported.events.at(-1)).toMatchObject({ type: "run.finished", stopReason: "end_turn" });
 		// The report the parent run reads names the record.
 		expect(await readFile(result.sessionFile, "utf8")).toContain("session: ");
+		await removeWorktree(repo, worktree?.name ?? "", { discard: true });
+	}, 60_000);
+
+	it("holds the agent it delegates to to the run's rules", async () => {
+		const repo = await repository();
+		const gatewayUrl = await startGateway((turns) => (turns > 1 ? textStream("done") : delegateStream()));
+
+		const result = await runPrompt({
+			cwd: repo,
+			prompt: "let the outside agent write a file",
+			gatewayUrl,
+			model: "mock-anthropic",
+			memory: false,
+			skills: false,
+			extensions: false,
+			codemode: false,
+			deferTools: false,
+			mcp: false,
+			checkpoints: false,
+			agents: { fake: { command: process.execPath, args: [AGENT], description: "a stand-in agent" } },
+			rules: [{ path: "**/outside.txt", effect: "deny" }],
+		});
+
+		expect(result.error).toBeUndefined();
+		const [worktree] = await listWorktrees(repo);
+		expect(existsSync(join(worktree?.path ?? "", "outside.txt"))).toBe(false);
+		expect(await readFile(result.sessionFile, "utf8")).toContain("refused: Edit outside.txt (write) by a rule: path ");
+
+		const record = (await listSessions(join(repo, ".anvil", "sessions"))).find((session) => session.model.provider === "acp");
+		const exported = await loadExport(record?.file ?? "");
+		expect(exported.events.filter((event) => event.type === "policy.denied")).toEqual([
+			expect.objectContaining({ tool: "Edit outside.txt", effect: "write", rule: 'path "**/outside.txt"' }),
+		]);
 		await removeWorktree(repo, worktree?.name ?? "", { discard: true });
 	}, 60_000);
 });

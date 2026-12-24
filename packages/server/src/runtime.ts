@@ -622,6 +622,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 											prompt: input.prompt,
 											mode: permissionMode,
 											...(approve === undefined ? {} : { approve }),
+											...(options.rules === undefined ? {} : { rules: options.rules }),
 											...(input.signal === undefined ? {} : { signal: input.signal }),
 											...(input.onTextDelta === undefined ? {} : { onTextDelta: input.onTextDelta }),
 											...callbacks,

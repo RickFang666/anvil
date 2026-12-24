@@ -168,7 +168,10 @@ rule whose every named field fits the call decides — a `deny` rule refuses eve
 `ask` rule stops for a human even there, and an `allow` rule only skips the question the mode would
 ask, so no rule can widen a mode. A refusal names the rule it came from, `policy.denied` carries it,
 a delegation inherits the rules of the run that started it, and a call no rule names is left to the
-mode. Rules cover Anvil's own tools; an outside agent's calls are answered by the mode alone.
+mode. The rules answer an outside agent's calls as well: a permission it asks for, a file it writes
+through Anvil and a command it starts in a terminal are each matched like a call of Anvil's own — a
+terminal command is matched against the whole line it runs — so a `deny` rule refuses them in any
+mode, and the delegation report and the agent's own session name the rule that refused the call.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

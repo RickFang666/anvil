@@ -41,7 +41,7 @@ export interface SubRunResult {
 	/** What an outside agent reported doing; the built-in kernel's work is in its session file. */
 	toolCalls?: { title: string; status: string }[];
 	/** The permissions an outside agent asked for, and how they were answered. */
-	permissions?: { title: string; effect: string; decision: "allow" | "deny" }[];
+	permissions?: { title: string; effect: string; decision: "allow" | "deny"; rule?: string }[];
 	error?: string;
 }
 
@@ -289,7 +289,10 @@ function createDelegateTool(options: OrchestrationOptions): AgentTool<typeof del
 					? []
 					: result.permissions
 							.filter((permission) => permission.decision === "deny")
-							.map((permission) => `refused: ${permission.title} (${permission.effect})`)),
+							.map(
+								(permission) =>
+									`refused: ${permission.title} (${permission.effect})${permission.rule === undefined ? "" : ` by a rule: ${permission.rule}`}`,
+							)),
 			].join("\n");
 			if (result.error !== undefined) {
 				const who = agentName === undefined ? "The sub-agent" : `The outside agent "${agentName}"`;
