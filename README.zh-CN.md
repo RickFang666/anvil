@@ -39,6 +39,9 @@ prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日�
   配置、模型通路、git 与 MCP。
 - **故障转移** —— 某个账户返回可重试状态（429、5xx）时，自动切到服务同一模型的下一个账户；响应头带上
   `x-anvil-account` 与 `x-anvil-route-reason`。
+- **用量**（`packages/gateway/src/usage.ts`）—— 每一次上游尝试都按账户与模型记账：尝试次数、已转发的
+  请求、失败次数，以及响应报告的输入、输出与缓存 token。`GET /usage` 返回网关启动以来的账本，
+  `anvil usage` 把它打成表格（`--json` 输出同一份结构化数据）。账本只在内存里：重启即清零。
 - **重试**（`packages/llm/src/retry.ts`）—— 所有账户都试过之后，客户端会把请求再发一次：限流（`429`）、
   请求超时（`408`）与服务端错误（`5xx`）默认重试两次，退避逐次翻倍，并遵守 `retry-after` 与
   `retry-after-ms`。服务端要求等待超过一分钟时不会傻等；传输失败同样重试，除非请求已被取消；被服务商
@@ -194,6 +197,9 @@ pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts then read it back"
 node scripts/assert-session.mjs .tmp-m0
 
+# 网关在这些请求上花了多少，按账户与模型分列
+pnpm anvil usage
+
 # 只读运行：能看不能改，写入会被拒绝，磁盘上不会留下文件
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
 
@@ -275,10 +281,10 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
 | `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
-| `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门。 |
+| `@anvil/gateway` | 账户、路由、故障转移、协议转换、模型切换闸门与用量账本。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil events`、`anvil export`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil events`、`anvil export`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 参与贡献
 

@@ -49,6 +49,11 @@ delegation, permission modes and MCP in both directions.
   model access, git and MCP one item at a time.
 - **Failover** — a request that gets a retryable status (429, 5xx) from one account moves to the next
   account serving the same model; the response carries `x-anvil-account` and `x-anvil-route-reason`.
+- **Usage** (`packages/gateway/src/usage.ts`) — every upstream attempt is counted per account and
+  model: attempts, forwarded requests, failures, and the input, output and cache tokens the response
+  reported. `GET /usage` returns the ledger since the gateway started, and `anvil usage` prints it as
+  a table (`--json` for the same snapshot as data). The ledger lives in memory: a restart starts it
+  again.
 - **Retries** (`packages/llm/src/retry.ts`) — once every account has been tried, the client sends the
   request again: a rate limit (`429`), a request timeout (`408`) or a server error (`5xx`) is retried
   twice by default, with a backoff that doubles and honours `retry-after` and `retry-after-ms`. A
@@ -233,6 +238,9 @@ pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts then read it back"
 node scripts/assert-session.mjs .tmp-m0
 
+# what the gateway spent on those requests, per account and model
+pnpm anvil usage
+
 # a run that may look but not touch: the write is refused and nothing lands on disk
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
 
@@ -314,10 +322,10 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
 | `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, and the doctor checks. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
-| `@anvil/gateway` | Accounts, routing, failover, protocol translation, and the model-switch gate. |
+| `@anvil/gateway` | Accounts, routing, failover, protocol translation, the model-switch gate, and the usage ledger. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil events`, `anvil export`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil events`, `anvil export`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Contributing
 

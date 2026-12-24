@@ -1,6 +1,7 @@
 /**
- * What the gateway remembers between requests: which model each session is on, and the model-switch
- * gates waiting for a client's approval. In memory only; a restart forgets both.
+ * What the gateway remembers between requests: which model each session is on, the model-switch
+ * gates waiting for a client's approval, and what each account has spent. In memory only; a restart
+ * forgets all three.
  */
 
 import {
@@ -9,6 +10,7 @@ import {
 	type ModelRef,
 	type ModelSwitchGate,
 } from "@anvil/protocol";
+import { UsageLedger } from "./usage.ts";
 
 /** Cut text to a byte budget without splitting a UTF-8 sequence. */
 function boundBytes(text: string, maxBytes: number): string {
@@ -23,6 +25,8 @@ export class GatewayState {
 	#sessions = new Map<string, ModelRef>();
 	#gates = new Map<string, { sessionId: string; to: ModelRef }>();
 	#gateCounter = 0;
+	/** Every upstream attempt since the gateway started. */
+	readonly usage = new UsageLedger();
 
 	session(sessionId: string): ModelRef | undefined {
 		return this.#sessions.get(sessionId);

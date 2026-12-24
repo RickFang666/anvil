@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
-import { defaultAccounts, startGateway } from "@anvil/gateway";
+import { defaultAccounts, startGateway, type UsageSnapshot } from "@anvil/gateway";
 import { isWireProtocol, PROVIDER_PRESETS, providerPreset } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
@@ -21,6 +21,7 @@ const USAGE = `anvil - agent kernel with a protocol-translating model gateway
 
 Usage:
   anvil gateway [--port 8787] [--host 127.0.0.1] [--upstream http://127.0.0.1:8799]
+  anvil usage [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--json]
   anvil run --cwd <dir> --prompt "<text>" [--gateway http://127.0.0.1:8787] [--provider <id>]
               [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions|openai-responses]
               [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
@@ -402,6 +403,42 @@ async function undoCommand(flags: Record<string, string>): Promise<void> {
 	);
 }
 
+/** What the gateway has spent since it started: every upstream attempt, per account and model. */
+async function usageCommand(flags: Record<string, string>): Promise<void> {
+	const { config } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
+	const gatewayUrl = (flags.gateway ?? config.gatewayUrl ?? "http://127.0.0.1:8787").replace(/\/+$/, "");
+	let snapshot: UsageSnapshot;
+	try {
+		const response = await fetch(`${gatewayUrl}/usage`);
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		snapshot = (await response.json()) as UsageSnapshot;
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		throw new Error(`no usage from ${gatewayUrl}: ${reason}; start one with \`anvil gateway\``);
+	}
+	if (flags.json === "true") {
+		console.log(JSON.stringify(snapshot, null, 2));
+		return;
+	}
+	const since = new Date(snapshot.since).toISOString();
+	if (snapshot.entries.length === 0) {
+		console.log(`no requests through ${gatewayUrl} since ${since}`);
+		return;
+	}
+	console.log(
+		`${"account".padEnd(10, " ")} ${"provider".padEnd(16, " ")} ${"model".padEnd(16, " ")} ${"requests".padStart(8, " ")} ${"failures".padStart(8, " ")} ${"in".padStart(9, " ")} ${"out".padStart(9, " ")} ${"cache r".padStart(9, " ")} ${"cache w".padStart(9, " ")} ${"total".padStart(9, " ")}`,
+	);
+	for (const entry of snapshot.entries) {
+		console.log(
+			`${entry.accountId.padEnd(10, " ")} ${entry.provider.padEnd(16, " ")} ${entry.model.padEnd(16, " ")} ${String(entry.requests).padStart(8, " ")} ${String(entry.failures).padStart(8, " ")} ${String(entry.inputTokens).padStart(9, " ")} ${String(entry.outputTokens).padStart(9, " ")} ${String(entry.cacheReadTokens).padStart(9, " ")} ${String(entry.cacheWriteTokens).padStart(9, " ")} ${String(entry.totalTokens).padStart(9, " ")}`,
+		);
+	}
+	const { totals } = snapshot;
+	console.log(
+		`\n${totals.requests} request(s), ${totals.failures} failure(s), ${totals.totalTokens} tokens (in ${totals.inputTokens}, out ${totals.outputTokens}, cache read ${totals.cacheReadTokens}, cache write ${totals.cacheWriteTokens}) since ${since}`,
+	);
+}
+
 /** The local web UI: one page in front of the same runs `anvil run` starts. */
 async function ui(flags: Record<string, string>): Promise<void> {
 	const port = Number(flags.port ?? "8788");
@@ -562,6 +599,8 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	process.exitCode = command === undefined ? 1 : 0;
 } else if (command === "gateway") {
 	await gateway(flags);
+} else if (command === "usage") {
+	await usageCommand(flags);
 } else if (command === "run") {
 	await run(flags);
 } else if (command === "chat") {

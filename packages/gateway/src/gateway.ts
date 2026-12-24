@@ -1,7 +1,7 @@
 /**
  * The gateway: one HTTP surface that speaks both client protocols, routes each request to an upstream
- * account in that account's own protocol, fails over between accounts, and refuses cross-provider
- * model switches until a client approves the gate.
+ * account in that account's own protocol, fails over between accounts, refuses cross-provider model
+ * switches until a client approves the gate, and counts what every attempt spent.
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -13,6 +13,7 @@ import {
 	type CanonicalRequest,
 	type CanonicalResponse,
 	type CanonicalStreamEvent,
+	type CanonicalUsage,
 } from "@anvil/llm";
 import type { ModelRef, ModelSwitchGate, RouteDecision, WireProtocol } from "@anvil/protocol";
 import type { GatewayAccount } from "./accounts.ts";
@@ -107,6 +108,7 @@ async function pipeStream(
 	upstream: Response,
 	upstreamProtocol: WireProtocol,
 	clientProtocol: WireProtocol,
+	onUsage?: (usage: CanonicalUsage) => void,
 ): Promise<void> {
 	res.writeHead(200, {
 		"content-type": "text/event-stream",
@@ -120,6 +122,7 @@ async function pipeStream(
 	const decoder = wireAdapter(upstreamProtocol).createDecoder();
 	const encoder = wireAdapter(clientProtocol).createEncoder();
 	const write = (event: CanonicalStreamEvent): void => {
+		if (event.type === "usage") onUsage?.(event.usage);
 		if (res.writableEnded) return;
 		const frame = encoder.encode(event);
 		if (frame.length > 0) res.write(frame);
@@ -136,20 +139,21 @@ async function pipeJson(
 	upstream: Response,
 	upstreamProtocol: WireProtocol,
 	clientProtocol: WireProtocol,
-): Promise<void> {
+): Promise<CanonicalUsage | undefined> {
 	const text = await upstream.text();
 	let canonical: CanonicalResponse;
 	try {
 		canonical = wireAdapter(upstreamProtocol).parseResponse(JSON.parse(text));
 	} catch {
 		protocolError(res, clientProtocol, 502, `upstream returned invalid JSON: ${text.slice(0, 500)}`);
-		return;
+		return undefined;
 	}
 	if (canonical.error !== undefined) {
 		protocolError(res, clientProtocol, 502, canonical.error);
-		return;
+		return undefined;
 	}
 	json(res, 200, wireAdapter(clientProtocol).buildResponse(canonical));
+	return canonical.usage;
 }
 
 export function createGatewayHandler(options: GatewayOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
@@ -167,6 +171,10 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 			}
 			if (req.method === "GET" && url.pathname === "/v1/models") {
 				json(res, 200, modelsPayload(accounts));
+				return;
+			}
+			if (req.method === "GET" && url.pathname === "/usage") {
+				json(res, 200, state.usage.snapshot());
 				return;
 			}
 			const clientProtocol: WireProtocol | undefined =
@@ -258,12 +266,14 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 						status: 502,
 						message: `upstream ${account.id} is unreachable: ${error instanceof Error ? error.message : String(error)}`,
 					};
+					state.usage.fail(account, canonical.model);
 					log(`failover from ${account.id}: ${lastError.message}`);
 					continue;
 				}
 				if (!upstream.ok) {
 					const text = await upstream.text().catch(() => "");
 					lastError = { status: upstream.status, message: text.slice(0, 2000) || upstream.statusText };
+					state.usage.fail(account, canonical.model);
 					log(`failover from ${account.id}: HTTP ${upstream.status}`);
 					if (RETRYABLE_STATUSES.has(upstream.status)) continue;
 					break;
@@ -275,9 +285,18 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				res.setHeader("x-anvil-account", decision.accountId);
 				res.setHeader("x-anvil-route-reason", decision.reason);
 				if (canonical.stream) {
-					await pipeStream(res, upstream, account.protocol, clientProtocol);
+					let usage: CanonicalUsage | undefined;
+					try {
+						await pipeStream(res, upstream, account.protocol, clientProtocol, (reported) => {
+							usage = reported;
+						});
+					} finally {
+						state.usage.succeed(account, canonical.model, usage);
+					}
 				} else {
-					await pipeJson(res, upstream, account.protocol, clientProtocol);
+					const usage = await pipeJson(res, upstream, account.protocol, clientProtocol);
+					if (usage === undefined) state.usage.fail(account, canonical.model);
+					else state.usage.succeed(account, canonical.model, usage);
 				}
 				return;
 			}
