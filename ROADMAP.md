@@ -23,20 +23,39 @@ changed, as a unified diff). [README.md](README.md) describes each of them.
 
 ## Next
 
-### 1. A published package on npm
+### 1. An ACP agent
+
+`anvil acp` speaks the Agent Client Protocol over stdio — `initialize`, `session/new`, `session/prompt`,
+`session/update`, `session/request_permission`, the file read and write methods and `session/cancel` — so
+editors that drive agents over ACP (Zed, JetBrains) can run Anvil against their own diff view and
+permission prompts instead of the terminal.
+
+### 2. More wire protocols
+
+The gateway already translates three client protocols; the adapter registry gains Gemini
+`generateContent` and Bedrock Converse on the upstream side, so those endpoints work without a
+translation proxy in between.
+
+### 3. A published package on npm
 
 Turn the workspace into packages that can be installed on their own: `@anvil/gateway`, `@anvil/server`,
 `@anvil/llm` and `@anvil/session` as libraries, with the CLI on top of them, so the gateway and the
 kernel can be used outside this repository.
 
-### 2. A full web UI
+### 4. A full web UI
 
 React and Vite in place of the single page `anvil ui` serves today: a file tree, a diff view, a
 terminal and cost charts, on the same JSON API and the same run stream.
 
 ## Later
 
+- An OS-level sandbox for the workspace tools: Seatbelt on macOS, bubblewrap on Linux, a Windows
+  sandbox, with the permission modes deciding which commands may leave it.
+- Pooling of keys and subscriptions across accounts, the way a routing gateway does, on top of the
+  usage ledger that already exists.
 - Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.
+- A built-in price table, once a provider publishes prices in a form that can be read and checked
+  instead of copied by hand.
 
 ## Before the first public push
 
