@@ -50,7 +50,7 @@ import {
 	type Usage,
 } from "@anvil/llm";
 import { connectMcpServer, loadMcpConfig, type McpClient, type McpServerConfig, mcpPromptTools, mcpResourceTools, mcpTools } from "@anvil/mcp";
-import { createLspTool, LspPool, type LspServerConfig } from "@anvil/lsp";
+import { createLspTool, LspPool, withDiagnostics, type LspServerConfig } from "@anvil/lsp";
 import { createRememberTool, loadMemory, type LoadMemoryOptions } from "@anvil/memory";
 import {
 	type Approver,
@@ -189,7 +189,7 @@ export interface RunOptions {
 	/** MCP servers whose tools join the run. Default: the user's and the project's `.anvil/mcp.json`. */
 	mcp?: boolean | { servers?: McpServerConfig[] };
 	/** Language servers a run may ask for diagnostics, by name. Default: none, and so no tool. */
-	lsp?: false | { servers: Record<string, LspServerConfig> };
+	lsp?: false | { servers: Record<string, LspServerConfig>; follow?: boolean };
 	/** Permission mode of this run. Default: `ANVIL_PERMISSION_MODE`, else `full-access`. */
 	permissionMode?: PermissionMode;
 	/** Widest mode this run may use. Default: `ANVIL_PERMISSION_CEILING`, else `full-access`. */
@@ -475,12 +475,21 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	}
 
 	// A host that owns the files keeps them off this machine, where no language server can read them.
-	const lspServers = options.lsp ? options.lsp.servers : {};
+	const lspOptions = options.lsp === undefined || options.lsp === false ? undefined : options.lsp;
+	const lspServers = lspOptions?.servers ?? {};
 	const lspPool =
 		options.host === undefined && Object.keys(lspServers).length > 0
 			? new LspPool({ cwd: options.cwd, servers: lspServers })
 			: undefined;
 	if (lspPool !== undefined) tools.push(createLspTool(lspPool));
+
+	// A write or an edit comes back with what the servers say about the file it left behind, so the
+	// model reads a type error in the turn that caused it.
+	if (lspPool !== undefined && lspOptions?.follow !== false) {
+		for (const [index, tool] of tools.entries()) {
+			if (tool.name === "write" || tool.name === "edit") tools[index] = withDiagnostics(tool, lspPool);
+		}
+	}
 
 	// A question needs someone to answer it, so a run with nobody to ask offers no tool to ask with.
 	if (options.ask !== false && ask !== undefined) {

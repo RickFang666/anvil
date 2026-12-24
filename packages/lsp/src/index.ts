@@ -1,4 +1,5 @@
 export { LspClient, startLspServer, type LspClientOptions, type LspServerInfo } from "./client.ts";
+export { withDiagnostics } from "./follow.ts";
 export { LspPool, type LspDiagnosticsResult, type LspPoolOptions, type LspServerAnswer } from "./pool.ts";
 export { probeLspServer, type LspProbe, type ProbeLspServerInput } from "./probe.ts";
 export {

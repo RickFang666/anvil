@@ -176,7 +176,10 @@ A run can now ask a language server what is wrong with a file: `lsp` in `.anvil/
 the servers a project has and how to start them, the `lsp_diagnostics` tool opens one file in the
 servers whose `extensions` cover it and reports what they publish, asking counts as a read so a
 `read-only` run may check its own edits, a server is started only when a file needs it and stopped
-when the run ends, and `anvil lsp` proves which of them answer a handshake.
+when the run ends, and `anvil lsp` proves which of them answer a handshake. A `write` or an `edit`
+comes back with the same verdict appended, so the model reads a type error in the turn that caused
+it; a clean file, a file no server handles and a server that cannot be asked add nothing, and
+`--no-lsp-follow` leaves the tools as they were.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

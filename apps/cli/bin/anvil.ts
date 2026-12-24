@@ -74,7 +74,7 @@ Usage:
               [--title <text>] [--no-events] [--no-memory] [--no-skills] [--no-extensions]
               [--no-codemode] [--no-todos] [--no-ask] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
               [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp] [--no-lsp]
-              [--no-checkpoints] [--budget-tokens <tokens>] [--budget-cost <usd>]
+              [--no-lsp-follow] [--no-checkpoints] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
@@ -97,7 +97,7 @@ Usage:
               [--resume <id|file>] [--title <text>] [--no-events] [--no-memory] [--no-skills]
               [--no-extensions] [--no-codemode] [--no-todos] [--no-ask] [--no-compaction] [--context-window <tokens>]
               [--keep-recent <tokens>] [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long]
-              [--no-delegate] [--no-mcp] [--no-lsp] [--budget-tokens <tokens>] [--budget-cost <usd>]
+              [--no-delegate] [--no-mcp] [--no-lsp] [--no-lsp-follow] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
@@ -458,7 +458,10 @@ async function runOptionsOf(
 		...(hooks === undefined ? {} : { hooks }),
 		...(config.rules === undefined ? {} : { rules: config.rules }),
 		...(config.agents === undefined ? {} : { agents: config.agents }),
-		lsp: flags["no-lsp"] === "true" || config.lsp === undefined ? false : { servers: config.lsp },
+		lsp:
+			flags["no-lsp"] === "true" || config.lsp === undefined
+				? false
+				: { servers: config.lsp, ...(flags["no-lsp-follow"] === "true" ? { follow: false } : {}) },
 	};
 }
 

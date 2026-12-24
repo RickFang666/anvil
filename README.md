@@ -275,7 +275,10 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   about a file. `lsp` in `.anvil/config.json` maps a name to the program that starts a server on
   stdio (`command`, `args`, `env` and the `extensions` it answers for), and the `lsp_diagnostics`
   tool opens one file in the servers that handle it, waits for what they publish and closes it
-  again — so nothing on disk changes and asking counts as a read, which a `read-only` run may do. A
+  again — so nothing on disk changes and asking counts as a read, which a `read-only` run may do.
+  A `write` or an `edit` comes back with the same verdict appended to its answer, so the model
+  reads a type error in the turn that caused it; a clean file, a file no server handles and a server
+  that cannot be asked add nothing at all, and `--no-lsp-follow` leaves the tools as they were. A
   server starts the first time a file needs it and is stopped when the run ends, a path outside the
   workspace or a file that cannot be read is refused by name, a server that cannot start or never
   publishes is reported as a failure the model can read while the others still answer, and a file no
@@ -574,6 +577,20 @@ Each entry is a program that speaks the Language Server Protocol on stdio. A ser
 `extensions` is asked only about those files; one that names none is asked about every file and
 decides for itself what it can say. `anvil lsp` handshakes with each one and prints `ok <name>
 <version>` or why it failed, and exits non-zero when a server does not answer.
+
+In a run, `lsp_diagnostics` asks about a file on demand, and every `write` and `edit` comes back
+with what the servers found in the file it left behind:
+
+```
+Overwrote src/parser.ts (412 bytes).
+The language servers report problems in src/parser.ts:
+typescript: 1 error
+src/parser.ts:12:7: error: Type 'string' is not assignable to type 'number' [2322] (ts)
+```
+
+Nothing is added when the file is clean, when no server handles it or when a server could not be
+asked — those are left for `lsp_diagnostics` to spell out — and `--no-lsp-follow` turns the
+automatic note off.
 
 ## Hand a task to another agent
 

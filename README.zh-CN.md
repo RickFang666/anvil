@@ -210,7 +210,9 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
 - **语言服务器**（`packages/lsp`）—— 一次运行可以问项目自己的语言服务器：这个文件有什么问题。
   `.anvil/config.json` 的 `lsp` 把一个名字映射到在 stdio 上启动服务器的程序（`command`、`args`、`env`，
   以及它负责的 `extensions`），`lsp_diagnostics` 工具把一个文件在管它的那些服务器里打开，等它们发布诊断
-  再关掉——磁盘上什么都不会变，而且提问算“读”，所以 `read-only` 的运行也可以问。服务器在第一次有文件
+  再关掉——磁盘上什么都不会变，而且提问算“读”，所以 `read-only` 的运行也可以问。`write` 或 `edit` 的
+  结果后面会附上同一份诊断，模型在造成问题的那一轮就能读到类型错误；文件干净、没有服务器管、或者服务器
+  问不了时什么都不加，`--no-lsp-follow` 则让这两个工具保持原样。服务器在第一次有文件
   需要它时才启动，运行结束就停掉；工作区之外的路径与读不出来的文件都会指名拒绝；起不来或一直不发布诊断
   的服务器会作为一条模型能读懂的失败写进结果，其余服务器照常回答；没有任何服务器管的文件只会得到一句
   `no configured language server handles <path>`。`anvil lsp [--json]` 与每个已配置的服务器握手并说明
@@ -456,6 +458,19 @@ Only report what is wrong. Do not change a file.
 每个条目都是一个在 stdio 上讲 Language Server Protocol 的程序。写了 `extensions` 的服务器只会被问
 这些文件；没写的会被问每一个文件，由它自己决定能说什么。`anvil lsp` 与每个服务器握手，打印
 `ok <名字> <版本>` 或失败原因，只要有服务器不应答，退出码就不是 0。
+
+在一次运行里，`lsp_diagnostics` 用来按需询问某个文件，而每次 `write` 与 `edit` 的结果后面都会附上
+服务器在它留下的文件里发现了什么：
+
+```
+Overwrote src/parser.ts (412 bytes).
+The language servers report problems in src/parser.ts:
+typescript: 1 error
+src/parser.ts:12:7: error: Type 'string' is not assignable to type 'number' [2322] (ts)
+```
+
+文件干净、没有服务器管它、或者服务器问不了时，什么都不会附加——这些留给 `lsp_diagnostics` 去说清楚；
+`--no-lsp-follow` 则关掉这份自动附带的诊断。
 
 ## 把任务交给另一个 agent
 

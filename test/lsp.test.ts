@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import type { AgentTool } from "@anvil/agent-core";
 import { parseConfig } from "@anvil/config";
 import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
 import {
@@ -17,6 +18,7 @@ import {
 	parseDiagnostics,
 	parseLspServers,
 	probeLspServer,
+	withDiagnostics,
 	type LspServerConfig,
 } from "@anvil/lsp";
 import { runPrompt } from "@anvil/server";
@@ -174,6 +176,56 @@ describe("the lsp_diagnostics tool", () => {
 	}, 30_000);
 });
 
+describe("a tool that changes a file", () => {
+	function writer(cwd: string, options: { fail?: boolean } = {}): AgentTool<any> {
+		return {
+			name: "write",
+			label: "Write",
+			description: "Write a file.",
+			parameters: { type: "object", properties: {} },
+			async execute(_toolCallId, params: { path?: string; content?: string }) {
+				if (options.fail === true) {
+					return { content: [{ type: "text", text: "could not write" }], details: {}, isError: true };
+				}
+				await writeFile(join(cwd, String(params.path)), String(params.content), "utf-8");
+				return { content: [{ type: "text", text: `wrote ${String(params.path)}` }], details: {} };
+			},
+		};
+	}
+
+	it("adds what the servers say about the file it left behind, and nothing when they are quiet", async () => {
+		const cwd = await workspace();
+		const tool = withDiagnostics(writer(cwd), pool(cwd, { fake: fakeServer() }));
+
+		const broken = await tool.execute("call", { path: "a.ts", content: "boom\n" });
+		expect(broken.isError).toBeUndefined();
+		expect(textOf(broken)).toContain("wrote a.ts");
+		expect(textOf(broken)).toContain("The language servers report problems in a.ts:");
+		expect(textOf(broken)).toContain("fake: 1 error");
+		expect(textOf(broken)).toContain("a.ts:1:1: error: fake error on line 1 [FAKE1] (fake)");
+
+		const clean = await tool.execute("call", { path: "b.ts", content: "const x = 1;\n" });
+		expect(textOf(clean)).toBe("wrote b.ts");
+		expect(clean.content).toHaveLength(1);
+	}, 30_000);
+
+	it("stays quiet when the call failed, when no server handles the file and when a server cannot be asked", async () => {
+		const cwd = await workspace();
+		const typescript = pool(cwd, { ts: { ...fakeServer(), extensions: [".ts"] } });
+		const broken = pool(cwd, { fake: fakeServer({ FAKE_LSP_CRASH: "1" }) }, 2_000);
+
+		expect(textOf(await withDiagnostics(writer(cwd, { fail: true }), typescript).execute("call", { path: "a.ts", content: "boom\n" }))).toBe(
+			"could not write",
+		);
+		expect(textOf(await withDiagnostics(writer(cwd), typescript).execute("call", { path: "a.py", content: "boom\n" }))).toBe(
+			"wrote a.py",
+		);
+		expect(textOf(await withDiagnostics(writer(cwd), broken).execute("call", { path: "a.ts", content: "boom\n" }))).toBe(
+			"wrote a.ts",
+		);
+	}, 30_000);
+});
+
 describe("checking a language server", () => {
 	it("reports what a server calls itself, and what a missing one gets wrong", async () => {
 		const cwd = await workspace();
@@ -295,6 +347,18 @@ function diagnosticsStream(): Response {
 	]);
 }
 
+/** One turn that writes a file the fake server complains about; every later turn answers with text. */
+function writeStream(): Response {
+	return sse([
+		'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_up","type":"message","role":"assistant","model":"mock-anthropic","content":[],"usage":{"input_tokens":10,"output_tokens":0}}}\n\n',
+		'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_up","name":"write","input":{}}}\n\n',
+		'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\\"path\\":\\"a.ts\\",\\"content\\":\\"boom\\n\\"}"}}\n\n',
+		'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+		'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":20}}\n\n',
+		'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+	]);
+}
+
 async function startGateway(reply: (turns: number) => Response, offered?: (tools: string[]) => void): Promise<string> {
 	const fetchFn: typeof globalThis.fetch = async (_input, init) => {
 		const body = JSON.parse(String(init?.body ?? "{}")) as {
@@ -387,6 +451,42 @@ describe("a run that asks a language server", () => {
 
 		expect(offered[0]).not.toContain("lsp_diagnostics");
 		expect(offered[1]).not.toContain("lsp_diagnostics");
+	}, 60_000);
+});
+
+describe("a run that edits a file", () => {
+	it("hands the model's own write back with what the language servers say, unless told not to", async () => {
+		const cwd = await workspace();
+		const gatewayUrl = await startGateway((turns) => (turns > 1 ? textStream("done") : writeStream()));
+		const run = (follow: boolean) =>
+			runPrompt({
+				cwd,
+				prompt: "write a.ts",
+				gatewayUrl,
+				model: "mock-anthropic",
+				memory: false,
+				skills: false,
+				extensions: false,
+				codemode: false,
+				deferTools: false,
+				mcp: false,
+				checkpoints: false,
+				permissionMode: "full-access",
+				lsp: { servers: { fake: fakeServer() }, follow },
+			});
+
+		const followed = await run(true);
+		expect(followed.error).toBeUndefined();
+		expect(followed.text).toBe("done");
+		const transcript = await readFile(followed.sessionFile, "utf-8");
+		expect(transcript).toContain("The language servers report problems in a.ts:");
+		expect(transcript).toContain("fake error on line 1");
+
+		const quiet = await run(false);
+		expect(quiet.error).toBeUndefined();
+		const quietTranscript = await readFile(quiet.sessionFile, "utf-8");
+		expect(quietTranscript).toContain("wrote a.ts");
+		expect(quietTranscript).not.toContain("The language servers report problems");
 	}, 60_000);
 });
 

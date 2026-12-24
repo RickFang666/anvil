@@ -7,7 +7,8 @@
 import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
 import { obj, opt, str } from "@anvil/schema";
 import type { LspDiagnosticsResult, LspPool } from "./pool.ts";
-import type { LspDiagnostic, LspSeverity } from "./protocol.ts";
+import type { LspDiagnostic } from "./protocol.ts";
+import { diagnosticLine, tally } from "./render.ts";
 
 /** Diagnostics one answer spells out; the rest are counted. */
 const REPORTED = 200;
@@ -33,7 +34,8 @@ export function createLspTool(pool: LspPool): ReadOnlyTool {
 		effect: "read",
 		description:
 			"Ask the project's language servers what is wrong with a file: type errors, unresolved names and the rest, " +
-			"as the compiler sees them. Ask after an edit to check the change before running anything. " +
+			"as the compiler sees them. A file this run has just written or edited already comes back with what they say; " +
+			"ask here about a file nothing has reported on yet. " +
 			"Only the servers the project configures are asked, and a file no server handles gets no answer.",
 		parameters,
 		async execute(_toolCallId, params) {
@@ -59,8 +61,8 @@ function render(result: LspDiagnosticsResult): AgentToolResult<LspToolDetails> {
 	const lines: string[] = [];
 	for (const server of result.servers) {
 		if (server.diagnostics.length === 0) continue;
-		lines.push(`${server.name}: ${count(server.diagnostics)}`);
-		for (const diagnostic of server.diagnostics.slice(0, REPORTED)) lines.push(line(result.path, diagnostic));
+		lines.push(`${server.name}: ${tally(server.diagnostics)}`);
+		for (const diagnostic of server.diagnostics.slice(0, REPORTED)) lines.push(diagnosticLine(result.path, diagnostic));
 		if (server.diagnostics.length > REPORTED) {
 			lines.push(`... and ${server.diagnostics.length - REPORTED} more`);
 		}
@@ -69,21 +71,6 @@ function render(result: LspDiagnosticsResult): AgentToolResult<LspToolDetails> {
 	for (const failure of result.failures) lines.push(`could not ask: ${failure}`);
 	const body = lines.join("\n");
 	return result.servers.length === 0 ? failed(body, details) : ok(body, details);
-}
-
-function count(diagnostics: readonly LspDiagnostic[]): string {
-	const tally = new Map<LspSeverity, number>();
-	for (const diagnostic of diagnostics) {
-		tally.set(diagnostic.severity, (tally.get(diagnostic.severity) ?? 0) + 1);
-	}
-	return [...tally.entries()].map(([severity, many]) => `${many} ${severity}${many === 1 ? "" : "s"}`).join(", ");
-}
-
-function line(path: string, diagnostic: LspDiagnostic): string {
-	const { line: row, character } = diagnostic.range.start;
-	const code = diagnostic.code === undefined ? "" : ` [${diagnostic.code}]`;
-	const source = diagnostic.source === undefined ? "" : ` (${diagnostic.source})`;
-	return `${path}:${row + 1}:${character + 1}: ${diagnostic.severity}: ${diagnostic.message}${code}${source}`;
 }
 
 function ok(body: string, details: LspToolDetails): AgentToolResult<LspToolDetails> {
