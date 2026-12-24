@@ -1,6 +1,12 @@
 import type { CanonicalProviderOptions } from "@anvil/llm";
 import type { UpstreamProtocol, WireAuth } from "@anvil/protocol";
 
+/** A command that prints a fresh key for an account on its standard output. */
+export interface TokenCommand {
+	command: string;
+	args: string[];
+}
+
 export interface GatewayAccount {
 	id: string;
 	provider: string;
@@ -22,6 +28,11 @@ export interface GatewayAccount {
 	weight?: number;
 	/** How many requests this account may carry at once before a pool looks elsewhere. Default: no limit. */
 	maxConcurrent?: number;
+	/**
+	 * A command that prints a fresh key for this account. The gateway runs it when the account starts
+	 * without a key, when an upstream refuses the key it has, and when `POST /pool/refresh` asks.
+	 */
+	tokenCommand?: TokenCommand;
 }
 
 /**

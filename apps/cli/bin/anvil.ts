@@ -19,7 +19,8 @@ import {
 	loadAccounts,
 	ROUTE_STRATEGIES,
 	startGateway,
-	type PoolSnapshot,
+	type PoolView,
+	type TokenRefresh,
 	type UsageSnapshot,
 } from "@anvil/gateway";
 import { isUpstreamProtocol, mergeProviderOptions, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions } from "@anvil/llm";
@@ -42,7 +43,7 @@ Usage:
               [--cwd <dir>] [--accounts <file>] [--usage-file <file>] [--no-usage-file]
               [--route order|round-robin|least-used|weighted] [--cooldown <seconds>]
   anvil usage [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--json]
-  anvil pool [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--json]
+  anvil pool [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--refresh] [--id <account>] [--json]
   anvil run --cwd <dir> --prompt "<text>" [--gateway http://127.0.0.1:8787] [--provider <id>]
               [--model mock-anthropic] [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat]
               [--session-dir <dir>] [--resume <id|file>] [--fork <id|file>] [--fork-entry <id>]
@@ -247,6 +248,8 @@ async function gateway(flags: Record<string, string>): Promise<void> {
 	console.log(`[gateway] listening on ${url}, upstream ${upstream}`);
 	console.log(`[gateway] accounts: ${accounts.map((account) => `${account.id} (${account.protocol})`).join(", ")}`);
 	console.log(`[gateway] pool: ${route ?? "order"}${cooldown === undefined ? "" : `, cooldown ${cooldown}s`}`);
+	const minting = accounts.filter((account) => account.tokenCommand !== undefined);
+	if (minting.length > 0) console.log(`[gateway] token commands: ${minting.map((account) => account.id).join(", ")}`);
 	console.log(`[gateway] usage ledger: ${usageFile ?? "in memory"}`);
 }
 
@@ -568,15 +571,38 @@ async function usageCommand(flags: Record<string, string>): Promise<void> {
 	);
 }
 
-/** What the gateway's pool looks like right now: who is carrying what, and who is benched. */
+/** What the gateway's pool looks like right now: who is carrying what, who is benched, and whose key was minted when. */
 async function poolCommand(flags: Record<string, string>): Promise<void> {
 	const { config } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
 	const gatewayUrl = (flags.gateway ?? config.gatewayUrl ?? "http://127.0.0.1:8787").replace(/\/+$/, "");
-	let snapshot: PoolSnapshot;
+	if (flags.refresh === "true") {
+		const query = flags.id === undefined ? "" : `?id=${encodeURIComponent(flags.id)}`;
+		let response: Response;
+		try {
+			response = await fetch(`${gatewayUrl}/pool/refresh${query}`, { method: "POST" });
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error);
+			throw new Error(`no pool from ${gatewayUrl}: ${reason}; start one with \`anvil gateway\``);
+		}
+		if (!response.ok) {
+			const body = (await response.json().catch(() => undefined)) as { error?: { message?: string } } | undefined;
+			throw new Error(body?.error?.message ?? `refreshing the pool failed with HTTP ${response.status}`);
+		}
+		const { refreshed } = (await response.json()) as { refreshed: TokenRefresh[] };
+		if (flags.json === "true") {
+			console.log(JSON.stringify(refreshed, null, 2));
+			return;
+		}
+		if (refreshed.length === 0) console.log("no account in this pool names a tokenCommand");
+		for (const entry of refreshed) {
+			console.log(entry.ok ? `refreshed the key of ${entry.id}` : `could not refresh the key of ${entry.id}: ${entry.error}`);
+		}
+	}
+	let snapshot: PoolView;
 	try {
 		const response = await fetch(`${gatewayUrl}/pool`);
 		if (!response.ok) throw new Error(`HTTP ${response.status}`);
-		snapshot = (await response.json()) as PoolSnapshot;
+		snapshot = (await response.json()) as PoolView;
 	} catch (error) {
 		const reason = error instanceof Error ? error.message : String(error);
 		throw new Error(`no pool from ${gatewayUrl}: ${reason}; start one with \`anvil gateway\``);
@@ -587,13 +613,23 @@ async function poolCommand(flags: Record<string, string>): Promise<void> {
 	}
 	console.log(`pool: ${snapshot.strategy}, cooldown ${Math.round(snapshot.cooldownMs / 1000)}s`);
 	console.log(
-		`${"account".padEnd(12, " ")} ${"provider".padEnd(16, " ")} ${"weight".padStart(6, " ")} ${"in flight".padStart(9, " ")} ${"max".padStart(5, " ")} ${"last status".padStart(11, " ")}  cooling until`,
+		`${"account".padEnd(12, " ")} ${"provider".padEnd(16, " ")} ${"weight".padStart(6, " ")} ${"in flight".padStart(9, " ")} ${"max".padStart(5, " ")} ${"last status".padStart(11, " ")}  ${"cooling until".padEnd(24, " ")} key`,
 	);
 	for (const account of snapshot.accounts) {
 		const cooling = account.coolingUntil > Date.now() ? new Date(account.coolingUntil).toISOString() : "-";
+		const token = snapshot.tokens.find((entry) => entry.id === account.id);
+		const key =
+			token === undefined || (token.refreshes === 0 && token.lastError === undefined)
+				? "-"
+				: token.lastError === undefined
+					? `minted ${token.refreshes}x`
+					: "stale";
 		console.log(
-			`${account.id.padEnd(12, " ")} ${account.provider.padEnd(16, " ")} ${String(account.weight).padStart(6, " ")} ${String(account.inFlight).padStart(9, " ")} ${String(account.maxConcurrent ?? "-").padStart(5, " ")} ${String(account.lastStatus ?? "-").padStart(11, " ")}  ${cooling}`,
+			`${account.id.padEnd(12, " ")} ${account.provider.padEnd(16, " ")} ${String(account.weight).padStart(6, " ")} ${String(account.inFlight).padStart(9, " ")} ${String(account.maxConcurrent ?? "-").padStart(5, " ")} ${String(account.lastStatus ?? "-").padStart(11, " ")}  ${cooling.padEnd(24, " ")} ${key}`,
 		);
+	}
+	for (const token of snapshot.tokens) {
+		if (token.lastError !== undefined) console.log(`key of ${token.id}: ${token.lastError}`);
 	}
 }
 

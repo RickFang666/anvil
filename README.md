@@ -54,14 +54,21 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   speaks, the models it serves and the environment variable that holds its key, so the file can be
   committed without a secret in it. Without such a file the gateway serves the mock accounts of
   `--upstream`. `anvil init` keeps `gateway.json` and the usage ledger out of git.
+- **Keys minted on demand** (`packages/gateway/src/tokens.ts`) — an account that cannot keep a
+  long-lived key names a `tokenCommand` instead of `apiKeyEnv`, a command that prints a fresh key on
+  its standard output. The gateway runs it when the account starts without a key, when an upstream
+  answers `401` or `403` (the request then goes out once more with the new key), and when
+  `POST /pool/refresh` or `anvil pool --refresh [--id <account>]` asks. Calls that overlap share one
+  run of the command, a command that fails or prints nothing leaves the key in place and says why,
+  and `/pool` reports how often each key was minted — never what it is.
 - **Account pool** (`packages/gateway/src/pool.ts`) — the accounts that serve one model are a pool, not
   a list: `--route order|round-robin|least-used|weighted` picks the account a request tries first
   (`order`, the order of the file, is the default), an account may carry a `weight` and a
   `maxConcurrent` in `.anvil/gateway.json`, an account that answers `429` or `5xx` is benched for
   `--cooldown <seconds>` — or for as long as its `retry-after` asks — and skipped while another
   account is ready, and a request that finds every account busy or benched still goes out rather than
-  waiting. `GET /pool` and `anvil pool` show the strategy, what each account is carrying and who is
-  benched until when.
+  waiting. `GET /pool` and `anvil pool` show the strategy, what each account is carrying, who is
+  benched until when and whose key was minted when.
 - **Per-protocol settings** (`packages/llm/src/canonical.ts`) — settings only one protocol has ride
   along the canonical request, and each translator sends the ones it understands: Cohere's `thinking`
   with an optional token budget, Mistral's `safe_prompt`, `random_seed` and `parallel_tool_calls`, and
@@ -453,6 +460,13 @@ before the pool looks elsewhere. `anvil gateway --route round-robin|least-used|w
 requests over the accounts that serve a model instead of always trying the first one, `--cooldown
 <seconds>` sets how long a rate limited or failing account stays out of the way, and `anvil pool`
 prints the pool as it stands.
+
+An account whose key expires names a `tokenCommand` instead of `apiKeyEnv`:
+`{"command": "codex", "args": ["login", "--print-key"]}`, or any command that prints a fresh key on
+its standard output. The gateway runs it when the account starts without a key, when an upstream
+answers `401` or `403` — the request then goes out once more with the new key — and when
+`anvil pool --refresh` asks, for every such account or for the one `--id` names. A command that fails
+leaves the key in place and is reported by `anvil pool`; the key itself is never printed.
 
 ## Try it
 

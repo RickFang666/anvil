@@ -44,7 +44,9 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 服务同一模型的账户现在是一个池：`--route order|round-robin|least-used|weighted` 决定一次请求先试
 哪个账户；账户可以在 `.anvil/gateway.json` 里带 `weight` 与 `maxConcurrent`；回答 `429` 或 `5xx` 的
 账户会被晾 `--cooldown <seconds>`，或按它的 `retry-after` 要求的时间；`GET /pool` 与 `anvil pool`
-显示谁在承载请求、谁被晾在一边。
+显示谁在承载请求、谁被晾在一边。密钥会过期的账户不写密钥，改写一个 `tokenCommand`：账户启动时没有
+密钥、上游回答 `401` 或 `403`（随后用新密钥把这次请求重发一次），以及
+`anvil pool --refresh [--id <account>]` 开口时，网关都会运行它。
 命令做不到所要求的事时，现在只在 stderr 上回一行拒绝（`[anvil] invalid --sandbox bogus`）并以 `1`
 退出，不再打印堆栈；`--debug` 或 `ANVIL_DEBUG=1` 会把堆栈一起打出来。
 每个包还会构建出自己的 `dist`，
@@ -63,7 +65,7 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 
 - 给工作区工具加 Windows 沙箱：今天 Node 进程在那里没有任何可用的强制手段，所以计划恒为 `none` 并如实说明。
 - 一个在委派进行时把它们并排展示的实时视图，而不是 `anvil delegations` 在结束之后才打印的那张表。
-- 由网关登录池里的账户并刷新它的令牌，让会过期的订阅不必重启就能继续服务。
+- 由网关自己登录池里的账户：由 provider 自己的登录流程签发密钥，而不是让 `tokenCommand` 打印一把。
 - 桌面与移动外壳（Electron、Expo），以及它们之间的端到端加密同步。
 - 内置价格表，等有 provider 以可读、可核对的形式公布价格，而不是靠手工抄写。
 

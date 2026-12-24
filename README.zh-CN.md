@@ -44,12 +44,17 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   （或 `--accounts <file>`）给出：每个账户写明它的上游、说哪种协议、服务哪些模型，以及密钥放在哪个
   环境变量里，因此文件本身不含秘密，可以放心提交。没有这个文件时，网关服务 `--upstream` 的模拟账户。
   `anvil init` 会把 `gateway.json` 与用量账本挡在 git 之外。
+- **按需签发密钥**（`packages/gateway/src/tokens.ts`）—— 留不住长效密钥的账户可以不写 `apiKeyEnv`，
+  改写一个 `tokenCommand`：一条把新密钥打印到标准输出的命令。账户启动时没有密钥、上游回答 `401` 或
+  `403`（随后用新密钥把这次请求重发一次），以及 `POST /pool/refresh` 或
+  `anvil pool --refresh [--id <account>]` 开口时，网关都会运行它。重叠的调用共用同一次运行；命令失败或
+  什么都没打印时，原密钥保持不变并说明原因；`/pool` 只报告每把密钥被签发过几次，从不报告它是什么。
 - **账户池**（`packages/gateway/src/pool.ts`）—— 服务同一模型的账户是一个池，而不是一张列表：
   `--route order|round-robin|least-used|weighted` 决定一次请求先试哪个账户（默认 `order`，即文件里的
   顺序）；账户可以在 `.anvil/gateway.json` 里带 `weight` 与 `maxConcurrent`；回答 `429` 或 `5xx` 的账户
   会被晾在一边 `--cooldown <seconds>`（或按它的 `retry-after` 要求的时间），只要还有别的账户可用就跳过
   它；所有账户都忙或都在冷却时，请求照样发出而不是排队等待。`GET /pool` 与 `anvil pool` 会显示当前
-  策略、每个账户正在承载的请求数，以及谁被晾到什么时候。
+  策略、每个账户正在承载的请求数、谁被晾到什么时候，以及谁的密钥是什么时候签发的。
 - **各协议专属设置**（`packages/llm/src/canonical.ts`）—— 只有某一家协议才有的设置会随规范化请求一起
   传递，由各翻译器只发送自己认识的那部分：Cohere 的 `thinking`（可带 token 预算）、Mistral 的
   `safe_prompt`、`random_seed` 与 `parallel_tool_calls`，以及 Gemini 的显式 `cachedContent`——它指的是
@@ -371,6 +376,12 @@ agent 不应答，退出码就不是 0。
 （同时最多承载多少个请求，超过后池会去找别的账户）。`anvil gateway --route
 round-robin|least-used|weighted` 会把请求分散到服务该模型的各个账户，而不是永远先试第一个；
 `--cooldown <seconds>` 设定被限流或出错的账户要晾多久；`anvil pool` 打印当前池的状态。
+
+密钥会过期的账户可以不写 `apiKeyEnv`，改写 `tokenCommand`：
+`{"command": "codex", "args": ["login", "--print-key"]}`，也就是任何把新密钥打印到标准输出的命令。
+账户启动时没有密钥、上游回答 `401` 或 `403`（随后用新密钥把这次请求重发一次），以及
+`anvil pool --refresh` 开口时（对所有这类账户，或对 `--id` 指定的那一个），网关都会运行它。命令失败
+时原密钥保持不变，并由 `anvil pool` 说明原因；密钥本身从不会被打印。
 
 ## 试一试
 

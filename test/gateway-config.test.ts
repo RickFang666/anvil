@@ -149,7 +149,9 @@ describe("gateway accounts from a file", () => {
 		expect(() => parseAccounts(accountsFile({ models: [] }), { ARK_KEY: "k" })).toThrow('non-empty "models" array');
 		expect(() => parseAccounts(accountsFile({ auth: "basic" }), { ARK_KEY: "k" })).toThrow("unknown auth");
 		expect(() => parseAccounts(accountsFile({ headers: { "x-tenant": 7 } }), { ARK_KEY: "k" })).toThrow("map of strings");
-		expect(() => parseAccounts(accountsFile({ apiKeyEnv: undefined, apiKey: "" }), {})).toThrow("needs an apiKey or an apiKeyEnv");
+		expect(() => parseAccounts(accountsFile({ apiKeyEnv: undefined, apiKey: "" }), {})).toThrow(
+			"needs an apiKey, an apiKeyEnv or a tokenCommand",
+		);
 	});
 
 	it("reads a file a Windows editor left a byte order mark on", () => {

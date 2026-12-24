@@ -56,7 +56,10 @@ The accounts that serve one model are now a pool: `--route order|round-robin|lea
 picks the account a request tries first, an account may carry a `weight` and a `maxConcurrent` in
 `.anvil/gateway.json`, an account that answers `429` or `5xx` is benched for `--cooldown <seconds>`
 or for as long as its `retry-after` asks, and `GET /pool` with `anvil pool` shows who is carrying
-what and who is benched.
+what and who is benched. An account whose key expires names a `tokenCommand` instead of a key: the
+gateway runs it when the account starts without one, when an upstream answers `401` or `403` (the
+request then goes out once more with the new key), and when `anvil pool --refresh [--id <account>]`
+asks.
 A command that cannot do what was asked now refuses in one line on stderr (`[anvil] invalid
 --sandbox bogus`) and exits `1` instead of printing a stack, and `--debug` or `ANVIL_DEBUG=1` prints
 the stack as well.
@@ -79,8 +82,8 @@ terminal and cost charts, on the same JSON API and the same run stream. Paused f
   today: a plan there stays `none` and says so.
 - A live view of the delegations of a run while they work, instead of the table `anvil delegations`
   prints once they are over.
-- Signing in to a pooled account from the gateway and refreshing its token, so a subscription that
-  expires keeps serving without a restart.
+- Signing in to a pooled account from the gateway itself, where the provider's own login flow mints
+  the key instead of a `tokenCommand` printing one.
 - Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.
 - A built-in price table, once a provider publishes prices in a form that can be read and checked
   instead of copied by hand.

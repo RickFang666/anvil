@@ -1,12 +1,13 @@
 /**
  * The accounts a gateway serves, read from a JSON file: which upstream each one talks to, in which
  * protocol, and which models it serves. A key is named by `apiKeyEnv` and read from the environment,
- * so the file itself holds no secret; `apiKey` takes one inline for a local setup.
+ * so the file itself holds no secret; `apiKey` takes one inline for a local setup, and a
+ * `tokenCommand` mints one on demand, in which case the account needs no key at all.
  */
 
 import { readFile } from "node:fs/promises";
 import { isUpstreamProtocol, parseProviderOptions, UPSTREAM_PROTOCOLS } from "@anvil/llm";
-import type { GatewayAccount } from "./accounts.ts";
+import type { GatewayAccount, TokenCommand } from "./accounts.ts";
 
 function fail(message: string): never {
 	throw new Error(`gateway accounts: ${message}`);
@@ -28,15 +29,32 @@ function positiveInteger(value: unknown, message: string): number | undefined {
 	return value;
 }
 
-function keyOf(raw: Record<string, unknown>, id: string, env: Record<string, string | undefined>): string {
-	const fromEnv = typeof raw.apiKeyEnv === "string" && raw.apiKeyEnv.length > 0 ? env[raw.apiKeyEnv] : undefined;
+function keyOf(raw: Record<string, unknown>, id: string, env: Record<string, string | undefined>, mints: boolean): string {
+	const named = typeof raw.apiKeyEnv === "string" && raw.apiKeyEnv.length > 0 ? raw.apiKeyEnv : undefined;
+	const fromEnv = named === undefined ? undefined : env[named];
 	if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv;
-	if (typeof raw.apiKeyEnv === "string" && raw.apiKeyEnv.length > 0) {
-		fail(`account "${id}" names the environment variable ${raw.apiKeyEnv}, which is not set`);
+	if (named !== undefined) {
+		fail(`account "${id}" names the environment variable ${named}, which is not set`);
 	}
 	const inline = typeof raw.apiKey === "string" && raw.apiKey.length > 0 ? raw.apiKey : undefined;
-	if (inline === undefined) fail(`account "${id}" needs an apiKey or an apiKeyEnv`);
-	return inline;
+	if (inline === undefined && !mints) fail(`account "${id}" needs an apiKey, an apiKeyEnv or a tokenCommand`);
+	return inline ?? "";
+}
+
+function tokenCommandOf(raw: Record<string, unknown>, id: string): TokenCommand | undefined {
+	const value = raw.tokenCommand;
+	if (value === undefined) return undefined;
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		fail(`account "${id}" has a tokenCommand that is not { command, args? }`);
+	}
+	const { command, args } = value as { command?: unknown; args?: unknown };
+	if (typeof command !== "string" || command.length === 0) {
+		fail(`account "${id}" needs a tokenCommand with a command to run`);
+	}
+	if (args !== undefined && (!Array.isArray(args) || args.some((arg) => typeof arg !== "string"))) {
+		fail(`account "${id}" has tokenCommand args that are not an array of strings`);
+	}
+	return { command, args: (args ?? []) as string[] };
 }
 
 function accountOf(
@@ -90,22 +108,24 @@ function accountOf(
 	}
 	const weight = positiveInteger(raw.weight, `account "${id}" has a weight that is not a positive integer`);
 	const maxConcurrent = positiveInteger(raw.maxConcurrent, `account "${id}" has a maxConcurrent that is not a positive integer`);
+	const tokenCommand = tokenCommandOf(raw, id);
 	return {
 		id,
 		provider,
 		protocol,
 		baseUrl: baseUrl.replace(/\/+$/, ""),
-		apiKey: keyOf(raw, id, env),
+		apiKey: keyOf(raw, id, env, tokenCommand !== undefined),
 		models: models as string[],
 		...(auth === undefined ? {} : { auth }),
 		...(headers === undefined ? {} : { headers: headers as Record<string, string> }),
 		...(options === undefined ? {} : { options }),
 		...(weight === undefined ? {} : { weight }),
 		...(maxConcurrent === undefined ? {} : { maxConcurrent }),
+		...(tokenCommand === undefined ? {} : { tokenCommand }),
 	};
 }
 
-/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey, options?, weight?, maxConcurrent? } ] }`. */
+/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey | tokenCommand, options?, weight?, maxConcurrent? } ] }`. */
 export function parseAccounts(text: string, env: Record<string, string | undefined> = process.env): GatewayAccount[] {
 	let parsed: unknown;
 	try {

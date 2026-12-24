@@ -19,13 +19,21 @@ import {
 } from "@anvil/llm";
 import type { ModelRef, ModelSwitchGate, RouteDecision, UpstreamProtocol, WireProtocol } from "@anvil/protocol";
 import type { GatewayAccount } from "./accounts.ts";
-import { AccountPool, type RouteStrategy } from "./pool.ts";
+import { AccountPool, type PoolSnapshot, type RouteStrategy } from "./pool.ts";
 import { GatewayState } from "./state.ts";
+import { TokenStore, type TokenSnapshot } from "./tokens.ts";
 import { openUsageFile, type UsageFile } from "./usage-file.ts";
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 /** Upstream statuses worth trying another account for. */
 const RETRYABLE_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+/** Upstream statuses that mean the key itself is refused, so a new one may help. */
+const AUTH_STATUSES = new Set([401, 403]);
+
+/** What `GET /pool` answers: the pool itself, and what may be said about each account's key. */
+export interface PoolView extends PoolSnapshot {
+	tokens: TokenSnapshot[];
+}
 
 export interface GatewayOptions {
 	accounts: GatewayAccount[];
@@ -39,6 +47,8 @@ export interface GatewayOptions {
 	cooldownMs?: number;
 	/** The clock the pool reads. Default: `Date.now`. */
 	now?: () => number;
+	/** The keys the accounts send upstream, and the commands that mint fresh ones. Default: one of its own. */
+	tokens?: TokenStore;
 }
 
 export interface StartGatewayOptions extends GatewayOptions {
@@ -105,14 +115,14 @@ function upstreamUrl(account: GatewayAccount, request: CanonicalRequest): string
 	return upstreamAdapter(account.protocol).url(account.baseUrl, request);
 }
 
-function upstreamHeaders(account: GatewayAccount, request: CanonicalRequest): Record<string, string> {
+function upstreamHeaders(account: GatewayAccount, request: CanonicalRequest, key: string): Record<string, string> {
 	const adapter = upstreamAdapter(account.protocol);
 	return {
 		"content-type": "application/json",
 		accept: request.stream ? "text/event-stream" : "application/json",
 		...adapter.headers(request),
 		...account.headers,
-		...authHeaders(account.auth ?? adapter.auth, account.apiKey),
+		...authHeaders(account.auth ?? adapter.auth, key),
 	};
 }
 
@@ -176,6 +186,13 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 		usage: state.usage,
 		now: options.now,
 	});
+	const tokens = options.tokens ?? new TokenStore(accounts, { logger: log });
+	const send = (account: GatewayAccount, request: CanonicalRequest): Promise<Response> =>
+		fetchFn(upstreamUrl(account, request), {
+			method: "POST",
+			headers: upstreamHeaders(account, request, tokens.keyOf(account)),
+			body: JSON.stringify(upstreamAdapter(account.protocol).buildBody(request)),
+		});
 
 	return async (req, res) => {
 		try {
@@ -193,7 +210,18 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				return;
 			}
 			if (req.method === "GET" && url.pathname === "/pool") {
-				json(res, 200, pool.snapshot());
+				const view: PoolView = { ...pool.snapshot(), tokens: tokens.snapshot() };
+				json(res, 200, view);
+				return;
+			}
+			if (req.method === "POST" && url.pathname === "/pool/refresh") {
+				const id = url.searchParams.get("id");
+				const targets = accounts.filter((account) => tokens.canRefresh(account) && (id === null || account.id === id));
+				if (id !== null && targets.length === 0) {
+					json(res, 404, { error: { message: `no account "${id}" in this pool can refresh a key` } });
+					return;
+				}
+				json(res, 200, { refreshed: await Promise.all(targets.map((account) => tokens.refresh(account))) });
 				return;
 			}
 			const clientProtocol: WireProtocol | undefined =
@@ -279,11 +307,15 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				pool.acquire(account);
 				let upstream: Response;
 				try {
-					upstream = await fetchFn(upstreamUrl(account, upstreamRequest), {
-						method: "POST",
-						headers: upstreamHeaders(account, upstreamRequest),
-						body: JSON.stringify(upstreamAdapter(account.protocol).buildBody(upstreamRequest)),
-					});
+					upstream = await send(account, upstreamRequest);
+					if (AUTH_STATUSES.has(upstream.status) && tokens.canRefresh(account)) {
+						const refreshed = await tokens.refresh(account);
+						if (refreshed.ok) {
+							await upstream.body?.cancel().catch(() => {});
+							log(`retrying ${account.id} with a fresh key`);
+							upstream = await send(account, upstreamRequest);
+						}
+					}
 				} catch (error) {
 					lastError = {
 						status: 502,
@@ -354,10 +386,13 @@ export async function startGateway(
 			onError: (error) => log(`could not write ${options.usageFile}: ${error instanceof Error ? error.message : String(error)}`),
 		});
 	}
+	const tokens = options.tokens ?? new TokenStore(options.accounts, { logger: log });
 	const handler = createGatewayHandler({
 		...options,
+		tokens,
 		...(usage === undefined ? {} : { state: new GatewayState(usage.ledger) }),
 	});
+	await tokens.prime();
 	const host = options.host ?? "127.0.0.1";
 	const server = createServer((req, res) => {
 		void handler(req, res).catch(() => {
