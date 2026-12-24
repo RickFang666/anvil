@@ -8,7 +8,7 @@ An agent kernel with a protocol-translating model gateway in front of it. This r
 vertical slice: a gateway that speaks all three client protocols, a self-written agent loop with six
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
 tool exposure, prompt cache breakpoints, a run budget, bounded retries, an interactive chat, an event
-log, project configuration, memory, skills, code mode, extensions, lifecycle hooks, worktree
+log, project configuration, your own slash commands, memory, skills, code mode, extensions, lifecycle hooks, worktree
 delegation, permission modes, an opt-in OS sandbox and MCP in both directions.
 
 How it compares with Claude Code, Codex CLI, OpenCode, Gemini CLI, Aider, Goose, Crush, Amp, Hermes
@@ -227,6 +227,14 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
 - **Skills** (`packages/skills`) — every `<name>/SKILL.md` under the project's and the user's
   `.anvil/skills` becomes one catalog line in the system prompt; the `skill` tool loads the body on
   demand, so a large skill costs nothing until it is used.
+- **Commands** (`packages/config/src/commands.ts`) — every `.md` file under a project's
+  `.anvil/commands` is a slash command of its own: the file name is the name, the body is the prompt
+  the turn runs, and `$ARGUMENTS` and `$1` to `$9` in it are replaced with what was typed after the
+  name (arguments the body never names are appended). Front matter may add `description`,
+  `argument-hint` and `model`, and a command that names a model runs its turn with it. `/help` and
+  Tab list them beside the built-in ones, a name that collides with a built-in is ignored and said
+  so, `anvil commands [--json]` prints what a project defines, and a file that cannot be read is
+  refused by name.
 - **Code mode** (`packages/codemode`) — the `code` tool runs a short program against the run's own
   tools (`await anvil.read(...)`, `console.log`, `return`), so a multi-step job costs one tool call
   instead of one per step. The program runs in a worker thread that is terminated when it runs out
@@ -360,6 +368,24 @@ export default {
 Each hook runs in the workspace directory with the payload on stdin, one after another, and never
 stops the run. A hook that fails is reported (`[anvil] hook problem: afterTool write: exited with
 code 1`) and the run carries on.
+
+## Write a command
+
+```md
+<!-- .anvil/commands/review.md -->
+---
+description: Review a branch
+argument-hint: <branch>
+model: claude-sonnet-4-5
+---
+Review $1 against main and say what is wrong.
+
+What the person who asked for it said: $ARGUMENTS
+```
+
+`/review feature/login` in a chat runs that prompt with `$1` and `$ARGUMENTS` filled in, on the
+model the file names. A command needs no front matter — the body alone is the prompt — and
+`anvil commands` lists every command a project defines.
 
 ## Connect an MCP server
 
@@ -586,6 +612,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "build it" --sandbox required
 # an interactive session: one turn per line, /help for commands, Ctrl+C cancels the turn in flight
 pnpm anvil chat --cwd .tmp-m0
 
+# the slash commands the project defines in .anvil/commands, and the same list as data
+pnpm anvil commands --cwd .tmp-m0
+pnpm anvil commands --cwd .tmp-m0 --json
+
 # a browser UI on http://127.0.0.1:8788: sessions, transcript, events and inline approvals
 pnpm anvil ui --cwd .tmp-m0
 
@@ -681,14 +711,14 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/policy` | Permission modes, tool-effect classification, and the approval gate. |
 | `@anvil/sandbox` | The opt-in OS boundary for a shell command: Seatbelt and bubblewrap plans, the policy that says what may be written, and the probe that proves a sandbox starts. |
 | `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
-| `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, and the doctor checks. |
+| `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, the doctor checks, and the workspace's own slash commands. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
 | `@anvil/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, the registry of presets with the handshake check, the `agents` configuration, and the one program starter that also runs `.cmd` shims on Windows. |
 | `@anvil/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil commands`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

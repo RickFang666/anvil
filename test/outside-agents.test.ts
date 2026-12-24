@@ -56,6 +56,15 @@ async function gone(pid: number): Promise<boolean> {
 	return false;
 }
 
+/** Waits for a file to show up, so a test acts on what the agent did rather than on the clock. */
+async function appears(path: string): Promise<void> {
+	for (let attempt = 0; attempt < 400; attempt++) {
+		if (existsSync(path)) return;
+		await new Promise((settled) => setTimeout(settled, 25));
+	}
+	throw new Error(`${path} never appeared`);
+}
+
 describe("outside agents over ACP", () => {
 	it("streams the agent's words, reports its tool calls and lets it write through the client", async () => {
 		const cwd = await workspace();
@@ -229,14 +238,16 @@ describe("outside agents over ACP", () => {
 	it("stops a command the run abandons", async () => {
 		const cwd = await workspace();
 		const controller = new AbortController();
-		setTimeout(() => controller.abort(), 400);
-		const result = await promptOutsideAgent({
+		const pending = promptOutsideAgent({
 			agent: fakeAgent({ FAKE_ACP_SKIP_PERMISSION: "1", FAKE_ACP_TERMINAL_HANG: "1" }),
 			cwd,
 			prompt: "edit outside.txt",
 			mode: "full-access",
 			signal: controller.signal,
 		});
+		await appears(join(cwd, "pid.txt"));
+		controller.abort();
+		const result = await pending;
 
 		expect(result.stopReason).toBe("cancelled");
 		const pid = Number(await readFile(join(cwd, "pid.txt"), "utf8"));
@@ -287,13 +298,13 @@ describe("outside agents over ACP", () => {
 	it("cancels a turn the run abandons", async () => {
 		const cwd = await workspace();
 		const controller = new AbortController();
-		setTimeout(() => controller.abort(), 200);
 		const result = await promptOutsideAgent({
 			agent: fakeAgent({ FAKE_ACP_HANG: "1" }),
 			cwd,
 			prompt: "edit outside.txt",
 			mode: "full-access",
 			signal: controller.signal,
+			onTextDelta: () => controller.abort(),
 		});
 
 		expect(result.stopReason).toBe("cancelled");
@@ -303,13 +314,13 @@ describe("outside agents over ACP", () => {
 	it("stops an agent that ignores the cancellation", async () => {
 		const cwd = await workspace();
 		const controller = new AbortController();
-		setTimeout(() => controller.abort(), 200);
 		const result = await promptOutsideAgent({
 			agent: fakeAgent({ FAKE_ACP_HANG: "1", FAKE_ACP_IGNORE_CANCEL: "1" }),
 			cwd,
 			prompt: "edit outside.txt",
 			mode: "full-access",
 			signal: controller.signal,
+			onTextDelta: () => controller.abort(),
 		});
 
 		expect(result.stopReason).toBe("cancelled");

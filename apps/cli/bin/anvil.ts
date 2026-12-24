@@ -11,7 +11,7 @@ import {
 	probeOutsideAgent,
 	signInToOutsideAgent,
 } from "@anvil/acp-client";
-import { type AnvilConfig, fetchPriceSource, formatChecks, hasFailure, initProject, loadConfig, PRICE_SOURCE_URL, priceTableFile, readPriceTable, runDoctor, setOutsideAgent, writePriceTable, type PriceTable } from "@anvil/config";
+import { type AnvilConfig, commandsDir, fetchPriceSource, formatChecks, hasFailure, initProject, loadCommands, loadConfig, PRICE_SOURCE_URL, priceTableFile, readPriceTable, runDoctor, setOutsideAgent, writePriceTable, type PriceTable } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import {
 	defaultAccounts,
@@ -80,6 +80,7 @@ Usage:
               [--sandbox off|auto|required]
               [--thinking enabled|disabled] [--thinking-budget <tokens>] [--safe-prompt true|false]
               [--random-seed <n>] [--parallel-tool-calls true|false] [--cached-content <name>]
+  anvil commands [--cwd <dir>] [--json]
   anvil sessions [--cwd <dir>] [--session-dir <dir>] [--json]
   anvil search <text> [--cwd <dir>] [--session-dir <dir>] [--limit <n>] [--json]
   anvil events <id|file> [--cwd <dir>] [--session-dir <dir>] [--type <event.type>] [--json]
@@ -477,12 +478,16 @@ async function run(flags: Record<string, string>): Promise<void> {
 /** One session, one turn per line: the terminal in front of `runPrompt`. */
 async function chatCommand(flags: Record<string, string>): Promise<void> {
 	const { resume, ...options } = await runOptionsOf(flags);
+	const commands = await loadCommands(resolve(flags.cwd ?? process.cwd()));
 	const rl = createInterface({
 		input: process.stdin,
 		crlfDelay: Infinity,
 		completer: (line: string): [string[], string] => {
 			if (!line.startsWith("/")) return [[], line];
-			const names = CHAT_COMMANDS.map((command) => command.name.split(" ")[0] ?? command.name);
+			const names = [
+				...CHAT_COMMANDS.map((command) => command.name.split(" ")[0] ?? command.name),
+				...commands.map((command) => `/${command.name}`),
+			];
 			const hits = names.filter((name) => name.startsWith(line));
 			return [hits.length > 0 ? hits : names, line];
 		},
@@ -510,8 +515,28 @@ async function chatCommand(flags: Record<string, string>): Promise<void> {
 				controller = undefined;
 			},
 		},
-		{ ...options, ...(resume === undefined ? {} : { resume }) },
+		{ ...options, commands, ...(resume === undefined ? {} : { resume }) },
 	);
+}
+
+/** The commands a workspace defines in `.anvil/commands`, and what each one is for. */
+async function commandsCommand(flags: Record<string, string>): Promise<void> {
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	const commands = await loadCommands(cwd);
+	if (flags.json === "true") {
+		console.log(JSON.stringify(commands, null, 2));
+		return;
+	}
+	if (commands.length === 0) {
+		console.log(`no commands in ${commandsDir(cwd)}: add one Markdown file per command`);
+		return;
+	}
+	console.log(`${"command".padEnd(20, " ")} ${"model".padEnd(16, " ")} description`);
+	for (const command of commands) {
+		const usage = command.argumentHint === undefined ? `/${command.name}` : `/${command.name} ${command.argumentHint}`;
+		const description = command.description === "" ? "(no description)" : command.description;
+		console.log(`${usage.padEnd(20, " ")} ${(command.model ?? "-").padEnd(16, " ")} ${description}`);
+	}
 }
 
 /** The checkpoint store of one session: the one named, or the newest in the session directory. */
@@ -1348,6 +1373,8 @@ async function main(): Promise<void> {
 		await run(flags);
 	} else if (command === "chat") {
 		await chatCommand(flags);
+	} else if (command === "commands") {
+		await commandsCommand(flags);
 	} else if (command === "sessions") {
 		await sessions(flags);
 	} else if (command === "search") {

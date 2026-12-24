@@ -64,6 +64,10 @@ ACP 命令、安装方式与登录方式，所以 `anvil agents add <preset>` �
 id。对一个名字的请求会到达所有映射了它的账户，并按该账户真正提供的模型发给上游，因此两家 provider
 可以应答同一个名字；`GET /v1/models` 把名字与模型一起列出，用量账本把花费记在上游模型名下，跨
 provider 的切换按目标账户提供的模型过闸门。
+项目现在可以定义自己的斜杠命令：`.anvil/commands` 下每个 `.md` 文件就是一个，文件名是命令名，正文是
+这一轮要跑的 prompt，正文里的 `$ARGUMENTS` 与 `$1` 到 `$9` 会换成命令名后面敲的内容。front matter 可以
+写 `description`、`argument-hint` 与 `model`；`/help` 与 Tab 把它们和内置命令列在一起，与内置命令重名的
+会被忽略并说明，`anvil commands [--json]` 打印项目定义了哪些命令。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

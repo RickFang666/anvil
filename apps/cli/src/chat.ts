@@ -4,6 +4,7 @@
  * text leaves through `write` — so the same loop serves a TTY, a pipe and a test.
  */
 
+import { renderCommand, type PromptCommand } from "@anvil/config";
 import { checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import { type Approver, isPermissionMode } from "@anvil/policy";
 import { runPrompt, type RunOptions, type RunResult } from "@anvil/server";
@@ -28,6 +29,8 @@ export type ChatOptions = Omit<
 > & {
 	/** Session the chat continues. Without one the first message starts a new session. */
 	resume?: string;
+	/** The commands the workspace defines in `.anvil/commands`; a built-in command keeps its name. */
+	commands?: readonly PromptCommand[];
 	/** Asked before a tool call the permission mode does not allow on its own. Default: ask inline. */
 	approve?: Approver;
 };
@@ -70,9 +73,22 @@ function statusLine(result: RunResult, model: string): string {
 
 /** One session, one turn per line. Returns when the user leaves or the lines run out. */
 export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
-	const { approve: approver, resume, ...runOptions } = options;
+	const { approve: approver, resume, commands: promptCommands, ...runOptions } = options;
 	// What a turn runs with; `/model` and `/permission` change it for the turns that follow.
 	const current = { ...runOptions };
+	const builtIn = new Set([
+		...CHAT_COMMANDS.map((command) => command.name.split(" ")[0] ?? command.name),
+		"/quit",
+		"/clear",
+	]);
+	const custom = new Map<string, PromptCommand>();
+	for (const command of promptCommands ?? []) {
+		if (builtIn.has(`/${command.name}`)) {
+			io.write(`[anvil] /${command.name} is built in: ${command.file} is ignored\n`);
+			continue;
+		}
+		custom.set(command.name, command);
+	}
 	const iterator = io.lines[Symbol.asyncIterator]();
 	let sessionId = resume;
 	let sessionFile: string | undefined;
@@ -117,6 +133,8 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 			const line = raw.trim();
 			if (line.length === 0) continue;
 
+			let prompt = line;
+			let turnModel: string | undefined;
 			if (line.startsWith("/")) {
 				const [name = "", ...rest] = line.split(/\s+/);
 				if (name === "/exit" || name === "/quit") break;
@@ -124,6 +142,10 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 					io.write("[anvil] commands:\n");
 					for (const command of CHAT_COMMANDS) {
 						io.write(`  ${command.name.padEnd(18, " ")}${command.description}\n`);
+					}
+					for (const command of custom.values()) {
+						const usage = command.argumentHint === undefined ? `/${command.name}` : `/${command.name} ${command.argumentHint}`;
+						io.write(`  ${usage.padEnd(18, " ")}${command.description === "" ? "(no description)" : command.description}\n`);
 					}
 					continue;
 				}
@@ -204,8 +226,13 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 					}
 					continue;
 				}
-				io.write(`[anvil] unknown command ${name}: try /help\n`);
-				continue;
+				const command = custom.get(name.slice(1));
+				if (command === undefined) {
+					io.write(`[anvil] unknown command ${name}: try /help\n`);
+					continue;
+				}
+				prompt = renderCommand(command, rest);
+				turnModel = command.model;
 			}
 
 			const signal = io.turnSignal?.();
@@ -213,7 +240,8 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 			try {
 				result = await runPrompt({
 					...current,
-					prompt: line,
+					...(turnModel === undefined ? {} : { model: turnModel }),
+					prompt,
 					...(sessionId === undefined ? {} : { resume: sessionId }),
 					onApproval: approve,
 					...(signal === undefined ? {} : { signal }),
@@ -241,7 +269,7 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 			for (const denial of result.permissionDenials) {
 				io.write(`[anvil] denied ${denial.tool} (${denial.effect}): ${denial.reason}\n`);
 			}
-			io.write(`\n${statusLine(result, current.model)}\n`);
+			io.write(`\n${statusLine(result, turnModel ?? current.model)}\n`);
 		}
 	} finally {
 		await iterator.return?.();

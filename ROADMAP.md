@@ -82,6 +82,12 @@ it serves upstream, each mapped to one of those ids. A request for a name reache
 maps it and goes upstream under the model that account serves, so two providers can answer the same
 name; `GET /v1/models` lists the names beside the models, the usage ledger counts the spend under
 the upstream model, and a cross-provider switch is gated under the model the target serves.
+A project may now define slash commands of its own: every `.md` file under `.anvil/commands` is one,
+the file name is the name and the body is the prompt the turn runs, with `$ARGUMENTS` and `$1` to
+`$9` replaced by what was typed after the name. Front matter may carry a `description`, an
+`argument-hint` and a `model`; `/help` and Tab list them beside the built-in commands, a name that
+collides with a built-in is ignored and said so, and `anvil commands [--json]` prints what a project
+defines.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

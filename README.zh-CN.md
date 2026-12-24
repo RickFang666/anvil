@@ -6,7 +6,7 @@
 
 一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
 一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
-prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置，以及记忆、Skills、代码模式、扩展、
+prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置、自定义斜杠命令，以及记忆、Skills、代码模式、扩展、
 生命周期钩子、worktree 委派、权限模式、可选的操作系统沙箱与双向 MCP。
 
 它与 Claude Code、Codex CLI、OpenCode、Gemini CLI、Aider、Goose、Crush、Amp、Hermes Agent、T3 Code、
@@ -173,6 +173,12 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `remember` 工具把长期有效的结论追加到 `.anvil/memory.md`。
 - **Skills**（`packages/skills`）—— 项目与用户 `.anvil/skills` 下每个 `<name>/SKILL.md` 在 system prompt
   里只占一行目录；`skill` 工具按需加载正文，体积再大的 skill 在用到之前都不花上下文。
+- **自定义命令**（`packages/config/src/commands.ts`）—— 项目 `.anvil/commands` 下每个 `.md` 文件就是一个
+  斜杠命令：文件名就是命令名，正文就是这一轮要跑的 prompt，正文里的 `$ARGUMENTS` 与 `$1` 到 `$9` 会
+  换成命令名后面敲的内容（正文没点名参数时，参数会追加在末尾）。front matter 可以写 `description`、
+  `argument-hint` 与 `model`，命令指定了模型就用它跑这一轮。`/help` 与 Tab 会把它们和内置命令列在一起，
+  与内置命令重名的会被忽略并说明，`anvil commands [--json]` 打印项目定义了哪些命令，读不出来的文件会
+  指名报错。
 - **代码模式**（`packages/codemode`）—— `code` 工具让模型写一小段程序直接调用本次运行的工具
   （`await anvil.read(...)`、`console.log`、`return`），多步任务只花一次工具调用而不是每步一次。程序跑在
   worker 线程里，超时即被终止；它与 `bash` 权限相同，不是沙箱。
@@ -280,6 +286,23 @@ export default {
 
 每个钩子都在工作区目录里执行、从 stdin 读载荷，逐个串行运行，并且永远不会让运行停下。失败的钩子会被
 汇报出来（`[anvil] hook problem: afterTool write: exited with code 1`），运行照常继续。
+
+## 写一个命令
+
+```md
+<!-- .anvil/commands/review.md -->
+---
+description: Review a branch
+argument-hint: <branch>
+model: claude-sonnet-4-5
+---
+Review $1 against main and say what is wrong.
+
+What the person who asked for it said: $ARGUMENTS
+```
+
+在 chat 里敲 `/review feature/login`，就会用文件指定的模型跑这段 prompt，其中 `$1` 与 `$ARGUMENTS` 已经
+填好。命令不需要 front matter，只有正文就是 prompt；`anvil commands` 列出项目定义的全部命令。
 
 ## 接入一个 MCP 服务器
 
@@ -487,6 +510,10 @@ pnpm anvil run --cwd .tmp-m0 --prompt "build it" --sandbox required
 # 交互式会话：每行一轮，/help 看命令，Ctrl+C 取消正在进行的一轮
 pnpm anvil chat --cwd .tmp-m0
 
+# 项目在 .anvil/commands 里定义的斜杠命令，以及同一份清单的数据形式
+pnpm anvil commands --cwd .tmp-m0
+pnpm anvil commands --cwd .tmp-m0 --json
+
 # 浏览器界面 http://127.0.0.1:8788：会话、对话记录、事件与就地审批
 pnpm anvil ui --cwd .tmp-m0
 
@@ -582,14 +609,14 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/policy` | 权限模式、工具效果归类与审批闸门。 |
 | `@anvil/sandbox` | 可选的操作系统边界：Seatbelt 与 bubblewrap 计划、说明什么可写的策略，以及证明沙箱真能启动的探测。 |
 | `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
-| `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项。 |
+| `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项，以及项目自己的斜杠命令。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
 | `@anvil/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端、带握手检查的预设注册表、`agents` 配置，以及在 Windows 上同样能跑 `.cmd` 垫片的统一启动函数。 |
 | `@anvil/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil commands`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 

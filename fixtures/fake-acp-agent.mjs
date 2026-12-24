@@ -9,7 +9,7 @@
 //   FAKE_ACP_TERMINAL_HANG    run a terminal that writes its pid and never exits, then wait for it
 //   FAKE_ACP_VERSION          protocol version to answer initialize with (default: 1)
 //   FAKE_ACP_CRASH            die in the middle of the turn
-//   FAKE_ACP_HANG             never finish the turn
+//   FAKE_ACP_HANG             say one word, then never finish the turn
 //   FAKE_ACP_IGNORE_CANCEL    keep hanging after session/cancel
 
 const KIND = process.env.FAKE_ACP_KIND ?? "edit";
@@ -140,6 +140,8 @@ async function dispatch(method, params) {
 				process.exit(3);
 			}
 			if (process.env.FAKE_ACP_HANG === "1") {
+				// Say something first, so a test can tell the turn has started before it abandons it.
+				text(params.sessionId, "hello ");
 				return new Promise((resolve) => {
 					promptResolve = resolve;
 				});
