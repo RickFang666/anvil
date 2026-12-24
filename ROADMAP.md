@@ -77,6 +77,11 @@ rebuilt from `.anvil/gateway-usage.jsonl` on a restart; an account that has spen
 last, so the traffic moves to the accounts that still have room, and a pool whose every account is
 spent still answers. `GET /pool` and `anvil pool` show what each account may spend, what it has
 spent, and until when a spent one stays spent.
+An account may now carry `aliases` as well: the names a client may ask for instead of the model ids
+it serves upstream, each mapped to one of those ids. A request for a name reaches every account that
+maps it and goes upstream under the model that account serves, so two providers can answer the same
+name; `GET /v1/models` lists the names beside the models, the usage ledger counts the spend under
+the upstream model, and a cross-provider switch is gated under the model the target serves.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

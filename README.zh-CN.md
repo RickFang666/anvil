@@ -68,6 +68,10 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   由 `.anvil/gateway-usage.jsonl` 重建——额度花光的账户会被排到最后去试，流量因此流向还有余量的账户。
   记账永远不会拒绝请求：所有账户都花光时，请求照样发出。`GET /pool` 与 `anvil pool` 会显示每个账户
   允许花多少、已经花了多少，以及花光的账户要到什么时候才恢复。
+- **模型别名**（`packages/gateway/src/accounts.ts`）—— 账户可以带 `aliases`：客户端可以改用的名字，
+  每个名字对应它上游提供的某个模型 id。网关会把对一个名字的请求路由到所有映射了它的账户，并按各
+  账户真正提供的模型发给上游；`GET /v1/models` 会列出这些名字，用量记在上游模型名下，跨 provider 的
+  切换按目标账户提供的模型过闸门。没有任何账户提供的名字会得到 `404`。
 - **各协议专属设置**（`packages/llm/src/canonical.ts`）—— 只有某一家协议才有的设置会随规范化请求一起
   传递，由各翻译器只发送自己认识的那部分：Cohere 的 `thinking`（可带 token 预算）、Mistral 的
   `safe_prompt`、`random_seed` 与 `parallel_tool_calls`，以及 Gemini 的显式 `cachedContent`——它指的是
@@ -404,6 +408,12 @@ round-robin|least-used|weighted` 会把请求分散到服务该模型的各个�
 账本，包括重启时从 `.anvil/gateway-usage.jsonl` 重放的那部分；额度花光的账户会被排到最后去试，而不是
 被拒绝。`anvil pool` 为每个账户显示 `1200/2000 tok, 3/10 req`，花光的账户还会显示要到什么时候。
 
+账户还可以带 `aliases`：客户端可以改用的名字，代替账户上游提供的模型 id——
+`{"sonnet": "doubao-seed-evolving", "haiku": "deepseek-v4-1-flash"}`，每个名字都必须对应它的某个
+`models`。请求 `sonnet` 的客户端会到达所有映射了它的账户，并按各账户真正提供的模型发出，因此两家
+provider 可以应答同一个名字。`GET /v1/models` 会把名字与模型一起列出，`anvil usage` 把花费记在上游
+模型名下，`anvil gateway` 启动时会打印它映射了哪些名字。
+
 密钥会过期的账户可以不写 `apiKeyEnv`，改写 `tokenCommand`：
 `{"command": "codex", "args": ["login", "--print-key"]}`，也就是任何把新密钥打印到标准输出的命令。
 账户启动时没有密钥、上游回答 `401` 或 `403`（随后用新密钥把这次请求重发一次），以及
@@ -576,7 +586,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
 | `@anvil/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端、带握手检查的预设注册表、`agents` 配置，以及在 Windows 上同样能跑 `.cmd` 垫片的统一启动函数。 |
 | `@anvil/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
-| `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
+| `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
 | `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil agents`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |

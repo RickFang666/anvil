@@ -32,8 +32,10 @@ export interface GatewayAccount {
 	protocol: UpstreamProtocol;
 	baseUrl: string;
 	apiKey: string;
-	/** Model ids this account serves, as clients name them. */
+	/** Model ids this account serves upstream. */
 	models: string[];
+	/** Names a client may ask for instead, each mapped to a model this account serves. */
+	aliases?: Record<string, string>;
 	/** How the key is presented, when it differs from the protocol's own way. */
 	auth?: WireAuth;
 	/** Headers every request to this account needs. */
@@ -62,6 +64,15 @@ export interface GatewayAccount {
 	 * last, so the traffic moves to the accounts that still have room.
 	 */
 	quota?: AccountQuota;
+}
+
+/**
+ * The model this account sends upstream for the name a client asked for, or undefined when it
+ * serves that name neither itself nor under an alias.
+ */
+export function upstreamModel(account: GatewayAccount, model: string): string | undefined {
+	if (account.models.includes(model)) return model;
+	return account.aliases?.[model];
 }
 
 /**

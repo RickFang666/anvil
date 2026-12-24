@@ -264,6 +264,10 @@ async function gateway(flags: Record<string, string>): Promise<void> {
 	console.log(`[gateway] listening on ${url}, upstream ${upstream}`);
 	console.log(`[gateway] accounts: ${accounts.map((account) => `${account.id} (${account.protocol})`).join(", ")}`);
 	console.log(`[gateway] pool: ${route ?? "order"}${cooldown === undefined ? "" : `, cooldown ${cooldown}s`}`);
+	const aliases = accounts.flatMap((account) =>
+		Object.entries(account.aliases ?? {}).map(([name, model]) => `${name} -> ${model} (${account.id})`),
+	);
+	if (aliases.length > 0) console.log(`[gateway] aliases: ${aliases.join(", ")}`);
 	const minting = accounts.filter((account) => account.tokenCommand !== undefined);
 	if (minting.length > 0) console.log(`[gateway] token commands: ${minting.map((account) => account.id).join(", ")}`);
 	const signingIn = accounts.filter((account) => account.login !== undefined);

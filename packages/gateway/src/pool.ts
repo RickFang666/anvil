@@ -28,6 +28,8 @@ export interface PoolOptions {
 	usage?: UsageLedger;
 	/** What each account may spend in a window; an account that has spent it is tried last. */
 	quotas?: QuotaLedger;
+	/** The model an account sends upstream for the name a client asked for. Default: the name itself. */
+	modelOf?: (account: GatewayAccount, model: string) => string;
 	/** The clock the pool reads. Default: `Date.now`. */
 	now?: () => number;
 }
@@ -77,6 +79,7 @@ export class AccountPool {
 	readonly #accounts: readonly GatewayAccount[];
 	readonly #usage: UsageLedger | undefined;
 	readonly #quotas: QuotaLedger | undefined;
+	readonly #modelOf: (account: GatewayAccount, model: string) => string;
 	readonly #now: () => number;
 	readonly #states = new Map<string, AccountState>();
 	readonly #rotations = new Map<string, number>();
@@ -87,6 +90,7 @@ export class AccountPool {
 		this.cooldownMs = options.cooldownMs ?? 30_000;
 		this.#usage = options.usage;
 		this.#quotas = options.quotas;
+		this.#modelOf = options.modelOf ?? ((_account, model) => model);
 		this.#now = options.now ?? Date.now;
 	}
 
@@ -160,7 +164,8 @@ export class AccountPool {
 				return ready.map((_, index) => ready[(start + index) % ready.length]);
 			}
 			case "least-used": {
-				const spent = (account: GatewayAccount): number => this.#usage?.tokensOf(account.id, model) ?? 0;
+				const spent = (account: GatewayAccount): number =>
+					this.#usage?.tokensOf(account.id, this.#modelOf(account, model)) ?? 0;
 				return [...ready].sort((left, right) => spent(left) - spent(right));
 			}
 			case "weighted": {

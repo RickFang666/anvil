@@ -86,7 +86,7 @@ Anvil 目前还落后在哪些地方。写这一页的目的，是让读者能�
 | pi | stdio 与 Streamable HTTP，不支持旧版 SSE | 未确认 | 未确认 | 入站没有；出站可用 OpenAI 或 Anthropic 兼容的 base URL，扩展还能注册虚拟模型 | 支持 |
 | Orca | 设置里按主机配置，带目录与一次登录（`orca mcp list --json`） | 未确认 | 未确认 | 没有；它只配置各 agent 自己的 base URL | 通过它托管的 agent |
 | Magpie | 声称：Claude 那条路径会把你的 agent 工具桥接到 MCP | 有：`/mcp/magpie/hub` 与 `/hub/{agent}`，Streamable HTTP，需开开关 | 不是它自己的；它给 ACP agent 供模型 | 有：OpenAI Chat、SSE 与 WebSocket 上的 OpenAI Responses、带 `count_tokens` 的 Anthropic Messages、Gemini `generateContent`、音频，以及 Ollama 形状的端点 | 支持，而且密钥与订阅一起池化 |
-| Anvil | stdio 与 Streamable HTTP，工具延迟到 `tool_search` 之后才暴露 | 有：`anvil mcp` 暴露工作区工具与三个只读会话工具 | 双向：`anvil acp` 向编辑器提供 v1，`delegate` 用它驱动 `agents` 里配置的 agent，配六个核对过的预设与握手检查 | 有：三种客户端协议进、七种上游协议出，共用一套适配层注册表 | 支持：`.anvil/gateway.json`，密钥取自环境变量、由 `tokenCommand` 现签，或由 `anvil login <account>` 走服务商自己的设备码登录签发，按 `--route` 配权重、并发上限、冷却与额度窗口来分摊，花光套餐额度的账户排到最后去试 |
+| Anvil | stdio 与 Streamable HTTP，工具延迟到 `tool_search` 之后才暴露 | 有：`anvil mcp` 暴露工作区工具与三个只读会话工具 | 双向：`anvil acp` 向编辑器提供 v1，`delegate` 用它驱动 `agents` 里配置的 agent，配六个核对过的预设与握手检查 | 有：三种客户端协议进、七种上游协议出，共用一套适配层注册表 | 支持：`.anvil/gateway.json`，密钥取自环境变量、由 `tokenCommand` 现签，或由 `anvil login <account>` 走服务商自己的设备码登录签发，按 `--route` 配权重、并发上限、冷却与额度窗口来分摊，花光套餐额度的账户排到最后去试，客户端可以改用的名字映射到各账户真正提供的模型 |
 
 ## 规模
 

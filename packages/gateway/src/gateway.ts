@@ -17,8 +17,8 @@ import {
 	type CanonicalStreamEvent,
 	type CanonicalUsage,
 } from "@anvil/llm";
-import type { ModelRef, ModelSwitchGate, RouteDecision, UpstreamProtocol, WireProtocol } from "@anvil/protocol";
-import type { GatewayAccount } from "./accounts.ts";
+import type { ModelSwitchGate, RouteDecision, UpstreamProtocol, WireProtocol } from "@anvil/protocol";
+import { upstreamModel, type GatewayAccount } from "./accounts.ts";
 import { AccountPool, type PoolSnapshot, type RouteStrategy } from "./pool.ts";
 import { QuotaLedger, type QuotaState } from "./quota.ts";
 import { GatewayState } from "./state.ts";
@@ -96,6 +96,7 @@ function modelsPayload(accounts: readonly GatewayAccount[]): unknown {
 	const owners = new Map<string, string>();
 	for (const account of accounts) {
 		for (const model of account.models) if (!owners.has(model)) owners.set(model, account.provider);
+		for (const alias of Object.keys(account.aliases ?? {})) if (!owners.has(alias)) owners.set(alias, account.provider);
 	}
 	return {
 		object: "list",
@@ -198,6 +199,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 		cooldownMs: options.cooldownMs,
 		usage: state.usage,
 		quotas,
+		modelOf: (account, model) => upstreamModel(account, model) ?? model,
 		now: options.now,
 	});
 	const send = (account: GatewayAccount, request: CanonicalRequest): Promise<Response> =>
@@ -260,7 +262,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				return;
 			}
 
-			const candidates = accounts.filter((account) => account.models.includes(canonical.model));
+			const candidates = accounts.filter((account) => upstreamModel(account, canonical.model) !== undefined);
 			if (candidates.length === 0) {
 				protocolError(res, clientProtocol, 404, `model ${canonical.model} is not served by this gateway`);
 				return;
@@ -285,7 +287,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 						const gate = state.createGate(
 							sessionId,
 							current,
-							{ provider: target.provider, model: canonical.model },
+							{ provider: target.provider, model: upstreamModel(target, canonical.model) ?? canonical.model },
 							header(req, "x-anvil-switch-diff") ?? "",
 							header(req, "x-anvil-switch-tests"),
 						);
@@ -306,17 +308,19 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 			const first = pool.strategy === "order" ? reason : `${reason}:${pool.strategy}`;
 			let lastError: { status: number; message: string } | undefined;
 			for (const [index, account] of pool.order(allowed, canonical.model).entries()) {
+				// The model this account serves for the name the client asked for.
+				const model = upstreamModel(account, canonical.model) ?? canonical.model;
 				const decision: RouteDecision = {
 					accountId: account.id,
 					provider: account.provider,
-					model: canonical.model,
+					model,
 					protocol: account.protocol,
 					reason: index === 0 ? first : `failover:${lastError?.status ?? "error"}`,
 					attempt: index + 1,
 				};
 				log(`route ${decision.accountId} via ${decision.protocol} (${decision.reason})`);
 				// Each account sends the request its own protocol understands, with its own settings.
-				const upstreamRequest = withProviderOptions(canonical, account.options);
+				const upstreamRequest = withProviderOptions({ ...canonical, model }, account.options);
 				pool.acquire(account);
 				let upstream: Response;
 				try {
@@ -334,7 +338,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 						status: 502,
 						message: `upstream ${account.id} is unreachable: ${error instanceof Error ? error.message : String(error)}`,
 					};
-					state.usage.fail(account, canonical.model);
+					state.usage.fail(account, model);
 					pool.release(account, { ok: false, status: 502 });
 					log(`failover from ${account.id}: ${lastError.message}`);
 					continue;
@@ -342,7 +346,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				if (!upstream.ok) {
 					const text = await upstream.text().catch(() => "");
 					lastError = { status: upstream.status, message: text.slice(0, 2000) || upstream.statusText };
-					state.usage.fail(account, canonical.model);
+					state.usage.fail(account, model);
 					const wait = retryAfterMs(upstream.headers);
 					pool.release(account, {
 						ok: false,
@@ -354,8 +358,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 					break;
 				}
 				if (sessionId !== undefined) {
-					const model: ModelRef = { provider: account.provider, model: canonical.model };
-					state.record(sessionId, model);
+					state.record(sessionId, { provider: account.provider, model });
 				}
 				res.setHeader("x-anvil-account", decision.accountId);
 				res.setHeader("x-anvil-route-reason", decision.reason);
@@ -366,13 +369,13 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 							usage = reported;
 						});
 					} finally {
-						state.usage.succeed(account, canonical.model, usage);
+						state.usage.succeed(account, model, usage);
 						pool.release(account, { ok: true, status: upstream.status });
 					}
 				} else {
 					const usage = await pipeJson(res, upstream, account.protocol, clientProtocol);
-					if (usage === undefined) state.usage.fail(account, canonical.model);
-					else state.usage.succeed(account, canonical.model, usage);
+					if (usage === undefined) state.usage.fail(account, model);
+					else state.usage.succeed(account, model, usage);
 					pool.release(account, { ok: true, status: upstream.status });
 				}
 				return;

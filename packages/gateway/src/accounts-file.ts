@@ -146,6 +146,28 @@ function quotaOf(raw: Record<string, unknown>, id: string): AccountQuota | undef
 	};
 }
 
+function aliasesOf(raw: Record<string, unknown>, id: string, models: readonly string[]): Record<string, string> | undefined {
+	const value = raw.aliases;
+	if (value === undefined) return undefined;
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		fail(`account "${id}" has aliases that are not a map of names to models`);
+	}
+	const aliases: Record<string, string> = {};
+	for (const [name, model] of Object.entries(value)) {
+		if (typeof model !== "string" || model.length === 0) {
+			fail(`account "${id}" has an alias "${name}" that is not a non-empty model id`);
+		}
+		if (models.includes(name)) {
+			fail(`account "${id}" has an alias "${name}" that is also one of its models`);
+		}
+		if (!models.includes(model)) {
+			fail(`account "${id}" has an alias "${name}" for "${model}", which it does not serve`);
+		}
+		aliases[name] = model;
+	}
+	return aliases;
+}
+
 function accountOf(
 	value: unknown,
 	index: number,
@@ -200,6 +222,7 @@ function accountOf(
 	const tokenCommand = tokenCommandOf(raw, id);
 	const login = loginOf(raw, id);
 	const quota = quotaOf(raw, id);
+	const aliases = aliasesOf(raw, id, models as string[]);
 	return {
 		id,
 		provider,
@@ -215,10 +238,11 @@ function accountOf(
 		...(tokenCommand === undefined ? {} : { tokenCommand }),
 		...(login === undefined ? {} : { login }),
 		...(quota === undefined ? {} : { quota }),
+		...(aliases === undefined ? {} : { aliases }),
 	};
 }
 
-/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey | tokenCommand | login, options?, weight?, maxConcurrent?, quota? } ] }`. */
+/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey | tokenCommand | login, options?, weight?, maxConcurrent?, quota?, aliases? } ] }`. */
 export function parseAccounts(text: string, env: Record<string, string | undefined> = process.env): GatewayAccount[] {
 	let parsed: unknown;
 	try {

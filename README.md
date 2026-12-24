@@ -86,6 +86,12 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   traffic moves to the accounts that still have room. A request is never refused for bookkeeping: a
   pool whose every account is spent still answers. `GET /pool` and `anvil pool` show what each
   account may spend and what it has spent, and until when a spent one stays spent.
+- **Model aliases** (`packages/gateway/src/accounts.ts`) — an account may carry `aliases`: the names a
+  client may ask for instead of the model ids it serves upstream, each mapped to one of those ids.
+  The gateway routes a request for a name to every account that maps it and sends each account the
+  model it serves, lists the names in `GET /v1/models`, counts the usage under the upstream model,
+  and gates a cross-provider switch under the model the target serves. A name no account serves is a
+  `404`.
 - **Per-protocol settings** (`packages/llm/src/canonical.ts`) — settings only one protocol has ride
   along the canonical request, and each translator sends the ones it understands: Cohere's `thinking`
   with an optional token budget, Mistral's `safe_prompt`, `random_seed` and `parallel_tool_calls`, and
@@ -497,6 +503,13 @@ restart replays from `.anvil/gateway-usage.jsonl`, and an account that has spent
 last rather than refused. `anvil pool` shows `1200/2000 tok, 3/10 req` for each account and, for one
 that is spent, until when.
 
+An account may also carry `aliases`: the names a client may ask for instead of the model ids the
+account serves upstream — `{"sonnet": "doubao-seed-evolving", "haiku": "deepseek-v4-1-flash"}`, each
+of which has to name one of its `models`. A client that asks for `sonnet` reaches every account that
+maps it, each under the model it serves, so two providers can answer the same name. `GET /v1/models`
+lists the names beside the models, `anvil usage` counts what was spent under the upstream model, and
+`anvil gateway` prints the names it maps when it starts.
+
 An account whose key expires names a `tokenCommand` instead of `apiKeyEnv`:
 `{"command": "codex", "args": ["login", "--print-key"]}`, or any command that prints a fresh key on
 its standard output. The gateway runs it when the account starts without a key, when an upstream
@@ -672,7 +685,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
 | `@anvil/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, the registry of presets with the handshake check, the `agents` configuration, and the one program starter that also runs `.cmd` shims on Windows. |
 | `@anvil/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
-| `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
+| `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
 | `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil agents`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
