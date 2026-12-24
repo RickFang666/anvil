@@ -140,6 +140,14 @@ them adds `mcp__<server>__list_resources`, `mcp__<server>__read_resource`,
 read-only run may use them, and an image resource comes back as an image block. A server that
 declares neither gets no such tools, and Anvil's own MCP server answers the same four methods for the
 resources and prompts a caller hands it.
+`anvil mcp` now hands another agent the workspace's own history and habits, not only its tools: the
+sessions are a resource at `anvil://sessions`, one session's transcript is Markdown through the
+`anvil://sessions/{id}` template, and every command in `.anvil/commands` is a prompt whose argument
+is what would follow the command's name. A uri may only name a session the workspace lists, a
+command file that does not parse is reported on stderr while the server keeps serving, and
+`--no-sessions` or `--no-commands` leaves that side out — a server with nothing to offer declares
+no capability for it. The client side lists a server's templates beside its resources, so a run can
+fill in a `{placeholder}` itself.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

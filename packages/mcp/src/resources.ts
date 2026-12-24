@@ -6,7 +6,7 @@
 import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
 import { obj, str } from "@anvil/schema";
 import type { McpClient } from "./client.ts";
-import type { McpResourceContents, McpResourceInfo } from "./protocol.ts";
+import type { McpResourceContents, McpResourceInfo, McpResourceTemplateInfo } from "./protocol.ts";
 import type { McpToolEffect } from "./tools.ts";
 
 export interface McpResourceToolsOptions {
@@ -19,6 +19,7 @@ export interface McpResourceToolsOptions {
 export interface McpResourceDetails {
 	server: string;
 	resources?: McpResourceInfo[];
+	templates?: McpResourceTemplateInfo[];
 	contents?: McpResourceContents[];
 }
 
@@ -30,6 +31,12 @@ function describe(info: McpResourceInfo): string {
 	const mime = info.mimeType === undefined ? "" : ` (${info.mimeType})`;
 	const about = info.description === undefined ? "" : `: ${info.description}`;
 	return `${info.uri} — ${info.name}${mime}${about}`;
+}
+
+function describeTemplate(info: McpResourceTemplateInfo): string {
+	const mime = info.mimeType === undefined ? "" : ` (${info.mimeType})`;
+	const about = info.description === undefined ? "" : `: ${info.description}`;
+	return `${info.uriTemplate} — ${info.name}${mime}${about}`;
 }
 
 function toAgentContent(contents: McpResourceContents): AgentContent[] {
@@ -63,17 +70,22 @@ export async function mcpResourceTools(
 		effect,
 		async execute(_toolCallId, _params, signal) {
 			const resources = await client.listResources(signal);
+			const templates = await client.listResourceTemplates(signal);
+			const lines = resources.map(describe);
+			if (templates.length > 0) {
+				lines.push("", "Templates, with {placeholders} to fill in:", ...templates.map(describeTemplate));
+			}
 			return {
 				content: [
 					{
 						type: "text",
 						text:
-							resources.length === 0
+							lines.length === 0
 								? `The MCP server "${client.name}" lists no resources.`
-								: resources.map(describe).join("\n"),
+								: lines.join("\n"),
 					},
 				],
-				details: { server: client.name, resources },
+				details: { server: client.name, resources, templates },
 			};
 		},
 	};

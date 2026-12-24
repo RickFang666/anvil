@@ -275,6 +275,16 @@ const PROMPTS = [
 	},
 ];
 
+const TEMPLATES = [
+	{
+		uriTemplate: "docs://pages/{page}",
+		name: "page",
+		description: "One page of the docs.",
+		mimeType: "text/markdown",
+		read: (values: Record<string, string>) => ({ text: `# ${values.page}` }),
+	},
+];
+
 function textOf(result: { content: { type: string; text?: string }[] }): string {
 	return result.content.map((part) => part.text ?? "").join("");
 }
@@ -312,16 +322,62 @@ describe("mcp resources and prompts", () => {
 		});
 	});
 
+	it("reads what a template's placeholders matched, and only one path segment", async () => {
+		const server = createMcpServer({
+			name: "anvil-test",
+			version: "0",
+			tools: [],
+			resources: RESOURCES,
+			resourceTemplates: TEMPLATES,
+		});
+
+		expect((await server.handle({ jsonrpc: "2.0", id: 1, method: "resources/templates/list" }))?.result).toEqual({
+			resourceTemplates: [
+				{ uriTemplate: "docs://pages/{page}", name: "page", description: "One page of the docs.", mimeType: "text/markdown" },
+			],
+		});
+		expect((await server.handle({ jsonrpc: "2.0", id: 2, method: "resources/read", params: { uri: "docs://pages/intro" } }))?.result).toEqual({
+			contents: [{ uri: "docs://pages/intro", mimeType: "text/markdown", text: "# intro" }],
+		});
+		for (const uri of ["docs://pages/a/b", "docs://pages/", "docs://pages", "ghost"]) {
+			expect(await server.handle({ jsonrpc: "2.0", id: 3, method: "resources/read", params: { uri } })).toMatchObject({
+				error: { code: -32602 },
+			});
+		}
+		expect(await server.handle({ jsonrpc: "2.0", id: 4, method: "resources/read", params: {} })).toMatchObject({
+			error: { code: -32602 },
+		});
+	});
+
+	it("serves templates for a server that lists no resource", async () => {
+		const server = createMcpServer({ name: "anvil-test", version: "0", tools: [], resourceTemplates: TEMPLATES });
+
+		expect((await server.handle({ jsonrpc: "2.0", id: 1, method: "initialize" }))?.result).toMatchObject({
+			capabilities: { resources: { listChanged: false } },
+		});
+		expect((await server.handle({ jsonrpc: "2.0", id: 2, method: "resources/list" }))?.result).toEqual({ resources: [] });
+		expect((await server.handle({ jsonrpc: "2.0", id: 3, method: "resources/read", params: { uri: "docs://pages/intro" } }))?.result).toMatchObject({
+			contents: [{ text: "# intro" }],
+		});
+	});
+
 	it("refuses the ones it does not have", async () => {
 		const server = createMcpServer({ name: "anvil-test", version: "0", tools: [] });
-		for (const method of ["resources/list", "resources/read", "prompts/list", "prompts/get"]) {
+		for (const method of ["resources/list", "resources/templates/list", "resources/read", "prompts/list", "prompts/get"]) {
 			expect(await server.handle({ jsonrpc: "2.0", id: 1, method })).toMatchObject({ error: { code: -32601 } });
 		}
 	});
 
 	it("reads a server's resources and prompts over HTTP", async () => {
 		const endpoint = await serveHttp(
-			createMcpServer({ name: "anvil-test", version: "0", tools: [], resources: RESOURCES, prompts: PROMPTS }),
+			createMcpServer({
+				name: "anvil-test",
+				version: "0",
+				tools: [],
+				resources: RESOURCES,
+				resourceTemplates: TEMPLATES,
+				prompts: PROMPTS,
+			}),
 		);
 		try {
 			const client = await connectHttp("http", { url: endpoint.url });
@@ -337,6 +393,9 @@ describe("mcp resources and prompts", () => {
 			expect(await client.readResource("docs://readme")).toEqual([
 				{ uri: "docs://readme", mimeType: "text/plain", text: "# Anvil" },
 			]);
+			expect(await client.listResourceTemplates()).toEqual([
+				{ uriTemplate: "docs://pages/{page}", name: "page", description: "One page of the docs.", mimeType: "text/markdown" },
+			]);
 			expect(await client.listPrompts()).toEqual([
 				{ name: "review", description: "Ask for a review.", arguments: [{ name: "path", required: true }] },
 			]);
@@ -351,7 +410,9 @@ describe("mcp resources and prompts", () => {
 	});
 
 	it("turns them into tools, and only for a server that declares them", async () => {
-		const both = await serveHttp(createMcpServer({ name: "both", version: "0", tools: [], resources: RESOURCES, prompts: PROMPTS }));
+		const both = await serveHttp(
+			createMcpServer({ name: "both", version: "0", tools: [], resources: RESOURCES, resourceTemplates: TEMPLATES, prompts: PROMPTS }),
+		);
 		const plain = await serveHttp(createMcpServer({ name: "plain", version: "0", tools: [tool("shout", "SHOUT")] }));
 		try {
 			const client = await connectHttp("both", { url: both.url });
@@ -361,6 +422,9 @@ describe("mcp resources and prompts", () => {
 			expect(promptTools.map((entry) => entry.name)).toEqual(["mcp__both__list_prompts", "mcp__both__get_prompt"]);
 
 			expect(textOf(await resourceTools[0].execute("call-1", {}))).toContain("docs://readme — readme (text/plain): The readme.");
+			expect(textOf(await resourceTools[0].execute("call-1b", {}))).toContain(
+				"docs://pages/{page} — page (text/markdown): One page of the docs.",
+			);
 			expect((await resourceTools[1].execute("call-2", { uri: "docs://readme" })).content).toEqual([
 				{ type: "text", text: "# Anvil" },
 			]);

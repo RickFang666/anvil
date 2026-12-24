@@ -13,7 +13,7 @@ import {
 	type JsonRpcRequest,
 	type JsonRpcResponse,
 } from "./jsonrpc.ts";
-import { MCP_PROTOCOL_VERSION, type McpPromptInfo, type McpPromptMessage, type McpPromptResult, type McpResourceContents, type McpResourceInfo, type McpServerCapabilities, type McpToolInfo, type McpToolResult } from "./protocol.ts";
+import { MCP_PROTOCOL_VERSION, type McpPromptInfo, type McpPromptMessage, type McpPromptResult, type McpResourceContents, type McpResourceInfo, type McpResourceTemplateInfo, type McpServerCapabilities, type McpToolInfo, type McpToolResult } from "./protocol.ts";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -214,6 +214,7 @@ export interface McpClient {
 	listTools(signal?: AbortSignal): Promise<McpToolInfo[]>;
 	callTool(name: string, args: unknown, signal?: AbortSignal): Promise<McpToolResult>;
 	listResources(signal?: AbortSignal): Promise<McpResourceInfo[]>;
+	listResourceTemplates(signal?: AbortSignal): Promise<McpResourceTemplateInfo[]>;
 	readResource(uri: string, signal?: AbortSignal): Promise<McpResourceContents[]>;
 	listPrompts(signal?: AbortSignal): Promise<McpPromptInfo[]>;
 	getPrompt(name: string, args: Record<string, string>, signal?: AbortSignal): Promise<McpPromptResult>;
@@ -274,6 +275,10 @@ async function connect(name: string, transport: Transport, options: ConnectOptio
 		async listResources(signal) {
 			const result = (await request("resources/list", {}, signal)) as { resources?: unknown } | null;
 			return Array.isArray(result?.resources) ? (result.resources as McpResourceInfo[]) : [];
+		},
+		async listResourceTemplates(signal) {
+			const result = (await request("resources/templates/list", {}, signal)) as { resourceTemplates?: unknown } | null;
+			return Array.isArray(result?.resourceTemplates) ? (result.resourceTemplates as McpResourceTemplateInfo[]) : [];
 		},
 		async readResource(uri, signal) {
 			const result = (await request("resources/read", { uri }, signal)) as { contents?: unknown } | null;

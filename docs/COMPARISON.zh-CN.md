@@ -86,7 +86,7 @@ Anvil 目前还落后在哪些地方。写这一页的目的，是让读者能�
 | pi | stdio 与 Streamable HTTP，不支持旧版 SSE | 未确认 | 未确认 | 入站没有；出站可用 OpenAI 或 Anthropic 兼容的 base URL，扩展还能注册虚拟模型 | 支持 |
 | Orca | 设置里按主机配置，带目录与一次登录（`orca mcp list --json`） | 未确认 | 未确认 | 没有；它只配置各 agent 自己的 base URL | 通过它托管的 agent |
 | Magpie | 声称：Claude 那条路径会把你的 agent 工具桥接到 MCP | 有：`/mcp/magpie/hub` 与 `/hub/{agent}`，Streamable HTTP，需开开关 | 不是它自己的；它给 ACP agent 供模型 | 有：OpenAI Chat、SSE 与 WebSocket 上的 OpenAI Responses、带 `count_tokens` 的 Anthropic Messages、Gemini `generateContent`、音频，以及 Ollama 形状的端点 | 支持，而且密钥与订阅一起池化 |
-| Anvil | stdio 与 Streamable HTTP，工具延迟到 `tool_search` 之后才暴露 | 有：`anvil mcp` 暴露工作区工具与三个只读会话工具 | 双向：`anvil acp` 向编辑器提供 v1，`delegate` 用它驱动 `agents` 里配置的 agent，配六个核对过的预设与握手检查 | 有：三种客户端协议进、七种上游协议出，共用一套适配层注册表 | 支持：`.anvil/gateway.json`，密钥取自环境变量、由 `tokenCommand` 现签，或由 `anvil login <account>` 走服务商自己的设备码登录签发，按 `--route` 配权重、并发上限、冷却与额度窗口来分摊，花光套餐额度的账户排到最后去试，客户端可以改用的名字映射到各账户真正提供的模型 |
+| Anvil | stdio 与 Streamable HTTP，工具延迟到 `tool_search` 之后才暴露 | 有：`anvil mcp` 暴露工作区工具、三个只读会话工具、把会话当作资源、把项目命令当作提示词 | 双向：`anvil acp` 向编辑器提供 v1，`delegate` 用它驱动 `agents` 里配置的 agent，配六个核对过的预设与握手检查 | 有：三种客户端协议进、七种上游协议出，共用一套适配层注册表 | 支持：`.anvil/gateway.json`，密钥取自环境变量、由 `tokenCommand` 现签，或由 `anvil login <account>` 走服务商自己的设备码登录签发，按 `--route` 配权重、并发上限、冷却与额度窗口来分摊，花光套餐额度的账户排到最后去试，客户端可以改用的名字映射到各账户真正提供的模型 |
 
 ## 规模
 
@@ -208,7 +208,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | 绝不改写历史的压缩 | 这里每一个工具 | 切点永远落在用户消息上，原条目全部留在文件里 |
 | 延迟暴露的工具目录 | 大型 MCP 目录的代价 | `tool_search` 与 `tool_call` 把 schema 挡在请求之外，直到被问到 |
 | prompt 缓存断点、运行预算 | Claude Code 的成本控制、Codex 的 `/status` | 两种线格式上每次请求三个断点，预算在两轮之间让运行停下 |
-| 双向 MCP，加上会话工具 | Claude Code 与 Codex 作为客户端，Goose 与 Crush 作为服务器 | `anvil mcp` 还会暴露 `session_list`、`session_read` 与 `session_search`，别的 agent 能读到某个会话做过什么；一次运行还能用工具拿到服务器的资源与提示词 |
+| 双向 MCP，加上会话工具 | Claude Code 与 Codex 作为客户端，Goose 与 Crush 作为服务器 | `anvil mcp` 还会暴露 `session_list`、`session_read` 与 `session_search`，别的 agent 能读到某个会话做过什么，还能拿到作为资源的会话与作为提示词的项目命令；一次运行还能用工具拿到服务器的资源、模板与提示词 |
 | 记忆文件、Skills、钩子、扩展 | Claude Code、Codex、Gemini CLI、OpenCode | 同样四种形态，写在一个配置文件里，钩子只观察不拦截 |
 | 项目自定义斜杠命令 | Claude Code 的 `.claude/commands` | `.anvil/commands` 下每个命令一个 Markdown 文件：正文就是 prompt，`$ARGUMENTS` 与 `$1` 到 `$9` 取命令名后面敲的内容，front matter 可以指定模型，正文没点名的参数会追加在末尾，与内置命令重名的会被忽略并说明，`anvil commands` 列出项目定义了哪些命令 |
 | 项目自定义子代理档案 | Claude Code 的 `.claude/agents`、Codex 的自定义 agent | `.anvil/subagents` 下每份档案一个 Markdown 文件：正文会追加到子代理的 system prompt，front matter 可以指定模型与 `tools` 白名单，`delegate` 用 `subagent` 点名并在报告里写明用的是哪一份，`anvil subagents` 列出项目定义了哪些档案 |

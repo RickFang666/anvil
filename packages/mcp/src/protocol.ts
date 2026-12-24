@@ -47,6 +47,15 @@ export interface McpResourceContents {
 	blob?: string;
 }
 
+/** A uri with `{name}` placeholders, for resources a server cannot list one by one. */
+export interface McpResourceTemplateInfo {
+	uriTemplate: string;
+	name: string;
+	title?: string;
+	description?: string;
+	mimeType?: string;
+}
+
 export interface McpPromptArgument {
 	name: string;
 	description?: string;

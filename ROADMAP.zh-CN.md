@@ -107,6 +107,12 @@ prompt；运行的 `result.todos` 带着最终清单，`todo.updated` 事件会�
 `mcp__<server>__list_resources`、`mcp__<server>__read_resource`、`mcp__<server>__list_prompts` 与
 `mcp__<server>__get_prompt`，它们都算“读”所以连只读运行也能用，图片资源会以图片块返回。两者都没声明的
 服务器不会拿到这些工具；Anvil 自己的 MCP 服务端则对调用方交给它的资源与提示词应答同样的四个方法。
+`anvil mcp` 现在交给另一个 agent 的不只是工具，还有工作区自己的历史与习惯：全部会话是
+`anvil://sessions` 这个资源，通过 `anvil://sessions/{id}` 模板可以拿到某个会话的 Markdown 记录，
+`.anvil/commands` 里的每个命令都是一个提示词，参数就是命令名后面本该跟着的内容。uri 只能指向工作区已经列出
+的会话；某个命令文件解析不了只会在 stderr 报告，服务端照常服务；`--no-sessions` 或 `--no-commands`
+可以不带那一侧——没有东西可提供的服务端不会声明对应的能力。客户端一侧会把服务器的模板和资源一起列出，
+这样一次运行可以自己把 `{占位符}` 填上。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

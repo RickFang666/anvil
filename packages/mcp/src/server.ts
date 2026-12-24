@@ -28,6 +28,8 @@ export interface McpServerOptions {
 	tools: readonly AgentTool<any>[];
 	/** What the server offers to read by uri. Absent means the server declares no resources. */
 	resources?: readonly McpServerResource[];
+	/** Uris with `{name}` placeholders, for resources that cannot be listed one by one. */
+	resourceTemplates?: readonly McpServerResourceTemplate[];
 	/** What the server offers to expand into messages. Absent means the server declares no prompts. */
 	prompts?: readonly McpServerPrompt[];
 }
@@ -39,6 +41,16 @@ export interface McpServerResource {
 	mimeType?: string;
 	/** What the resource holds: text, or base64 bytes in `blob`. */
 	read(): { text?: string; blob?: string } | Promise<{ text?: string; blob?: string }>;
+}
+
+export interface McpServerResourceTemplate {
+	/** A uri with `{name}` placeholders, such as `anvil://sessions/{id}`. */
+	uriTemplate: string;
+	name: string;
+	description?: string;
+	mimeType?: string;
+	/** What the resource holds, given what the placeholders matched. */
+	read(values: Record<string, string>): { text?: string; blob?: string } | Promise<{ text?: string; blob?: string }>;
 }
 
 export interface McpServerPrompt {
@@ -84,24 +96,68 @@ async function callTool(byName: Map<string, AgentTool<any>>, params: unknown): P
 	return toMcpResult(await tool.execute("mcp", (record.arguments ?? {}) as any));
 }
 
+/** What the placeholders of a template matched in a uri, or undefined when it does not match. */
+function matchTemplate(template: string, uri: string): Record<string, string> | undefined {
+	const parts = template.split(/\{([A-Za-z0-9_-]+)\}/);
+	const values: Record<string, string> = {};
+	let index = 0;
+	for (let part = 0; part < parts.length; part += 2) {
+		const literal = parts[part] ?? "";
+		if (!uri.startsWith(literal, index)) return undefined;
+		index += literal.length;
+		const name = parts[part + 1];
+		if (name === undefined) break;
+		const next = parts[part + 2] ?? "";
+		const end = next === "" ? uri.length : uri.indexOf(next, index);
+		if (end === -1) return undefined;
+		const value = uri.slice(index, end);
+		// A placeholder stands for one path segment, so a slash is never part of what it matched.
+		if (value.length === 0 || value.includes("/")) return undefined;
+		values[name] = value;
+		index = end;
+	}
+	return index === uri.length ? values : undefined;
+}
+
 async function readResource(
 	resources: readonly McpServerResource[] | undefined,
+	templates: readonly McpServerResourceTemplate[] | undefined,
 	params: unknown,
 ): Promise<{ contents: unknown[] }> {
-	if (resources === undefined) throw new RpcError(JSON_RPC_METHOD_NOT_FOUND, "this server has no resources");
+	if (resources === undefined && templates === undefined) {
+		throw new RpcError(JSON_RPC_METHOD_NOT_FOUND, "this server has no resources");
+	}
 	const record = (params ?? {}) as { uri?: unknown };
-	const resource = typeof record.uri === "string" ? resources.find((entry) => entry.uri === record.uri) : undefined;
-	if (resource === undefined) throw new RpcError(JSON_RPC_INVALID_PARAMS, `unknown resource ${String(record.uri)}`);
-	const contents = await resource.read();
-	return {
-		contents: [
-			{
-				uri: resource.uri,
-				...(resource.mimeType === undefined ? {} : { mimeType: resource.mimeType }),
-				...contents,
-			},
-		],
-	};
+	const uri = typeof record.uri === "string" ? record.uri : undefined;
+	if (uri === undefined) throw new RpcError(JSON_RPC_INVALID_PARAMS, "resources/read needs a uri");
+	const resource = resources?.find((entry) => entry.uri === uri);
+	if (resource !== undefined) {
+		const contents = await resource.read();
+		return {
+			contents: [
+				{
+					uri: resource.uri,
+					...(resource.mimeType === undefined ? {} : { mimeType: resource.mimeType }),
+					...contents,
+				},
+			],
+		};
+	}
+	for (const template of templates ?? []) {
+		const values = matchTemplate(template.uriTemplate, uri);
+		if (values === undefined) continue;
+		const contents = await template.read(values);
+		return {
+			contents: [
+				{
+					uri,
+					...(template.mimeType === undefined ? {} : { mimeType: template.mimeType }),
+					...contents,
+				},
+			],
+		};
+	}
+	throw new RpcError(JSON_RPC_INVALID_PARAMS, `unknown resource ${uri}`);
 }
 
 async function getPrompt(prompts: readonly McpServerPrompt[] | undefined, params: unknown): Promise<unknown> {
@@ -122,6 +178,7 @@ async function getPrompt(prompts: readonly McpServerPrompt[] | undefined, params
 
 export function createMcpServer(options: McpServerOptions): McpServer {
 	const byName = new Map(options.tools.map((tool) => [tool.name, tool]));
+	const hasResources = options.resources !== undefined || options.resourceTemplates !== undefined;
 	return {
 		name: options.name,
 		async handle(message) {
@@ -137,7 +194,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 							protocolVersion: MCP_PROTOCOL_VERSION,
 							capabilities: {
 								tools: { listChanged: false },
-								...(options.resources === undefined ? {} : { resources: { listChanged: false } }),
+								...(hasResources ? { resources: { listChanged: false } } : {}),
 								...(options.prompts === undefined ? {} : { prompts: { listChanged: false } }),
 							},
 							serverInfo: { name: options.name, version: options.version },
@@ -149,11 +206,11 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 					case "tools/call":
 						return success(id, await callTool(byName, message.params));
 					case "resources/list":
-						if (options.resources === undefined) {
+						if (!hasResources) {
 							throw new RpcError(JSON_RPC_METHOD_NOT_FOUND, "this server has no resources");
 						}
 						return success(id, {
-							resources: options.resources.map((resource) => ({
+							resources: (options.resources ?? []).map((resource) => ({
 								uri: resource.uri,
 								name: resource.name,
 								...(resource.description === undefined ? {} : { description: resource.description }),
@@ -161,7 +218,19 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 							})),
 						});
 					case "resources/read":
-						return success(id, await readResource(options.resources, message.params));
+						return success(id, await readResource(options.resources, options.resourceTemplates, message.params));
+					case "resources/templates/list":
+						if (!hasResources) {
+							throw new RpcError(JSON_RPC_METHOD_NOT_FOUND, "this server has no resources");
+						}
+						return success(id, {
+							resourceTemplates: (options.resourceTemplates ?? []).map((template) => ({
+								uriTemplate: template.uriTemplate,
+								name: template.name,
+								...(template.description === undefined ? {} : { description: template.description }),
+								...(template.mimeType === undefined ? {} : { mimeType: template.mimeType }),
+							})),
+						});
 					case "prompts/list":
 						if (options.prompts === undefined) {
 							throw new RpcError(JSON_RPC_METHOD_NOT_FOUND, "this server has no prompts");

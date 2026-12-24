@@ -270,14 +270,17 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   什么沙箱，运行结束也会说明用的是哪一种。沙箱默认 `off`，而且只覆盖本地 shell：ACP 客户端在自己终端里跑的命令、
   MCP 工具的进程以及外部 agent 的进程仍然是用户自己的权限。
 - **双向 MCP**（`packages/mcp`）—— `anvil mcp` 通过 stdio 把工作区工具暴露给别的 agent，任何 MCP 客户端
-  都能调用，另外还会带上三个只读的会话工具（`--no-sessions` 可以不带）。反方向上，项目与用户
-  `.anvil/mcp.json` 里 `mcpServers` 列出的服务器会以
-  `mcp__<server>__<tool>` 的形式加入本次运行，支持 stdio 与 Streamable HTTP。远程工具在策略里按“执行”
-  归类，能否运行仍由权限模式决定。资源与提示词也走同一条路：声明了它们的服务器会给本次运行加上
+  都能调用，另外还会带上三个只读的会话工具（`--no-sessions` 可以不带）。它自己也提供资源与提示词：工作区的
+  全部会话是 `anvil://sessions`，通过 `anvil://sessions/{id}` 模板可以拿到某个会话的 Markdown 记录，
+  `.anvil/commands` 里的每个命令都是一个提示词，参数就是命令名后面本该跟着的内容（`--no-commands` 可以
+  不带；某个命令文件解析不了只会在 stderr 报告，服务端照常服务）。uri 只能指向本工作区已经列出的会话，
+  因此永远读不到会话目录之外的文件。反方向上，项目与用户 `.anvil/mcp.json` 里 `mcpServers` 列出的服务器
+  会以 `mcp__<server>__<tool>` 的形式加入本次运行，支持 stdio 与 Streamable HTTP。远程工具在策略里按
+  “执行”归类，能否运行仍由权限模式决定。资源与提示词也走同一条路：声明了它们的服务器会给本次运行加上
   `mcp__<server>__list_resources`、`mcp__<server>__read_resource`、`mcp__<server>__list_prompts` 与
   `mcp__<server>__get_prompt`——都算“读”，所以连 `read-only` 的运行也能用——两者都没声明的服务器不会拿到
-  这些工具。图片资源会以模型能直接看的图片块返回；Anvil 自己的服务端则对调用方交给它的资源与提示词应答
-  同样的四个方法。
+  这些工具。`list_resources` 同时列出服务器的模板与要填的 `{占位符}`；图片资源会以模型能直接看的图片块
+  返回；Anvil 自己的服务端则对调用方交给它的资源与提示词应答同样的方法。
 - **ACP agent**（`packages/acp`）—— `anvil acp` 通过 stdio 讲 Agent Client Protocol 的第 1 版，这样用 ACP
   驱动 agent 的编辑器就能让 Anvil 跑在它自己的 diff 视图旁边：`initialize`、`session/new`、
   `session/load`、`session/list`、`session/prompt`、`session/update`、`session/set_mode`、

@@ -364,15 +364,22 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   user's own permissions.
 - **MCP, both ways** (`packages/mcp`) — `anvil mcp` serves the workspace tools to another agent over
   stdio, so any MCP client can call them, along with the three read-only session tools
-  (`--no-sessions` leaves those out). In the other direction, the servers listed under
-  `mcpServers` in the project's or the user's `.anvil/mcp.json` join a run as `mcp__<server>__<tool>`
-  tools, over stdio or Streamable HTTP. A remote tool counts as an execute for the policy, so the
-  permission mode still decides whether it may run. Resources and prompts travel the same way: a
-  server that declares them adds `mcp__<server>__list_resources`, `mcp__<server>__read_resource`,
-  `mcp__<server>__list_prompts` and `mcp__<server>__get_prompt` to the run — reads, so even a
-  `read-only` run may use them — while a server that declares neither gets no such tools. An image
-  resource comes back as an image block the model can look at, and Anvil's own server answers the
-  same four methods for the resources and prompts a caller hands it.
+  (`--no-sessions` leaves those out). It serves resources and prompts of its own as well: the
+  workspace's sessions as `anvil://sessions` and, through the `anvil://sessions/{id}` template, one
+  session's transcript as Markdown, plus every command in `.anvil/commands` as a prompt that takes
+  what would follow the command's name (`--no-commands` leaves those out, and a command file that
+  does not parse is reported on stderr while the server keeps serving). A uri may only name a
+  session this workspace lists, so it can never reach a file outside the session directory. In the
+  other direction, the servers listed under `mcpServers` in the project's or the user's
+  `.anvil/mcp.json` join a run as `mcp__<server>__<tool>` tools, over stdio or Streamable HTTP. A
+  remote tool counts as an execute for the policy, so the permission mode still decides whether it
+  may run. Resources and prompts travel the same way: a server that declares them adds
+  `mcp__<server>__list_resources`, `mcp__<server>__read_resource`, `mcp__<server>__list_prompts` and
+  `mcp__<server>__get_prompt` to the run — reads, so even a `read-only` run may use them — while a
+  server that declares neither gets no such tools. `list_resources` also lists the server's templates
+  with the `{placeholders}` to fill in, an image resource comes back as an image block the model can
+  look at, and Anvil's own server answers the same methods for the resources and prompts a caller
+  hands it.
 - **ACP agent** (`packages/acp`) — `anvil acp` speaks version 1 of the Agent Client Protocol over
   stdio, so an editor that drives agents over ACP can run Anvil next to its own diff view:
   `initialize`, `session/new`, `session/load`, `session/list`, `session/prompt`, `session/update`,

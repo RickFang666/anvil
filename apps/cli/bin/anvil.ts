@@ -12,7 +12,7 @@ import {
 	probeOutsideAgent,
 	signInToOutsideAgent,
 } from "@anvil/acp-client";
-import { type AnvilConfig, commandsDir, fetchPriceSource, formatChecks, hasFailure, initProject, loadCommands, loadConfig, PRICE_SOURCE_URL, priceTableFile, readPriceTable, runDoctor, setOutsideAgent, writePriceTable, type PriceTable } from "@anvil/config";
+import { type AnvilConfig, commandsDir, fetchPriceSource, formatChecks, hasFailure, initProject, loadCommands, loadConfig, PRICE_SOURCE_URL, priceTableFile, readPriceTable, renderCommand, runDoctor, setOutsideAgent, writePriceTable, type PriceTable, type PromptCommand } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import {
 	defaultAccounts,
@@ -31,7 +31,7 @@ import {
 	type UsageSnapshot,
 } from "@anvil/gateway";
 import { isUpstreamProtocol, mergePriceCatalogs, mergeProviderOptions, priceTokens, pricesFromSource, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions, type ImageContent } from "@anvil/llm";
-import { createMcpServer, serveStdio } from "@anvil/mcp";
+import { createMcpServer, JSON_RPC_INVALID_PARAMS, RpcError, serveStdio, type McpServerPrompt, type McpServerResource, type McpServerResourceTemplate } from "@anvil/mcp";
 import { cancelJob, finishJob, jobFile, jobLog, jobsDir, listJobs, newJobId, readJob, readJobLog, startJob, viewOf } from "@anvil/jobs";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
 import type { DomainEvent } from "@anvil/protocol";
@@ -121,7 +121,7 @@ Usage:
   anvil ui [--cwd <dir>] [--port 8788] [--host 127.0.0.1] [--gateway http://127.0.0.1:8787]
           [--provider <id>] [--model mock-anthropic] [--permission read-only|approval-required|auto-edit|full-access]
   anvil mcp [--cwd <dir>] [--session-dir <dir>] [--permission read-only|approval-required|auto-edit|full-access]
-          [--no-sessions]
+          [--no-sessions] [--no-commands]
   anvil acp [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--provider <id>] [--model mock-anthropic]
           [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat] [--session-dir <dir>]
           [--permission read-only|approval-required|auto-edit|full-access]
@@ -1189,15 +1189,93 @@ async function ui(flags: Record<string, string>): Promise<void> {
 	console.log(`[ui] open ${server.url} in a browser`);
 }
 
-/** Serves the workspace tools to another agent over MCP on stdio. */
+const SESSIONS_URI = "anvil://sessions";
+
+/** A workspace's sessions as MCP resources: the list itself, and one transcript per session id. */
+function sessionResources(dir: string): {
+	resources: McpServerResource[];
+	resourceTemplates: McpServerResourceTemplate[];
+} {
+	return {
+		resources: [
+			{
+				uri: SESSIONS_URI,
+				name: "sessions",
+				description: "Every Anvil session in this workspace, newest first.",
+				mimeType: "application/json",
+				read: async () => ({ text: JSON.stringify(await listSessions(dir), null, 2) }),
+			},
+		],
+		resourceTemplates: [
+			{
+				uriTemplate: `${SESSIONS_URI}/{id}`,
+				name: "session",
+				description: "The transcript of one session, as Markdown.",
+				mimeType: "text/markdown",
+				read: async ({ id }) => {
+					// Only an id this workspace already lists: a uri must never reach a file outside the session dir.
+					const found = (await listSessions(dir)).find((entry) => entry.id === id);
+					if (found === undefined) throw new RpcError(JSON_RPC_INVALID_PARAMS, `unknown session ${String(id)}`);
+					return { text: renderMarkdown(await loadExport(found.file, { events: false })) };
+				},
+			},
+		],
+	};
+}
+
+/** A project's slash commands as MCP prompts: the body is the message, and what was typed goes in. */
+function commandPrompts(commands: readonly PromptCommand[]): McpServerPrompt[] {
+	return commands.map((command) => ({
+		name: command.name,
+		...(command.description === "" ? {} : { description: command.description }),
+		arguments: [
+			{
+				name: "arguments",
+				description: command.argumentHint ?? "What would follow the command name in a chat.",
+			},
+		],
+		messages: (args) => [
+			{
+				role: "user",
+				content: {
+					type: "text",
+					text: renderCommand(command, (args.arguments ?? "").split(/\s+/).filter((word) => word.length > 0)),
+				},
+			},
+		],
+	}));
+}
+
+/** Serves the workspace tools, the sessions and the project's commands to another agent over MCP on stdio. */
 async function mcp(flags: Record<string, string>): Promise<void> {
 	const cwd = resolve(flags.cwd ?? process.cwd());
 	const policy = createPolicy({ mode: modeFlag(flags, "permission") ?? "full-access" });
+	const dir = sessionDirOf(flags);
+	const withSessions = flags["no-sessions"] !== "true";
 	const tools = [
 		...createWorkspaceTools(createWorkspace(cwd)),
-		...(flags["no-sessions"] === "true" ? [] : createSessionTools(sessionDirOf(flags))),
+		...(withSessions ? createSessionTools(dir) : []),
 	].map((tool) => applyPolicy(tool, policy));
-	await serveStdio(createMcpServer({ name: "anvil", version: VERSION, tools }));
+	const served = withSessions ? sessionResources(dir) : undefined;
+	let prompts: McpServerPrompt[] | undefined;
+	if (flags["no-commands"] !== "true") {
+		try {
+			const commands = commandPrompts(await loadCommands(cwd));
+			if (commands.length > 0) prompts = commands;
+		} catch (error) {
+			// One unreadable command file must not take the whole server down.
+			console.error(`[anvil] no project commands served: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+	await serveStdio(
+		createMcpServer({
+			name: "anvil",
+			version: VERSION,
+			tools,
+			...(served === undefined ? {} : { resources: served.resources, resourceTemplates: served.resourceTemplates }),
+			...(prompts === undefined ? {} : { prompts }),
+		}),
+	);
 }
 
 /** The ACP agent: an editor drives Anvil over stdio, so stdout carries protocol frames and nothing else. */
