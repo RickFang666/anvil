@@ -19,33 +19,34 @@ another agent), project configuration with `anvil init`, `anvil doctor` and a pe
 presets, the interactive `anvil chat`, the local web UI (`anvil ui`), `anvil export`
 (Markdown transcript, or entries and events as JSON) with `anvil import` to read such a dump back,
 and `anvil diff` (every path a session
-changed, as a unified diff). [README.md](README.md) describes each of them.
+changed, as a unified diff). The ACP agent (`anvil acp`, protocol version 1) lets an editor open
+sessions, stream every message and tool call, ask for permission and replay a stored session.
+[README.md](README.md) describes each of them.
 
 ## Next
 
-### 1. An ACP agent
-
-`anvil acp` speaks the Agent Client Protocol over stdio — `initialize`, `session/new`, `session/prompt`,
-`session/update`, `session/request_permission`, the file read and write methods and `session/cancel` — so
-editors that drive agents over ACP (Zed, JetBrains) can run Anvil against their own diff view and
-permission prompts instead of the terminal.
-
-### 2. More wire protocols
+### 1. More wire protocols
 
 The gateway already translates three client protocols; the adapter registry gains Gemini
 `generateContent` and Bedrock Converse on the upstream side, so those endpoints work without a
 translation proxy in between.
 
-### 3. A published package on npm
+### 2. A published package on npm
 
 Turn the workspace into packages that can be installed on their own: `@anvil/gateway`, `@anvil/server`,
 `@anvil/llm` and `@anvil/session` as libraries, with the CLI on top of them, so the gateway and the
 kernel can be used outside this repository.
 
-### 4. A full web UI
+### 3. A full web UI
 
 React and Vite in place of the single page `anvil ui` serves today: a file tree, a diff view, a
 terminal and cost charts, on the same JSON API and the same run stream.
+
+### 4. ACP file and terminal delegation
+
+`anvil acp` reads, writes and runs in the workspace itself and reports each tool call with its
+locations and text. The next step hands those to a client that advertises `fs` and `terminal`, so an
+editor's own buffers and terminal back the run.
 
 ## Later
 

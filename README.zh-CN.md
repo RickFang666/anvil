@@ -132,6 +132,14 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   `.anvil/mcp.json` 里 `mcpServers` 列出的服务器会以
   `mcp__<server>__<tool>` 的形式加入本次运行，支持 stdio 与 Streamable HTTP。远程工具在策略里按“执行”
   归类，能否运行仍由权限模式决定。
+- **ACP agent**（`packages/acp`）—— `anvil acp` 通过 stdio 讲 Agent Client Protocol 的第 1 版，这样用 ACP
+  驱动 agent 的编辑器就能让 Anvil 跑在它自己的 diff 视图旁边：`initialize`、`session/new`、
+  `session/load`、`session/list`、`session/prompt`、`session/update`、`session/set_mode`、
+  `session/set_config_option`、`session/request_permission` 与 `session/cancel`。每段消息、思考、工具调用
+  与用量报告都在 prompt 的响应之前送达客户端，工具调用带着它碰过的路径，权限询问给出本次允许、始终允许、
+  拒绝与始终拒绝四种会话级选择，`session/cancel` 用 `cancelled` 而不是错误结束这一轮，`session/load`
+  会回放已保存会话的消息与工具调用。agent 自己在工作区里读写与执行，所以不声明 `fs` 与 `terminal` 方法。
+  线上的细节与 Zed 的配置项见 [docs/ACP.zh-CN.md](docs/ACP.zh-CN.md)。
 - **钩子**（`packages/hooks`）—— 围绕一次运行的生命周期执行的命令，写在 `.anvil/config.json` 的 `hooks` 里：
   `beforeTool` 与 `afterTool` 包住每次工具调用，`runFinished` 在运行结束（无论结果如何）时执行一次。
   钩子从 stdin 读 JSON 载荷（`event`、`sessionId`、`cwd`、`tool`、`toolCallId`、`args`、`isError`、
@@ -264,6 +272,9 @@ pnpm anvil ui --cwd .tmp-m0
 # 通过 stdio 把工作区工具暴露给别的 agent
 pnpm anvil mcp --cwd .tmp-m0
 
+# 让编辑器通过 stdio 上的 Agent Client Protocol 驱动 Anvil
+pnpm anvil acp --cwd .tmp-m0
+
 # 续跑会话、从会话分叉、列出会话、回放某个会话的事件
 pnpm anvil run --cwd .tmp-m0 --prompt "now add a test" --resume <session-id>
 pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> --fork-entry <entry-id>
@@ -337,10 +348,11 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
 | `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项。 |
 | `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、服务器配置。 |
+| `@anvil/acp` | Agent Client Protocol agent：换行分隔的 JSON-RPC 传输、v1 的报文形状，以及会话与权限处理。 |
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil acp`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 参与贡献
 

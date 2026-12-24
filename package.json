@@ -16,6 +16,7 @@
 		"mock-upstream": "node scripts/mock-upstream.mjs"
 	},
 	"devDependencies": {
+		"@anvil/acp": "workspace:*",
 		"@anvil/agent-core": "workspace:*",
 		"@anvil/checkpoints": "workspace:*",
 		"@anvil/cli": "workspace:*",

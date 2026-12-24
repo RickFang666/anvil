@@ -3,6 +3,7 @@ import { createInterface } from "node:readline";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { createAcpAgent, serveAcp } from "@anvil/acp";
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import { defaultAccounts, loadAccounts, startGateway, type UsageSnapshot } from "@anvil/gateway";
@@ -59,6 +60,10 @@ Usage:
           [--provider <id>] [--model mock-anthropic] [--permission read-only|approval-required|auto-edit|full-access]
   anvil mcp [--cwd <dir>] [--session-dir <dir>] [--permission read-only|approval-required|auto-edit|full-access]
           [--no-sessions]
+  anvil acp [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--provider <id>] [--model mock-anthropic]
+          [--protocol anthropic-messages|openai-chat-completions|openai-responses] [--session-dir <dir>]
+          [--permission read-only|approval-required|auto-edit|full-access]
+          [--permission-ceiling read-only|approval-required|auto-edit|full-access]
   anvil providers
   anvil prices [--cwd <dir>] [--json]
   anvil config [--cwd <dir>] [--json]
@@ -483,6 +488,31 @@ async function mcp(flags: Record<string, string>): Promise<void> {
 	await serveStdio(createMcpServer({ name: "anvil", version: VERSION, tools }));
 }
 
+/** The ACP agent: an editor drives Anvil over stdio, so stdout carries protocol frames and nothing else. */
+async function acp(flags: Record<string, string>): Promise<void> {
+	const {
+		cwd,
+		resume: _resume,
+		fork: _fork,
+		forkEntry: _forkEntry,
+		title: _title,
+		permissionMode,
+		...run
+	} = await runOptionsOf(flags);
+	console.log = (...data: unknown[]) => void process.stderr.write(`${data.map(String).join(" ")}\n`);
+	await serveAcp({
+		logger: (message) => process.stderr.write(`[acp] ${message}\n`),
+		create: (connection) =>
+			createAcpAgent({
+				connection,
+				cwd,
+				run,
+				version: VERSION,
+				...(permissionMode === undefined ? {} : { defaultMode: permissionMode }),
+			}),
+	}).done;
+}
+
 /** Every session whose entries say something the query matches, newest session first. */
 async function searchCommand(flags: Record<string, string>, positionals: readonly string[]): Promise<void> {
 	const query = positionals.slice(1).join(" ").trim();
@@ -725,6 +755,8 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await ui(flags);
 } else if (command === "mcp") {
 	await mcp(flags);
+} else if (command === "acp") {
+	await acp(flags);
 } else if (command === "providers") {
 	providers();
 } else if (command === "prices") {

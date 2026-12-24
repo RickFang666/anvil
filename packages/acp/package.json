@@ -1,0 +1,21 @@
+{
+	"name": "@anvil/acp",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"exports": {
+		".": {
+			"types": "./src/index.ts",
+			"default": "./src/index.ts"
+		}
+	},
+	"dependencies": {
+		"@anvil/agent-core": "workspace:*",
+		"@anvil/llm": "workspace:*",
+		"@anvil/mcp": "workspace:*",
+		"@anvil/policy": "workspace:*",
+		"@anvil/server": "workspace:*",
+		"@anvil/session": "workspace:*"
+	}
+}

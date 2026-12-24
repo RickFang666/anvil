@@ -175,6 +175,9 @@ importers:
 
   .:
     devDependencies:
+      '@anvil/acp':
+        specifier: workspace:*
+        version: link:packages/acp
       '@anvil/agent-core':
         specifier: workspace:*
         version: link:packages/agent-core
@@ -253,6 +256,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@anvil/acp':
+        specifier: workspace:*
+        version: link:../../packages/acp
       '@anvil/checkpoints':
         specifier: workspace:*
         version: link:../../packages/checkpoints
@@ -307,6 +313,27 @@ importers:
       '@anvil/session':
         specifier: workspace:*
         version: link:../../packages/session
+
+  packages/acp:
+    dependencies:
+      '@anvil/agent-core':
+        specifier: workspace:*
+        version: link:../agent-core
+      '@anvil/llm':
+        specifier: workspace:*
+        version: link:../llm
+      '@anvil/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@anvil/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@anvil/server':
+        specifier: workspace:*
+        version: link:../server
+      '@anvil/session':
+        specifier: workspace:*
+        version: link:../session
 
   packages/agent-core:
     dependencies:

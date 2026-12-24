@@ -1,0 +1,133 @@
+# Anvil 作为 ACP agent
+
+[English](ACP.md) | 简体中文
+
+`anvil acp` 通过 stdio 讲 [Agent Client Protocol](https://agentclientprotocol.com) 的第 1 版，这样用 ACP
+驱动 agent 的编辑器就能让 Anvil 跑在它自己的 diff 视图与权限提示旁边。传输方式、方法与报文形状都来自
+[v1 schema](https://raw.githubusercontent.com/agentclientprotocol/agent-client-protocol/main/schema/v1/schema.json)；
+这一页说明 Anvil 会回答什么、不做什么，以及一个 ACP 会话怎样对应到一个 Anvil 会话。
+
+## 启动
+
+```bash
+anvil acp --cwd <dir> [--gateway http://127.0.0.1:8787] [--provider <id>] [--model <id>]
+          [--protocol anthropic-messages|openai-chat-completions|openai-responses]
+          [--session-dir <dir>] [--permission <mode>] [--permission-ceiling <mode>]
+```
+
+`anvil run` 用于模型、工作区与预算的每个 flag 在这里同样有效；工作目录由客户端打开的会话给出。在 Zed 里，
+到 External Agents 里加上这个 agent：
+
+```json
+{
+  "agent_servers": {
+    "anvil": {
+      "command": "anvil",
+      "args": ["acp"],
+      "type": "custom"
+    }
+  }
+}
+```
+
+## 传输
+
+stdio 上换行分隔的 JSON-RPC 2.0：一行一条消息，没有 `Content-Length` 分帧。请求 id 按客户端用的类型原样
+回显；通知永远不会被应答，不管 agent 怎么处理它；不是 JSON 的行以 `-32700` 与 `null` id 应答。stdout
+只承载协议帧——一次运行打印的内容都走 stderr。客户端关闭流时，agent 还在等待的请求全部被拒绝。
+
+## agent 会回答的方法
+
+| 方法 | 应答 |
+| --- | --- |
+| `initialize` | `protocolVersion: 1`、`agentCapabilities`、`agentInfo`、`authMethods: []` |
+| `session/new` | `{ sessionId, modes, configOptions }` |
+| `session/load` | 回放的会话，然后是 `{ modes, configOptions }` |
+| `session/list` | `{ sessions }`，新的在前；给了 `cwd` 就按它过滤 |
+| `session/prompt` | `{ stopReason }` |
+| `session/set_mode` | `{}` |
+| `session/set_config_option` | 完整的 `{ configOptions }` |
+| `session/cancel`（通知） | 无应答；进行中的这一轮以 `cancelled` 结束 |
+
+agent 声明 `loadSession`、`promptCapabilities`（`image` 与 `audio` 为关，`embeddedContext` 为开）、
+`mcpCapabilities`（`http` 与 `sse` 为关）与 `sessionCapabilities.list`。它向客户端发起
+`session/request_permission`，并发送 `session/update`。
+
+其余一律 `-32601`：`session/resume`、`session/close`、`session/delete`、`session/set_title`、
+`session/options`、`logout` 与 `auth/status` 都未实现；`authenticate` 是 `-32602`，因为没有声明任何
+认证方式。
+
+## 会话
+
+`session/new` 需要绝对的 `cwd`，会立刻建好会话文件并返回它的 id；之后每次 `session/prompt` 都续跑这个
+会话，所以一个 ACP 会话就是一个 Anvil 会话。除非 `--session-dir` 另有指定，会话放在
+`<cwd>/.anvil/sessions`。`systemPrompt` 与 `additionalDirectories` 会被拒绝，而不是悄悄丢掉。
+
+`session/load` 读取已保存的会话，并把它回放成 `user_message_chunk`、`agent_message_chunk`、
+`agent_thought_chunk`、`tool_call` 与 `tool_call_update` 通知——全部在响应之前发完。`session/list`
+报告某个工作区的会话且不分页：带 `cursor` 就是 `-32602`。
+
+客户端在 `mcpServers` 里传来的 stdio MCP 服务器会与项目 `.anvil/mcp.json` 里的服务器合并，同名时以
+客户端的为准。`http` 或 `sse` 条目会被忽略，并在 stderr 上记一行。
+
+## 更新
+
+一轮里的每条通知都在 `session/prompt` 的响应之前写出：
+
+| 更新 | 携带 |
+| --- | --- |
+| `agent_message_chunk`、`agent_thought_chunk` | 一个 `messageId` 与一个文本块 |
+| `tool_call` | `toolCallId`、`title`、`name`、`kind`、`status: "pending"`、它碰过的 `locations`、`rawInput` |
+| `tool_call_update` | `in_progress`，然后是 `completed` 或 `failed`，结果的文本放在 `content`，细节放在 `rawOutput` |
+| `usage_update` | 已用 token、上下文窗口与这一轮的成本 |
+| `notice` | 预算到点，仅当客户端声明了 `session.notices` |
+
+## 权限
+
+除非 `--permission` 另有指定，会话从 `approval-required` 开始。客户端通过 `mode` 配置项或较旧的
+`session/set_mode` 切换模式；高于 `--permission-ceiling` 的模式是 `-32602`。遇到当前模式不允许自动执行的
+工具调用，agent 用 `session/request_permission` 询问，给出四个选项：本次允许、本会话始终允许、拒绝、本会话
+始终拒绝。两个“始终”选项会在会话内记住。agent 没有提供过的结果一律按拒绝处理，被取消的询问会取消这一轮。
+
+## Prompt
+
+prompt 是内容块列表。文本、`resource_link` 与内嵌的 `resource` 块会变成 prompt 文本；图片或音频块是
+`-32602`，因为 agent 没有声明这些 prompt 能力。
+
+## 结束原因
+
+运行正常结束是 `end_turn`，到达上下文上限是 `max_tokens`，客户端取消了这一轮、取消了权限询问或运行被
+中止则是 `cancelled`。被取消的一轮永远不会以 JSON-RPC 错误应答。
+
+## 错误
+
+| 码 | 何时 |
+| --- | --- |
+| `-32700` | 某一行不是 JSON |
+| `-32600` | 不是 JSON-RPC 请求，或 `initialize` 之前的任何方法 |
+| `-32601` | agent 未实现的方法 |
+| `-32602` | 相对的 `cwd`、未知的模式或配置项、高于上限的模式、不支持的内容块、`systemPrompt`、`additionalDirectories`、`cursor` |
+| `-32603` | 运行本身失败 |
+| `-32002` | 未知会话，带 `data.sessionId` |
+| `-31000` | 会话还在干活时又来一次 prompt |
+
+## 未实现
+
+- **文件与终端委派。** agent 自己在工作区里读、写与执行，并把每次调用连同位置和文本一起报出来，所以它
+  既不声明也不调用 `fs` 与 `terminal` 方法。
+- **计划、子 agent、斜杠命令与会话标题**这些协议特性。
+- **第 2 版**仍是预览版；客户端要 v2 时拿到的是 v1。
+
+## 来源
+
+- [初始化](https://agentclientprotocol.com/protocol/v1/initialization.md)、
+  [会话建立](https://agentclientprotocol.com/protocol/v1/session-setup.md)、
+  [prompt 轮次](https://agentclientprotocol.com/protocol/v1/prompt-turn.md)、
+  [工具调用与权限](https://agentclientprotocol.com/protocol/v1/tool-calls.md)、
+  [会话模式](https://agentclientprotocol.com/protocol/v1/session-modes.md)、
+  [会话配置项](https://agentclientprotocol.com/protocol/v1/session-config-options.md)、
+  [会话列表](https://agentclientprotocol.com/protocol/v1/session-list.md)、
+  [取消](https://agentclientprotocol.com/protocol/v1/cancellation.md)、
+  [错误](https://agentclientprotocol.com/protocol/v1/error.md) 与
+  [传输](https://agentclientprotocol.com/protocol/v1/transports.md)
+- [Zed 的外部 agent](https://zed.dev/docs/ai/external-agents.md)

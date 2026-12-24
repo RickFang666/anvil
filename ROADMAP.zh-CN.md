@@ -16,31 +16,31 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 项目配置、provider 预设、交互式 `anvil chat`、本地 Web UI（`anvil ui`）、
 `anvil export`（Markdown 对话记录，或条目与事件的 JSON 导出）与把这种 dump 读回来的 `anvil import`，以及
 `anvil diff`（会话改动过的每个
-路径，统一 diff 形式）。每一项的说明见
+路径，统一 diff 形式）。ACP agent（`anvil acp`，协议版本 1）让编辑器可以开会话、流式拿到每条消息与
+工具调用、发起权限询问并回放已保存的会话。每一项的说明见
 [README.zh-CN.md](README.zh-CN.md)。
 
 ## 下一步
 
-### 1. ACP agent
-
-`anvil acp` 通过 stdio 讲 Agent Client Protocol —— `initialize`、`session/new`、`session/prompt`、
-`session/update`、`session/request_permission`、文件读写方法与 `session/cancel` —— 这样用 ACP 驱动 agent 的
-编辑器（Zed、JetBrains）就能让 Anvil 跑在它们自己的 diff 视图与权限提示之上，而不是只在终端里用。
-
-### 2. 更多线协议
+### 1. 更多线协议
 
 网关已经能翻译三种客户端协议；适配层注册表再补上上游侧的 Gemini `generateContent` 与 Bedrock
 Converse，这样这些端点不需要中间的翻译代理就能直接用。
 
-### 3. 发布到 npm
+### 2. 发布到 npm
 
 把工作区拆成可以单独安装的包：`@anvil/gateway`、`@anvil/server`、`@anvil/llm` 与 `@anvil/session`
 作为库，CLI 架在它们之上，这样网关与内核可以脱离本仓库使用。
 
-### 4. 完整 Web UI
+### 3. 完整 Web UI
 
 用 React + Vite 取代现在 `anvil ui` 的单页：文件树、diff 视图、终端与成本图表，沿用同一套 JSON API
 与同一条运行流。
+
+### 4. ACP 的文件与终端委派
+
+`anvil acp` 现在自己在工作区里读写与执行，并把每次工具调用连同位置和文本一起报给客户端。下一步
+把这些交给声明了 `fs` 与 `terminal` 的客户端，让编辑器自己的缓冲区与终端来支撑这次运行。
 
 ## 更远
 

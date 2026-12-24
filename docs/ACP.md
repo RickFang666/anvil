@@ -1,0 +1,144 @@
+# Anvil as an ACP agent
+
+English | [简体中文](ACP.zh-CN.md)
+
+`anvil acp` speaks version 1 of the [Agent Client Protocol](https://agentclientprotocol.com) over
+stdio, so an editor that drives agents over ACP can run Anvil next to its own diff view and
+permission prompts. The transport, the methods and the shapes come from
+[the v1 schema](https://raw.githubusercontent.com/agentclientprotocol/agent-client-protocol/main/schema/v1/schema.json);
+this page says what Anvil answers, what it does not, and how a session maps onto an Anvil session.
+
+## Start it
+
+```bash
+anvil acp --cwd <dir> [--gateway http://127.0.0.1:8787] [--provider <id>] [--model <id>]
+          [--protocol anthropic-messages|openai-chat-completions|openai-responses]
+          [--session-dir <dir>] [--permission <mode>] [--permission-ceiling <mode>]
+```
+
+Every flag `anvil run` takes for the model, the workspace and the budget works here too; a session
+the client opens supplies the working directory. In Zed, add the agent under External Agents:
+
+```json
+{
+  "agent_servers": {
+    "anvil": {
+      "command": "anvil",
+      "args": ["acp"],
+      "type": "custom"
+    }
+  }
+}
+```
+
+## Transport
+
+Newline-delimited JSON-RPC 2.0 on stdio: one message per line, no `Content-Length` framing. A
+request id is echoed with the type the client used, a notification is never answered whatever the
+agent does with it, and a line that is not JSON is answered with `-32700` and a `null` id. Stdout
+carries protocol frames and nothing else — what a run prints goes to stderr. When the client closes
+the stream, whatever the agent still waits for is rejected.
+
+## What the agent answers
+
+| Method | Answer |
+| --- | --- |
+| `initialize` | `protocolVersion: 1`, `agentCapabilities`, `agentInfo`, `authMethods: []` |
+| `session/new` | `{ sessionId, modes, configOptions }` |
+| `session/load` | the replayed session, then `{ modes, configOptions }` |
+| `session/list` | `{ sessions }`, newest first, filtered by `cwd` when one is given |
+| `session/prompt` | `{ stopReason }` |
+| `session/set_mode` | `{}` |
+| `session/set_config_option` | the full `{ configOptions }` |
+| `session/cancel` (notification) | nothing; the turn in flight ends with `cancelled` |
+
+The agent advertises `loadSession`, `promptCapabilities` (`image` and `audio` off, `embeddedContext`
+on), `mcpCapabilities` (`http` and `sse` off) and `sessionCapabilities.list`. It asks the client for
+`session/request_permission` and sends `session/update`.
+
+Anything else is `-32601`: `session/resume`, `session/close`, `session/delete`, `session/set_title`,
+`session/options`, `logout` and `auth/status` are not implemented, and `authenticate` is `-32602`
+because no authentication method is advertised.
+
+## Sessions
+
+`session/new` needs an absolute `cwd`, creates the session file right away and returns its id; every
+`session/prompt` then resumes that session, so one ACP session is one Anvil session. Sessions live in
+`<cwd>/.anvil/sessions` unless `--session-dir` says otherwise. `systemPrompt` and
+`additionalDirectories` are refused rather than dropped.
+
+`session/load` reads a stored session and replays it as `user_message_chunk`, `agent_message_chunk`,
+`agent_thought_chunk`, `tool_call` and `tool_call_update` notifications — all of them before the
+response. `session/list` reports the sessions of a workspace and does not paginate: a `cursor` is
+`-32602`.
+
+The stdio MCP servers a client passes in `mcpServers` join the servers of the project's
+`.anvil/mcp.json`, and a client server replaces a project server of the same name. An `http` or `sse`
+entry is ignored, with a line on stderr.
+
+## Updates
+
+Every notification of a turn is written before the `session/prompt` response:
+
+| Update | Carries |
+| --- | --- |
+| `agent_message_chunk`, `agent_thought_chunk` | a `messageId` and a text block |
+| `tool_call` | `toolCallId`, `title`, `name`, `kind`, `status: "pending"`, the `locations` it touches, `rawInput` |
+| `tool_call_update` | `in_progress`, then `completed` or `failed`, with the result's text as `content` and its details as `rawOutput` |
+| `usage_update` | tokens used, the context window and the cost of the turn |
+| `notice` | a budget stop, only when the client advertises `session.notices` |
+
+## Permission
+
+A session starts in `approval-required` unless `--permission` says otherwise. The client switches
+the mode through the `mode` config option or the older `session/set_mode`; a mode above
+`--permission-ceiling` is `-32602`. Before a tool call the mode does not allow on its own, the agent
+asks with `session/request_permission` and four options: allow once, always allow in this session,
+reject, and never allow in this session. The always choices are remembered for the session. An
+outcome the agent did not offer is a denial, and a cancelled request cancels the turn.
+
+## Prompts
+
+A prompt is a list of content blocks. Text, `resource_link` and embedded `resource` blocks become
+the prompt text; an image or an audio block is `-32602`, because the agent does not advertise those
+prompt capabilities.
+
+## Stop reasons
+
+`end_turn` when the run finished, `max_tokens` when it stopped at the context limit, and `cancelled`
+when the client cancelled the turn, cancelled a permission request, or the run was aborted. A
+cancelled turn is never answered with a JSON-RPC error.
+
+## Errors
+
+| Code | When |
+| --- | --- |
+| `-32700` | a line that is not JSON |
+| `-32600` | not a JSON-RPC request, or any method before `initialize` |
+| `-32601` | a method this agent does not implement |
+| `-32602` | a relative `cwd`, an unknown mode or option, a mode above the ceiling, an unsupported content block, `systemPrompt`, `additionalDirectories`, a `cursor` |
+| `-32603` | the run itself failed |
+| `-32002` | an unknown session, with `data.sessionId` |
+| `-31000` | a second prompt for a session that is still working |
+
+## Not implemented
+
+- **File and terminal delegation.** The agent reads, writes and runs in the workspace itself and
+  reports each call with its locations and text, so it advertises no `fs` or `terminal` methods and
+  calls none.
+- **Plans, sub-agents, slash commands and session titles** as protocol features.
+- **Version 2**, which is still a preview; a client that asks for it gets version 1.
+
+## Sources
+
+- [Initialization](https://agentclientprotocol.com/protocol/v1/initialization.md),
+  [session setup](https://agentclientprotocol.com/protocol/v1/session-setup.md),
+  [prompt turn](https://agentclientprotocol.com/protocol/v1/prompt-turn.md),
+  [tool calls and permissions](https://agentclientprotocol.com/protocol/v1/tool-calls.md),
+  [session modes](https://agentclientprotocol.com/protocol/v1/session-modes.md),
+  [session config options](https://agentclientprotocol.com/protocol/v1/session-config-options.md),
+  [session list](https://agentclientprotocol.com/protocol/v1/session-list.md),
+  [cancellation](https://agentclientprotocol.com/protocol/v1/cancellation.md),
+  [errors](https://agentclientprotocol.com/protocol/v1/error.md) and
+  [transports](https://agentclientprotocol.com/protocol/v1/transports.md)
+- [Zed's external agents](https://zed.dev/docs/ai/external-agents.md)

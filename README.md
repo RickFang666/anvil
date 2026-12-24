@@ -176,6 +176,17 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   `mcpServers` in the project's or the user's `.anvil/mcp.json` join a run as `mcp__<server>__<tool>`
   tools, over stdio or Streamable HTTP. A remote tool counts as an execute for the policy, so the
   permission mode still decides whether it may run.
+- **ACP agent** (`packages/acp`) — `anvil acp` speaks version 1 of the Agent Client Protocol over
+  stdio, so an editor that drives agents over ACP can run Anvil next to its own diff view:
+  `initialize`, `session/new`, `session/load`, `session/list`, `session/prompt`, `session/update`,
+  `session/set_mode`, `session/set_config_option`, `session/request_permission` and
+  `session/cancel`. Every message chunk, thought, tool call and usage report reaches the client
+  before the prompt's response, a tool call carries the paths it touches, a permission request
+  offers allow once, always allow, reject and never allow for the session, `session/cancel` ends the
+  turn with `cancelled` instead of an error, and `session/load` replays a stored session's messages
+  and tool calls. The agent reads, writes and runs in the workspace itself, so it advertises no
+  `fs` or `terminal` methods. [docs/ACP.md](docs/ACP.md) covers the wire details and the Zed
+  settings entry.
 - **Hooks** (`packages/hooks`) — commands that run around a run's lifecycle, listed under `hooks` in
   `.anvil/config.json`: `beforeTool` and `afterTool` around every tool call, `runFinished` once the
   run is over, whatever its outcome. A hook reads its payload as JSON on stdin (`event`, `sessionId`,
@@ -312,6 +323,9 @@ pnpm anvil ui --cwd .tmp-m0
 # serve the workspace tools to another agent over MCP on stdio
 pnpm anvil mcp --cwd .tmp-m0
 
+# let an editor drive Anvil over the Agent Client Protocol on stdio
+pnpm anvil acp --cwd .tmp-m0
+
 # continue a session, branch from one, list them and replay a session's events
 pnpm anvil run --cwd .tmp-m0 --prompt "now add a test" --resume <session-id>
 pnpm anvil run --cwd .tmp-m0 --prompt "try it another way" --fork <session-id> --fork-entry <entry-id>
@@ -385,10 +399,11 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
 | `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, and the doctor checks. |
 | `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, and server configuration. |
+| `@anvil/acp` | The Agent Client Protocol agent: the newline-delimited JSON-RPC transport, the v1 shapes, and the session and permission handlers. |
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil acp`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Contributing
 
