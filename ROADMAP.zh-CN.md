@@ -12,8 +12,8 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 工作区工具、可续跑可分叉可检索并带事件日志的
 会话树、工作区检查点与撤销、自动压缩、延迟暴露工具、prompt 缓存断点、运行预算、客户端有界重试、
 记忆、Skills、代码模式、扩展、生命周期钩子、worktree 委派、权限模式、双向 MCP（工作区工具与三个只读
-会话工具一起暴露给别的 agent）、带 `anvil init` 与
-`anvil doctor` 的项目配置、provider 预设、交互式 `anvil chat`、本地 Web UI（`anvil ui`）、
+会话工具一起暴露给别的 agent）、带 `anvil init`、`anvil doctor` 与按模型的价格目录（`anvil prices`）的
+项目配置、provider 预设、交互式 `anvil chat`、本地 Web UI（`anvil ui`）、
 `anvil export`（Markdown 对话记录，或条目与事件的 JSON 导出）与把这种 dump 读回来的 `anvil import`，以及
 `anvil diff`（会话改动过的每个
 路径，统一 diff 形式）。每一项的说明见

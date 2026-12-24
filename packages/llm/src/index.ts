@@ -2,6 +2,7 @@ export * from "./identity.ts";
 export * from "./retry.ts";
 export * from "./types.ts";
 export * from "./canonical.ts";
+export * from "./prices.ts";
 export * from "./providers.ts";
 export * from "./vendor/event-stream.ts";
 export * from "./vendor/json-parse.ts";

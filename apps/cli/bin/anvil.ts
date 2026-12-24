@@ -60,6 +60,7 @@ Usage:
   anvil mcp [--cwd <dir>] [--session-dir <dir>] [--permission read-only|approval-required|auto-edit|full-access]
           [--no-sessions]
   anvil providers
+  anvil prices [--cwd <dir>] [--json]
   anvil config [--cwd <dir>] [--json]
   anvil init [--cwd <dir>]
   anvil doctor [--cwd <dir>] [--json]
@@ -224,11 +225,12 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 		flags["no-retry"] === "true" ? false : maxRetries === undefined ? undefined : { maxRetries: Number(maxRetries) };
 	const gatewayUrl = flags.gateway ?? config.gatewayUrl ?? (provider === undefined ? "http://127.0.0.1:8787" : undefined);
 	const hooks = flags["no-hooks"] === "true" ? false : config.hooks;
+	const model = flags.model ?? config.model ?? "mock-anthropic";
 	return {
 		cwd,
 		...(gatewayUrl === undefined ? {} : { gatewayUrl }),
 		...(provider === undefined ? {} : { provider }),
-		model: flags.model ?? config.model ?? "mock-anthropic",
+		model,
 		...(protocol === undefined ? {} : { protocol }),
 		...(permission === undefined ? {} : { permissionMode: permission }),
 		...(ceiling === undefined ? {} : { permissionCeiling: ceiling }),
@@ -248,6 +250,7 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 		...(promptCache === undefined ? {} : { promptCache }),
 		...(budgetOf(flags, config) === undefined ? {} : { budget: budgetOf(flags, config) }),
 		...(modelCostOf(flags, config) === undefined ? {} : { modelCost: modelCostOf(flags, config) }),
+		...(config.prices === undefined ? {} : { prices: config.prices }),
 		delegate: off("no-delegate", config.delegate),
 		mcp: off("no-mcp", config.mcp),
 		checkpoints: off("no-checkpoints", undefined),
@@ -638,6 +641,31 @@ function providers(): void {
 	}
 }
 
+/** What each model costs, as the configuration says: USD per million tokens. */
+async function pricesCommand(flags: Record<string, string>): Promise<void> {
+	const { config, sources } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
+	const catalog = config.prices ?? {};
+	if (flags.json === "true") {
+		console.log(JSON.stringify(catalog, null, 2));
+		return;
+	}
+	if (Object.keys(catalog).length === 0) {
+		console.log("no prices configured; a run then reports no cost. Add them to .anvil/config.json:");
+		console.log(
+			JSON.stringify({ prices: { "model-id": { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } } }, null, 2),
+		);
+		return;
+	}
+	for (const source of sources) console.log(`# ${source}`);
+	const cell = (value: number | undefined): string => (value === undefined ? "-" : String(value)).padStart(10, " ");
+	console.log(`${"model".padEnd(32, " ")} ${"in".padStart(10, " ")} ${"out".padStart(10, " ")} ${"cache r".padStart(10, " ")} ${"cache w".padStart(10, " ")}`);
+	for (const [model, price] of Object.entries(catalog)) {
+		console.log(
+			`${model.padEnd(32, " ")} ${cell(price.input)} ${cell(price.output)} ${cell(price.cacheRead)} ${cell(price.cacheWrite)}`,
+		);
+	}
+}
+
 /** The settings a run reads here: the user file with the project file laid over it. */
 async function configCommand(flags: Record<string, string>): Promise<void> {
 	const { config, sources } = await loadConfig(resolve(flags.cwd ?? process.cwd()));
@@ -699,6 +727,8 @@ if (command === undefined || command === "help" || flags.help === "true") {
 	await mcp(flags);
 } else if (command === "providers") {
 	providers();
+} else if (command === "prices") {
+	await pricesCommand(flags);
 } else if (command === "config") {
 	await configCommand(flags);
 } else if (command === "init") {

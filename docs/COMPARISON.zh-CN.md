@@ -221,7 +221,8 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 - **只有三种线协议。** Gemini、Bedrock Converse、Cohere 与 Mistral 都没做转换，OpenCode 覆盖七种。
 - **没有插件市场、没有签名插件、没有遥测。** 扩展就是本地模块。
 - **没有发布到 npm。** 各包目前都是 workspace 私有，见 [ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md)。
-- **没有 provider 价格目录。** 只有给了 `--cost-input` 与 `--cost-output`，运行才会报告成本。
+- **没有内置价格目录。** 一次运行按 `.anvil/config.json` 里的 `prices` 映射给所用模型定价，或用
+  `--cost-input` 与 `--cost-output`；Anvil 不自带任何标价，目录里没有的模型就不汇报成本。
 
 ## 资料来源
 

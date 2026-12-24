@@ -14,7 +14,8 @@ workspace tools, the session tree with resume, fork, search and an event log, wo
 undo, automatic compaction, deferred tool exposure, prompt cache breakpoints, a run budget, bounded
 client retries, memory, skills, code mode, extensions, lifecycle hooks, worktree delegation, permission
 modes, MCP in both directions (the workspace tools and the three read-only session tools served to
-another agent), project configuration with `anvil init` and `anvil doctor`, provider
+another agent), project configuration with `anvil init`, `anvil doctor` and a per-model price catalog
+(`anvil prices`), provider
 presets, the interactive `anvil chat`, the local web UI (`anvil ui`), `anvil export`
 (Markdown transcript, or entries and events as JSON) with `anvil import` to read such a dump back,
 and `anvil diff` (every path a session

@@ -141,7 +141,11 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   made. The stop is recorded as `run.budget_exceeded` and the run reports `stop reason: budget`.
   Because the check happens after the tool results, the transcript never ends on an unanswered tool
   call. `--cost-input` and `--cost-output` (USD per million tokens) price the model, without which
-  a run reports no cost at all.
+  a run reports no cost at all. A price catalog in `.anvil/config.json` prices the model a run uses
+  without any flag: `prices` maps a model id to `input`, `output` and, when the provider charges for
+  them, `cacheRead` and `cacheWrite`; `anvil prices` prints what is in effect (`--json` for the same
+  as data); and a flag or the config's own `costInput`/`costOutput` still wins over the catalog.
+  Anvil ships no list prices of its own, so a model nobody priced still reports no cost.
 - **Memory** (`packages/memory`) — project and user instructions (`AGENTS.override.md` or
   `AGENTS.md`, one per directory from the project root down to the working directory, plus
   `~/.anvil/AGENTS.md`) are replayed into the system prompt under a byte budget that the most
@@ -278,6 +282,7 @@ pnpm test
 # a starter .anvil/config.json, .anvil/.gitignore and AGENTS.md, then what a run would read
 pnpm anvil init --cwd .tmp-m0
 pnpm anvil config --cwd .tmp-m0
+pnpm anvil prices --cwd .tmp-m0
 
 # check the workspace before a run: node, config, model access, git, MCP
 pnpm anvil doctor --cwd .tmp-m0
@@ -364,7 +369,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | --- | --- |
 | `@anvil/protocol` | Shared domain types: session entries, domain events, routing decisions, the gate. |
 | `@anvil/schema` | JSON Schema builders and validation. |
-| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for all three protocols, the adapter registry, provider presets, SSE, bounded retries, and the stream functions the kernel calls. |
+| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for all three protocols, the adapter registry, provider presets, the price catalog, SSE, bounded retries, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, session listing, session search, the Markdown and JSON exports, session import, and the read-only session tools. |
@@ -383,7 +388,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, the model-switch gate, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil usage`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Contributing
 

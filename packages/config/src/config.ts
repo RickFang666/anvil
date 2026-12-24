@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseHookConfigs, type HookConfig } from "@anvil/hooks";
-import { isWireProtocol, providerPreset, type WireProtocolId } from "@anvil/llm";
+import { isWireProtocol, parsePriceCatalog, providerPreset, type PriceCatalog, type WireProtocolId } from "@anvil/llm";
 import { isPermissionMode, type PermissionMode } from "@anvil/policy";
 
 export interface AnvilConfig {
@@ -35,6 +35,8 @@ export interface AnvilConfig {
 	budgetCost?: number;
 	costInput?: number;
 	costOutput?: number;
+	/** USD per million tokens, per model id. A run prices the model it uses from here. */
+	prices?: PriceCatalog;
 	maxRetries?: number;
 	hooks?: HookConfig[];
 }
@@ -52,7 +54,8 @@ type Kind =
 	| "provider"
 	| "permission"
 	| "cacheTtl"
-	| "hooks";
+	| "hooks"
+	| "prices";
 
 const KINDS: Record<keyof AnvilConfig, Kind> = {
 	model: "string",
@@ -78,6 +81,7 @@ const KINDS: Record<keyof AnvilConfig, Kind> = {
 	budgetCost: "nonNegativeNumber",
 	costInput: "nonNegativeNumber",
 	costOutput: "nonNegativeNumber",
+	prices: "prices",
 	maxRetries: "nonNegativeInteger",
 	hooks: "hooks",
 };
@@ -127,6 +131,12 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 			} catch (error) {
 				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
 			}
+		case "prices":
+			try {
+				return parsePriceCatalog(value);
+			} catch (error) {
+				throw new ConfigError(`${source}: "${key}" must be ${message(error)}`);
+			}
 	}
 }
 
@@ -134,7 +144,8 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 export function parseConfig(text: string, source: string): AnvilConfig {
 	let parsed: unknown;
 	try {
-		parsed = JSON.parse(text);
+		// Windows editors write a byte order mark that `JSON.parse` refuses.
+		parsed = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 	} catch (error) {
 		throw new ConfigError(`${source} is not valid JSON: ${message(error)}`);
 	}

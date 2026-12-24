@@ -250,8 +250,9 @@ gateway.
   covers seven.
 - **No plugin marketplace, no signed plugins, no telemetry.** Extensions are local modules.
 - **Not published to npm.** The packages are workspace-private; see [ROADMAP.md](../ROADMAP.md).
-- **No provider price catalog.** A run reports cost only when `--cost-input` and `--cost-output` are
-  given.
+- **No built-in price catalog.** A run prices the model it uses from the `prices` map in
+  `.anvil/config.json`, or from `--cost-input` and `--cost-output`; Anvil ships no list prices, so a
+  model nobody priced reports no cost.
 
 ## Sources
 

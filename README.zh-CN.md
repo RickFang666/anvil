@@ -106,6 +106,10 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   全部完成、预算也已花掉时，不再发起下一次 provider 请求。停下的原因会记成 `run.budget_exceeded` 事件，
   运行汇报 `stop reason: budget`。因为检查发生在工具结果之后，会话记录永远不会停在没有回答的工具调用上。
   `--cost-input` 与 `--cost-output`（每百万 token 的美元单价）给模型定价，不给的话运行不会汇报任何成本。
+  `.anvil/config.json` 里的价格目录则不需要任何参数就能给本次运行用到的模型定价：`prices` 把模型 id 映射到
+  `input`、`output`，以及 provider 收费时的 `cacheRead` 与 `cacheWrite`；`anvil prices` 打印当前生效的目录
+  （`--json` 输出同样内容但结构化）；命令行参数或配置里的 `costInput`/`costOutput` 仍然优先于目录。Anvil
+  不自带任何标价，所以目录里没有的模型依然不汇报成本。
 - **记忆**（`packages/memory`）—— 项目与用户指令（从项目根到当前目录，每层取 `AGENTS.override.md`
   或 `AGENTS.md`，再加上 `~/.anvil/AGENTS.md`）按字节预算回放进 system prompt，越具体的文档越优先；
   `remember` 工具把长期有效的结论追加到 `.anvil/memory.md`。
@@ -230,6 +234,7 @@ pnpm test
 # 起步用的 .anvil/config.json、.anvil/.gitignore 与 AGENTS.md，再看本次运行会读到什么
 pnpm anvil init --cwd .tmp-m0
 pnpm anvil config --cwd .tmp-m0
+pnpm anvil prices --cwd .tmp-m0
 
 # 跑之前先体检：node、配置、模型通路、git、MCP
 pnpm anvil doctor --cwd .tmp-m0
@@ -335,7 +340,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型切换闸门，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil providers`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil usage`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 参与贡献
 

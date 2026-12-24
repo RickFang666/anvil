@@ -42,6 +42,7 @@ import {
 	type ClientProtocol,
 	type Message,
 	type Model,
+	type PriceCatalog,
 	type Usage,
 } from "@anvil/llm";
 import { connectMcpServer, loadMcpConfig, type McpClient, type McpServerConfig, mcpTools } from "@anvil/mcp";
@@ -138,6 +139,8 @@ export interface RunOptions {
 	budget?: RunBudget;
 	/** Price of the model's tokens, so usage carries a cost and a cost budget can trigger. */
 	modelCost?: RunModelCost;
+	/** USD per million tokens per model id; `modelCost` wins over the entry for this run's model. */
+	prices?: PriceCatalog;
 	/** Context window the model is planned against. Default: 200000. */
 	contextWindow?: number;
 	/** Sub-agents in git worktrees. Default: on when the workspace is inside a git repository. */
@@ -229,6 +232,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		...(ceilingMode === undefined ? {} : { ceiling: ceilingMode }),
 	});
 	const permissionDenials: PolicyDenial[] = [];
+	const modelCost = options.modelCost ?? options.prices?.[options.model];
 	const model: Model<Api> = {
 		id: options.model,
 		name: options.model,
@@ -237,10 +241,10 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 		baseUrl,
 		input: ["text"],
 		cost: {
-			input: options.modelCost?.input ?? 0,
-			output: options.modelCost?.output ?? 0,
-			cacheRead: options.modelCost?.cacheRead ?? 0,
-			cacheWrite: options.modelCost?.cacheWrite ?? 0,
+			input: modelCost?.input ?? 0,
+			output: modelCost?.output ?? 0,
+			cacheRead: modelCost?.cacheRead ?? 0,
+			cacheWrite: modelCost?.cacheWrite ?? 0,
 		},
 		...(preset?.headers === undefined ? {} : { headers: preset.headers }),
 		reasoning: false,
