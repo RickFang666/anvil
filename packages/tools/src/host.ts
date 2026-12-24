@@ -6,6 +6,8 @@
 export interface WorkspaceHost {
 	/** The whole file as UTF-8 text, or a throw when the host cannot read it. */
 	readText?(absolutePath: string): Promise<string>;
+	/** The whole file as bytes, for an image the model has to see. */
+	readBytes?(absolutePath: string): Promise<Uint8Array>;
 	/** Replace the file with UTF-8 text, creating it when it does not exist. */
 	writeText?(absolutePath: string, content: string): Promise<void>;
 	/** Run a shell command to completion, or until it is killed. */

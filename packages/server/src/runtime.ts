@@ -42,6 +42,7 @@ import {
 	type Api,
 	type CanonicalProviderOptions,
 	type ClientProtocol,
+	type ImageContent,
 	type Message,
 	type Model,
 	type PriceCatalog,
@@ -113,6 +114,8 @@ export interface RunModelCost {
 export interface RunOptions {
 	cwd: string;
 	prompt: string;
+	/** Images that join the prompt, so the model sees them with the first message. */
+	images?: readonly ImageContent[];
 	/** Base URL of the gateway the kernel talks to. Required unless `provider` names a provider. */
 	gatewayUrl?: string;
 	/** A named provider to talk to directly, instead of a gateway. */
@@ -792,7 +795,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 
 	session.emit({ type: "run.started", prompt: options.prompt });
 	try {
-		await agent.prompt(options.prompt);
+		await agent.prompt(options.prompt, options.images === undefined ? undefined : [...options.images]);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		session.emit({ type: "run.finished", stopReason: "error", error: message });

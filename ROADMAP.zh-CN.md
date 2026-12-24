@@ -82,6 +82,9 @@ provider 的切换按目标账户提供的模型过闸门。
 拒绝非文本的响应体）；`web_search` 返回标题、URL 与摘要，后端可以是 Brave（环境变量里设置
 `BRAVE_API_KEY`），也可以是项目在 `.anvil/config.json` 里指名的端点。两者都是读，所以只读运行也可以
 查资料，`--no-web` 则把两个工具都拿走。
+一次运行现在可以看图片：`read` 遇到 `.png`、`.jpg`、`.jpeg`、`.gif` 或 `.webp` 时返回图片块而不是带行号的
+文字，上限 5 MB；`--image <file>`（可重复）把图片随 prompt 一起发出去。图片以 base64 内容块传输，所以
+每一种 wire 协议都能带上它，接管工作区的宿主则通过 `readBytes` 提供图片。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 每一项的说明见

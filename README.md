@@ -236,6 +236,12 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   project names in `.anvil/config.json` (`"web": { "endpoint": "https://searx.example.com/search" }`,
   a SearXNG instance for one); with neither, `web_search` says what to set instead of answering
   nothing. `--no-web` takes both tools away.
+- **Vision** — a run can see pictures. `read` returns a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`
+  file as an image block the model can look at instead of numbered lines, up to 5 MB (a bigger file
+  is refused by name), and `--image <file>` sends pictures with the prompt; repeat the flag for
+  more. Images travel as base64 content blocks, so every wire protocol carries them, and a host
+  that owns the workspace serves one through `readBytes`. A compaction summary and an export name
+  an image rather than carrying its bytes.
 - **Commands** (`packages/config/src/commands.ts`) — every `.md` file under a project's
   `.anvil/commands` is a slash command of its own: the file name is the name, the body is the prompt
   the turn runs, and `$ARGUMENTS` and `$1` to `$9` in it are replaced with what was typed after the
@@ -755,6 +761,10 @@ OPENAI_API_KEY=... pnpm anvil run --cwd .tmp-m0 --prompt "hello" --provider open
 # the run may read a page and search the web; --no-web takes both tools away
 pnpm anvil run --cwd .tmp-m0 --prompt "read https://example.com and say what it is about"
 pnpm anvil run --cwd .tmp-m0 --prompt "research the release notes" --no-web
+
+# the run sees the pictures --image names, and any picture the read tool returns
+pnpm anvil run --cwd .tmp-m0 --prompt "what is wrong in this screenshot?" --image shot.png
+pnpm anvil run --cwd .tmp-m0 --prompt "compare these two" --image before.png --image after.png
 ```
 
 Protocol translation, without the kernel:
@@ -777,7 +787,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/schema` | JSON Schema builders and validation. |
 | `@anvil/llm` | Canonical request/response/stream shapes, wire translators for the three client protocols, Gemini `generateContent`, Bedrock Converse, Cohere Chat v2 and Mistral's chat dialect, the adapter registry, provider presets, the price catalog, SSE, the AWS event stream reader, bounded retries, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
-| `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`, each of them able to go through a host that owns the files and the shell. |
+| `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`, each of them able to go through a host that owns the files and the shell, plus the pictures `read` returns and `--image` sends. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, session listing, session search, the Markdown and JSON exports, session import, and the read-only session tools. |
 | `@anvil/checkpoints` | A copy of every file a write or an edit is about to change, and the undo that puts it back. |
 | `@anvil/compaction` | When a transcript has to shrink, where to cut it, and the handoff note the summarizer is asked for. |

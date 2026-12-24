@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import type { AgentTool } from "@anvil/agent-core";
 import { int, obj, opt, str } from "@anvil/schema";
 import type { WorkspaceHost } from "./host.ts";
+import { imageContent, imageMimeType, MAX_IMAGE_BYTES } from "./image.ts";
 import { errorMessage, errorResult, textResult } from "./result.ts";
 import { splitBom } from "./text.ts";
 import { truncateHead } from "./vendor/truncate.ts";
@@ -18,6 +19,15 @@ export interface ReadDetails {
 	totalLines: number;
 	returnedLines: number;
 	truncated: boolean;
+	/** Set when the file came back as an image instead of numbered lines. */
+	image?: { mimeType: string; bytes: number };
+}
+
+/** A host that owns the workspace but reads text only cannot serve an image. */
+async function readImageBytes(absolutePath: string, host?: WorkspaceHost): Promise<Uint8Array | undefined> {
+	if (host?.readBytes !== undefined) return host.readBytes(absolutePath);
+	if (host?.readText !== undefined) return undefined;
+	return readFile(absolutePath);
 }
 
 export function createReadTool(
@@ -27,12 +37,44 @@ export function createReadTool(
 	return {
 		name: "read",
 		label: "Read",
-		description: "Read a UTF-8 text file inside the workspace. Returns numbered lines.",
+		description:
+			"Read a file inside the workspace. Text comes back as numbered lines; a png, jpeg, gif or webp comes back as an image.",
 		parameters,
 		async execute(_toolCallId, params) {
 			try {
 				const absolutePath = workspace.assertInside(params.path);
 				const shown = workspace.relative(absolutePath);
+				const mimeType = imageMimeType(absolutePath);
+				if (mimeType !== undefined) {
+					const bytes = await readImageBytes(absolutePath, host);
+					if (bytes === undefined) {
+						return errorResult(`${shown} is an image, and this host reads text only.`, {
+							path: shown,
+							totalLines: 0,
+							returnedLines: 0,
+							truncated: false,
+						});
+					}
+					if (bytes.byteLength > MAX_IMAGE_BYTES) {
+						return errorResult(
+							`${shown} is ${bytes.byteLength} bytes; an image may be at most ${MAX_IMAGE_BYTES}.`,
+							{ path: shown, totalLines: 0, returnedLines: 0, truncated: false },
+						);
+					}
+					return {
+						content: [
+							{ type: "text", text: `${shown} (${mimeType}, ${bytes.byteLength} bytes)` },
+							imageContent(bytes, mimeType),
+						],
+						details: {
+							path: shown,
+							totalLines: 0,
+							returnedLines: 0,
+							truncated: false,
+							image: { mimeType, bytes: bytes.byteLength },
+						},
+					};
+				}
 				let text: string;
 				if (host?.readText !== undefined) {
 					text = await host.readText(absolutePath);

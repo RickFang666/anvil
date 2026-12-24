@@ -13,6 +13,7 @@ export { type EditDetails, createEditTool } from "./edit.ts";
 export { createGlobMatcher, type GlobDetails, createGlobTool } from "./glob.ts";
 export { type GrepDetails, type GrepMatch, createGrepTool } from "./grep.ts";
 export type { HostCommand, HostCommandResult, WorkspaceHost } from "./host.ts";
+export { imageContent, imageMimeType, MAX_IMAGE_BYTES, readImageFile } from "./image.ts";
 export { type ReadDetails, createReadTool } from "./read.ts";
 export { createWorkspace, type Workspace } from "./workspace.ts";
 export { type WriteDetails, createWriteTool } from "./write.ts";

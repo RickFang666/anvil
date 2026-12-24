@@ -106,6 +106,10 @@ unless the project sets `web.allowPrivate`, a byte cap, a timeout, and no body t
 while `web_search` returns titles, URLs and snippets from Brave (with `BRAVE_API_KEY` in the
 environment) or from an endpoint the project names in `.anvil/config.json`. Both are reads, so a
 read-only run may research, and `--no-web` takes them away.
+A run can now see pictures: `read` returns a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` file as an
+image block instead of numbered lines, up to 5 MB, and `--image <file>` (repeatable) sends pictures
+with the prompt. Images travel as base64 content blocks through every wire protocol, and a host
+that owns the workspace serves one through `readBytes`.
 Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the

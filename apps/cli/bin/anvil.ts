@@ -29,7 +29,7 @@ import {
 	type TokenRefresh,
 	type UsageSnapshot,
 } from "@anvil/gateway";
-import { isUpstreamProtocol, mergePriceCatalogs, mergeProviderOptions, priceTokens, pricesFromSource, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions } from "@anvil/llm";
+import { isUpstreamProtocol, mergePriceCatalogs, mergeProviderOptions, priceTokens, pricesFromSource, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions, type ImageContent } from "@anvil/llm";
 import { createMcpServer, serveStdio } from "@anvil/mcp";
 import { cancelJob, finishJob, jobFile, jobLog, jobsDir, listJobs, newJobId, readJob, readJobLog, startJob, viewOf } from "@anvil/jobs";
 import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
@@ -40,7 +40,7 @@ import { loadSubagents, subagentsDir } from "@anvil/subagents";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
 import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, transcriptUsage, watchDelegations, createSessionTools, type DelegationRecord, type TranscriptUsage } from "@anvil/session";
-import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
+import { createWorkspace, createWorkspaceTools, readImageFile } from "@anvil/tools";
 
 const VERSION = "0.1.0";
 
@@ -61,7 +61,7 @@ Usage:
               [--no-codemode] [--no-compaction] [--context-window <tokens>] [--keep-recent <tokens>]
               [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long] [--no-delegate] [--no-mcp]
               [--no-checkpoints] [--budget-tokens <tokens>] [--budget-cost <usd>]
-              [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web]
+              [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
@@ -80,7 +80,7 @@ Usage:
               [--no-extensions] [--no-codemode] [--no-compaction] [--context-window <tokens>]
               [--keep-recent <tokens>] [--no-deferral] [--no-prompt-cache] [--cache-ttl short|long]
               [--no-delegate] [--no-mcp] [--budget-tokens <tokens>] [--budget-cost <usd>]
-              [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web]
+              [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
               [--permission read-only|approval-required|auto-edit|full-access]
               [--permission-ceiling read-only|approval-required|auto-edit|full-access]
@@ -127,24 +127,29 @@ function parseArgs(argv: readonly string[]): {
 	command: string | undefined;
 	positionals: string[];
 	flags: Record<string, string>;
+	/** Every value a flag was given, in order, for the flags that may repeat. */
+	repeated: Record<string, string[]>;
 } {
 	const flags: Record<string, string> = {};
+	const repeated: Record<string, string[]> = {};
 	const positionals: string[] = [];
 	for (let index = 0; index < argv.length; index++) {
 		const arg = argv[index];
 		if (arg.startsWith("--")) {
+			const name = arg.slice(2);
 			const next = argv[index + 1];
 			if (next === undefined || next.startsWith("--")) {
-				flags[arg.slice(2)] = "true";
+				flags[name] = "true";
 			} else {
-				flags[arg.slice(2)] = next;
+				flags[name] = next;
+				repeated[name] = [...(repeated[name] ?? []), next];
 				index++;
 			}
 			continue;
 		}
 		positionals.push(arg);
 	}
-	return { command: positionals[0], positionals, flags };
+	return { command: positionals[0], positionals, flags, repeated };
 }
 
 function sessionDirOf(flags: Record<string, string>): string {
@@ -331,11 +336,21 @@ function modelCostOf(flags: Record<string, string>, config: AnvilConfig): RunMod
 	return { input: input ?? 0, output: output ?? 0 };
 }
 
+/** The images `--image` names, read up front so a path that cannot serve one refuses in a line. */
+async function imagesOf(repeated: Record<string, string[]>): Promise<ImageContent[] | undefined> {
+	const paths = repeated.image ?? [];
+	if (paths.length === 0) return undefined;
+	return Promise.all(paths.map((path) => readImageFile(resolve(path))));
+}
+
 /**
  * Everything `anvil run` and `anvil chat` share: where to talk, what to load, what may be spent.
  * A flag beats the project's `.anvil/config.json`, which beats the user's.
  */
-async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOptions, "prompt">> {
+async function runOptionsOf(
+	flags: Record<string, string>,
+	repeated: Record<string, string[]> = {},
+): Promise<Omit<RunOptions, "prompt">> {
 	const cwd = resolve(flags.cwd ?? process.cwd());
 	const { config } = await loadConfig(cwd);
 	const prices = mergePriceCatalogs((await readPriceTable(priceTableFile(cwd)))?.prices, config.prices);
@@ -383,8 +398,10 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 	const hooks = flags["no-hooks"] === "true" ? false : config.hooks;
 	const providerOptions = mergeProviderOptions(config.providerOptions, providerOptionsFlags(flags));
 	const model = flags.model ?? config.model ?? "mock-anthropic";
+	const images = await imagesOf(repeated);
 	return {
 		cwd,
+		...(images === undefined ? {} : { images }),
 		...(gatewayUrl === undefined ? {} : { gatewayUrl }),
 		...(provider === undefined ? {} : { provider }),
 		model,
@@ -420,11 +437,11 @@ async function runOptionsOf(flags: Record<string, string>): Promise<Omit<RunOpti
 	};
 }
 
-async function runTurn(flags: Record<string, string>): Promise<RunResult | undefined> {
+async function runTurn(flags: Record<string, string>, repeated: Record<string, string[]>): Promise<RunResult | undefined> {
 	const prompt = flags.prompt;
 	if (prompt === undefined || prompt === "true") throw new Error("--prompt is required");
 	const result = await runPrompt({
-		...(await runOptionsOf(flags)),
+		...(await runOptionsOf(flags, repeated)),
 		prompt,
 		onTextDelta: (delta) => process.stdout.write(delta),
 		onEvent: (event) => {
@@ -486,14 +503,14 @@ async function runTurn(flags: Record<string, string>): Promise<RunResult | undef
 }
 
 /** One turn, and how it ended written into the job that runs it. */
-async function run(flags: Record<string, string>): Promise<void> {
+async function run(flags: Record<string, string>, repeated: Record<string, string[]>): Promise<void> {
 	const file = flags["job-file"];
 	if (file === undefined) {
-		await runTurn(flags);
+		await runTurn(flags, repeated);
 		return;
 	}
 	try {
-		const result = await runTurn(flags);
+		const result = await runTurn(flags, repeated);
 		const code = typeof process.exitCode === "number" ? process.exitCode : 0;
 		await finishJob(file, {
 			status: code === 0 ? "done" : "failed",
@@ -531,8 +548,8 @@ async function startBackgroundRun(flags: Record<string, string>): Promise<void> 
 }
 
 /** One session, one turn per line: the terminal in front of `runPrompt`. */
-async function chatCommand(flags: Record<string, string>): Promise<void> {
-	const { resume, ...options } = await runOptionsOf(flags);
+async function chatCommand(flags: Record<string, string>, repeated: Record<string, string[]>): Promise<void> {
+	const { resume, ...options } = await runOptionsOf(flags, repeated);
 	const commands = await loadCommands(resolve(flags.cwd ?? process.cwd()));
 	const rl = createInterface({
 		input: process.stdin,
@@ -1507,7 +1524,7 @@ async function doctorCommand(flags: Record<string, string>): Promise<void> {
 	if (hasFailure(checks)) process.exitCode = 1;
 }
 
-const { command, positionals, flags } = parseArgs(process.argv.slice(2));
+const { command, positionals, flags, repeated } = parseArgs(process.argv.slice(2));
 
 async function main(): Promise<void> {
 	if (command === undefined || command === "help" || flags.help === "true") {
@@ -1524,11 +1541,11 @@ async function main(): Promise<void> {
 	} else if (command === "run" && flags.background === "true") {
 		await startBackgroundRun(flags);
 	} else if (command === "run") {
-		await run(flags);
+		await run(flags, repeated);
 	} else if (command === "jobs") {
 		await jobsCommand(positionals, flags);
 	} else if (command === "chat") {
-		await chatCommand(flags);
+		await chatCommand(flags, repeated);
 	} else if (command === "commands") {
 		await commandsCommand(flags);
 	} else if (command === "subagents") {

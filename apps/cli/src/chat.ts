@@ -236,10 +236,13 @@ export async function chat(io: ChatIO, options: ChatOptions): Promise<void> {
 			}
 
 			const signal = io.turnSignal?.();
+			// The images belong to the first message; later turns continue the transcript without them.
+			const images = turns === 0 ? current.images : undefined;
 			let result: RunResult;
 			try {
 				result = await runPrompt({
 					...current,
+					...(images === undefined ? {} : { images }),
 					...(turnModel === undefined ? {} : { model: turnModel }),
 					prompt,
 					...(sessionId === undefined ? {} : { resume: sessionId }),

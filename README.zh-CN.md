@@ -180,6 +180,10 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   后端：环境变量里的 `BRAVE_API_KEY`，或者项目在 `.anvil/config.json` 里指名的端点
   （`"web": { "endpoint": "https://searx.example.com/search" }`，比如一个 SearXNG 实例）；两者都没有
   时，`web_search` 会说明该设置什么，而不是悄悄返回空结果。`--no-web` 会把两个工具都拿走。
+- **看图** —— 一次运行可以看图片。`read` 遇到 `.png`、`.jpg`、`.jpeg`、`.gif` 或 `.webp` 时返回模型能
+  直接看的图片块，而不是带行号的文字，上限 5 MB（超限会指名拒绝）；`--image <file>` 则把图片随 prompt
+  一起发出去，重复这个参数可以发多张。图片以 base64 内容块传输，所以每一种 wire 协议都能带上它；接管
+  工作区的宿主通过 `readBytes` 提供图片。压缩摘要与导出会写出图片的名字，而不会带上它的字节。
 - **自定义命令**（`packages/config/src/commands.ts`）—— 项目 `.anvil/commands` 下每个 `.md` 文件就是一个
   斜杠命令：文件名就是命令名，正文就是这一轮要跑的 prompt，正文里的 `$ARGUMENTS` 与 `$1` 到 `$9` 会
   换成命令名后面敲的内容（正文没点名参数时，参数会追加在末尾）。front matter 可以写 `description`、
@@ -644,6 +648,10 @@ OPENAI_API_KEY=... pnpm anvil run --cwd .tmp-m0 --prompt "hello" --provider open
 # 一次运行可以读网页、搜索网络；--no-web 会把两个工具都拿走
 pnpm anvil run --cwd .tmp-m0 --prompt "read https://example.com and say what it is about"
 pnpm anvil run --cwd .tmp-m0 --prompt "research the release notes" --no-web
+
+# 一次运行能看见 --image 指名的图片，以及 read 工具返回的任何图片
+pnpm anvil run --cwd .tmp-m0 --prompt "what is wrong in this screenshot?" --image shot.png
+pnpm anvil run --cwd .tmp-m0 --prompt "compare these two" --image before.png --image after.png
 ```
 
 只验证协议转换，不启动内核：
@@ -666,7 +674,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/schema` | JSON Schema 构造与校验。 |
 | `@anvil/llm` | 规范化的请求/响应/流结构、三种客户端协议、Gemini `generateContent`、Bedrock Converse、Cohere Chat v2 与 Mistral 对话方言的线格式互转、适配层注册表、provider 预设、SSE、AWS 事件流读取、有界重试，以及内核调用的流函数。 |
 | `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
-| `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`，每一个都可以改走接管文件与 shell 的宿主。 |
+| `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`，每一个都可以改走接管文件与 shell 的宿主，外加 `read` 返回的图片与 `--image` 发出的图片。 |
 | `@anvil/session` | 会话树、它的 JSONL 文件、事件日志、会话列表、会话搜索、Markdown 与 JSON 导出、会话导入，以及只读的会话工具。 |
 | `@anvil/checkpoints` | 每次 write 或 edit 即将改动的文件的副本，以及把它恢复原样的撤销。 |
 | `@anvil/compaction` | 会话何时必须收缩、从哪里切，以及交给摘要模型的手记请求。 |
