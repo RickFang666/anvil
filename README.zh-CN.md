@@ -105,8 +105,10 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
 - **Prompt 缓存**（`packages/llm`）—— 每个请求都会打三个缓存断点，让长会话里稳定不变的前缀不必重复计费：
   最后一个工具声明、system prompt、以及最后一条 user 消息的最后一个 block。Anthropic 请求带
   `cache_control: { type: "ephemeral" }`，默认 5 分钟 TTL（`--cache-ttl long` 申请 1 小时）；OpenAI 请求
-  把会话 id 作为 `prompt_cache_key` 透传，并截断到接口接受的 64 个字符。网关在两种协议之间翻译时会保留
-  客户端要求的保留时长，`--no-prompt-cache` 则完全不打断点。
+  把会话 id 作为 `prompt_cache_key` 透传，并截断到接口接受的 64 个字符；Bedrock Converse 请求会在
+  system prompt 之后、工具声明之后以及最后一条消息末尾各放一个 `cachePoint`，且只在 `--cache-ttl long`
+  时才放，因为部分 Bedrock 模型会直接拒绝断点。网关在两种协议之间翻译时会保留客户端要求的保留时长，
+  `--no-prompt-cache` 则完全不打断点。
 - **事件日志** —— 每个领域事件（`session.entry`、`run.started`、`tool.started`、`tool.finished`、
   `policy.denied` 等）都按与条目共用的单一单调序号追加到 `<session>.events.jsonl`；`anvil events <id>`
   可以回放，崩溃留下的撕裂末行会在下次打开会话时修复。

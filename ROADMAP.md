@@ -11,7 +11,8 @@ The gateway (three client protocols, accounts read from a file with their keys i
 failover, the model-switch gate, a per-account usage ledger that `anvil usage` prints and that
 survives a restart), the kernel and its six
 workspace tools, the session tree with resume, fork, search and an event log, workspace checkpoints and
-undo, automatic compaction, deferred tool exposure, prompt cache breakpoints, a run budget, bounded
+undo, automatic compaction, deferred tool exposure, prompt cache breakpoints (Anthropic, OpenAI, and
+Bedrock under `--cache-ttl long`), a run budget, bounded
 client retries, memory, skills, code mode, extensions, lifecycle hooks, worktree delegation, permission
 modes, MCP in both directions (the workspace tools and the three read-only session tools served to
 another agent), project configuration with `anvil init`, `anvil doctor` and a per-model price catalog
@@ -47,8 +48,9 @@ libraries and the CLI can be used outside this repository.
 ### 1. What the canonical shape cannot carry yet
 
 The per-protocol settings a request has no field for: Cohere's `thinking` flag and its citations,
-Mistral's `safe_prompt`, `random_seed` and `parallel_tool_calls`, and prompt caching on the
-upstreams that keep a prefix of their own.
+Mistral's `safe_prompt`, `random_seed` and `parallel_tool_calls`, and Gemini's explicit cached
+content, which names a cache the caller created beforehand instead of marking a prefix of the
+request.
 
 ### 2. A full web UI — on hold
 

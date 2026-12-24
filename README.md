@@ -139,9 +139,11 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   prefix of a long session is not re-read: the last tool declaration, the system prompt and the last
   block of the last user message. Anthropic requests carry `cache_control: { type: "ephemeral" }`
   with the 5 minute TTL (`--cache-ttl long` asks for the one hour TTL); OpenAI requests carry the
-  session id as `prompt_cache_key`, clamped to the 64 characters the API accepts. The gateway keeps
-  a client's retention when it translates between protocols, and `--no-prompt-cache` sends no
-  breakpoints at all.
+  session id as `prompt_cache_key`, clamped to the 64 characters the API accepts; Bedrock Converse
+  requests carry a `cachePoint` after the system prompt, after the tool declarations and at the end
+  of the last message, and only under `--cache-ttl long`, because some Bedrock models refuse a
+  breakpoint outright. The gateway keeps a client's retention when it translates between protocols,
+  and `--no-prompt-cache` sends no breakpoints at all.
 - **Event log** — every domain event (`session.entry`, `run.started`, `tool.started`,
   `tool.finished`, `policy.denied`, …) is appended to `<session>.events.jsonl` on one monotonic
   sequence shared with the entries. `anvil events <id>` replays it, and a torn last line left by a

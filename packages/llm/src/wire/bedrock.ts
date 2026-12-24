@@ -21,11 +21,15 @@ import {
 } from "../canonical.ts";
 import { asArray, asNumber, asRecord, asString, requireRecord, WireFormatError } from "./access.ts";
 
+/** A prompt cache breakpoint: everything before it in the request is cached. */
+export type BedrockCachePoint = { cachePoint: { type: "default" } };
+
 export type BedrockContentPart =
 	| { text: string }
 	| { image: { format: "png" | "jpeg" | "gif" | "webp"; source: { bytes: string } } }
 	| { toolUse: { toolUseId: string; name: string; input: Record<string, unknown> } }
-	| { toolResult: { toolUseId: string; content: { text: string }[]; status: "success" | "error" } };
+	| { toolResult: { toolUseId: string; content: { text: string }[]; status: "success" | "error" } }
+	| BedrockCachePoint;
 
 export interface BedrockMessage {
 	role: "user" | "assistant";
@@ -36,12 +40,17 @@ type BedrockToolChoice = { auto: object } | { any: object } | { tool: { name: st
 
 export interface BedrockRequest {
 	messages: BedrockMessage[];
-	system?: { text: string }[];
+	system?: ({ text: string } | BedrockCachePoint)[];
 	inferenceConfig?: { maxTokens?: number; temperature?: number; stopSequences?: string[] };
 	toolConfig?: {
-		tools: { toolSpec: { name: string; description: string; inputSchema: { json: object } } }[];
+		tools: ({ toolSpec: { name: string; description: string; inputSchema: { json: object } } } | BedrockCachePoint)[];
 		toolChoice?: BedrockToolChoice;
 	};
+}
+
+/** Some models reject a cachePoint outright, so a breakpoint is only written when the caller asks for one. */
+function cachePoint(): BedrockCachePoint {
+	return { cachePoint: { type: "default" } };
 }
 
 /** Stop reasons that mean the model refused or could not produce the answer. */
@@ -155,21 +164,30 @@ export function toBedrockRequest(request: CanonicalRequest): BedrockRequest {
 	};
 	const toolChoice = request.toolChoice === undefined ? undefined : toolChoiceOf(request.toolChoice);
 	const tools = request.toolChoice === "none" ? [] : (request.tools ?? []);
+	const systemParts: ({ text: string } | BedrockCachePoint)[] = system.map((entry) => ({ text: entry }));
+	const toolSpecs: ({ toolSpec: { name: string; description: string; inputSchema: { json: object } } } | BedrockCachePoint)[] =
+		tools.map((tool) => ({
+			toolSpec: {
+				name: tool.name,
+				description: tool.description,
+				inputSchema: { json: tool.parameters },
+			},
+		}));
+	const lastMessage = messages.at(-1);
+	if (request.cacheRetention === "long") {
+		if (systemParts.length > 0) systemParts.push(cachePoint());
+		if (toolSpecs.length > 0) toolSpecs.push(cachePoint());
+		if (lastMessage !== undefined) lastMessage.content.push(cachePoint());
+	}
 	return {
 		messages,
-		...(system.length === 0 ? {} : { system: system.map((entry) => ({ text: entry })) }),
+		...(systemParts.length === 0 ? {} : { system: systemParts }),
 		...(Object.keys(inferenceConfig).length === 0 ? {} : { inferenceConfig }),
-		...(tools.length === 0
+		...(toolSpecs.length === 0
 			? {}
 			: {
 					toolConfig: {
-						tools: tools.map((tool) => ({
-							toolSpec: {
-								name: tool.name,
-								description: tool.description,
-								inputSchema: { json: tool.parameters },
-							},
-						})),
+						tools: toolSpecs,
 						...(toolChoice === undefined ? {} : { toolChoice }),
 					},
 				}),

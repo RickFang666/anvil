@@ -160,6 +160,35 @@ describe("the Bedrock Converse protocol", () => {
 		});
 	});
 
+	it("writes cache points only when a long retention is asked for", () => {
+		const breakpoint = { cachePoint: { type: "default" } };
+		const long = toBedrockRequest({ ...request, cacheRetention: "long" });
+		expect(long.system?.at(-1)).toEqual(breakpoint);
+		expect(long.system?.slice(0, -1)).toEqual([{ text: "be brief" }]);
+		expect(long.toolConfig?.tools.at(-1)).toEqual(breakpoint);
+		expect(long.toolConfig?.tools.slice(0, -1)).toHaveLength(1);
+		expect(long.messages.at(-1)?.content.at(-1)).toEqual(breakpoint);
+		expect(long.messages.slice(0, -1).flatMap((message) => message.content)).not.toContainEqual(breakpoint);
+
+		for (const cacheRetention of [undefined, "short", "none"] as const) {
+			expect(JSON.stringify(toBedrockRequest({ ...request, cacheRetention }))).not.toContain("cachePoint");
+		}
+	});
+
+	it("skips a breakpoint in a part of the request that is not there", () => {
+		const wire = toBedrockRequest({
+			model: MODEL,
+			stream: false,
+			cacheRetention: "long",
+			messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+		});
+		expect(wire.system).toBeUndefined();
+		expect(wire.toolConfig).toBeUndefined();
+		expect(wire.messages).toEqual([
+			{ role: "user", content: [{ text: "hi" }, { cachePoint: { type: "default" } }] },
+		]);
+	});
+
 	it("maps every tool choice, and drops the tools when none may be called", () => {
 		expect(toBedrockRequest({ ...request, toolChoice: "required" }).toolConfig?.toolChoice).toEqual({ any: {} });
 		expect(toBedrockRequest({ ...request, toolChoice: { name: "read" } }).toolConfig?.toolChoice).toEqual({
