@@ -164,9 +164,10 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
   另有一份预设注册表，记着 Claude Code、Codex CLI、GitHub Copilot CLI、Gemini CLI、Goose 与 OpenCode 各自
   的 ACP 命令、安装方式与登录方式：`anvil agents add <preset>` 把其中一个写进项目配置（`--as <name>` 可以
   换个名字），并打印怎么把它跑起来；`anvil agents install <preset>` 会运行预设自带的安装命令，然后打印
-  怎么登录；`anvil agents check [name]` 会启动每个已配置的 agent，不发 prompt
+  怎么登录；`anvil agents login <preset>` 会运行预设自带的登录命令，把终端交给 agent 自己的浏览器或设备
+  流程；`anvil agents check [name]` 会启动每个已配置的 agent，不发 prompt
   只完成握手，然后报告协议版本与它提供的登录方式，或者哪里出了问题——匹配到预设时一并给出安装与登录
-  命令。只要有一个检查失败，退出码就不是 0，安装命令起不来或失败时同样不是 0，`--json` 则把报告当作数据输出。每次委派给外部 agent 都会在本次
+  命令。只要有一个检查失败，退出码就不是 0，安装或登录命令起不来、失败时同样不是 0，`--json` 则把报告当作数据输出。每次委派给外部 agent 都会在本次
   运行的会话目录里留下一个它自己的会话——任务、它的回答，以及它报告过的工具调用与被拒绝权限的事件日志
   ——所以 `anvil sessions`、`anvil events`、`anvil search` 与 `anvil export` 能像读任何一次运行那样读它，
   委派报告里也会指明这个会话。所有程序都经由同一个启动
@@ -290,12 +291,14 @@ export default {
 anvil agents add codex            # 写入 .anvil/config.json，并打印安装与登录步骤
 anvil agents add claude --as cc   # 同一个预设，换成你自己的名字
 anvil agents install codex        # 运行预设自带的安装命令，然后打印登录步骤
+anvil agents login codex          # 运行预设自带的登录命令，agent 自己的输出原样显示
 anvil agents check                # 与每个已配置的 agent 握手，不发 prompt
 anvil agents check codex --json   # 输出一份报告数据
 ```
 
 安装会把预设里的命令跑起来，安装器自己的输出原样显示；不能用一条命令装好的 agent（Goose）则改为打印
-要手工照做的安装方式。两种情况下 agent 没装上，退出码都不是 0。
+要手工照做的安装方式。两种情况下 agent 没装上，退出码都不是 0。登录也是同样的做法：`anvil agents login`
+把终端交给 agent，它打开的浏览器或设备流程由你走完，随后它会打印怎么把这个 agent 加进项目、怎么检查它。
 
 检查会启动 agent、发 `initialize` 与 `session/new`，然后把它停掉，所以既不花钱也不改动任何东西。它会
 打印 `ok ACP <版本>` 与该 agent 提供的登录方式，或者失败原因加上匹配预设的安装与登录命令；只要有

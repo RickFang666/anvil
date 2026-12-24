@@ -4,7 +4,13 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createAcpAgent, serveAcp } from "@anvil/acp";
-import { OUTSIDE_AGENT_PRESETS, installOutsideAgent, outsideAgentPreset, probeOutsideAgent } from "@anvil/acp-client";
+import {
+	OUTSIDE_AGENT_PRESETS,
+	installOutsideAgent,
+	outsideAgentPreset,
+	probeOutsideAgent,
+	signInToOutsideAgent,
+} from "@anvil/acp-client";
 import { type AnvilConfig, formatChecks, hasFailure, initProject, loadConfig, runDoctor, setOutsideAgent } from "@anvil/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
 import {
@@ -87,6 +93,7 @@ Usage:
   anvil agents [--cwd <dir>] [--json]
   anvil agents add <preset> [--as <name>] [--cwd <dir>]
   anvil agents install <preset>
+  anvil agents login <preset>
   anvil agents check [name] [--cwd <dir>] [--json]
   anvil config [--cwd <dir>] [--json]
   anvil init [--cwd <dir>]
@@ -834,12 +841,18 @@ async function agentsCommand(positionals: readonly string[], flags: Record<strin
 		await installAgent(positionals[1]);
 		return;
 	}
+	if (action === "login") {
+		await loginAgent(positionals[1]);
+		return;
+	}
 	if (action === "check") {
 		await checkAgents(cwd, positionals[1], flags);
 		return;
 	}
 	if (action !== undefined) {
-		throw new Error(`unknown agents command "${action}"; try "anvil agents install", "anvil agents add" or "anvil agents check"`);
+		throw new Error(
+			`unknown agents command "${action}"; try "anvil agents install", "anvil agents login", "anvil agents add" or "anvil agents check"`,
+		);
 	}
 
 	const { config, sources } = await loadConfig(cwd);
@@ -900,6 +913,37 @@ async function installAgent(wanted: string | undefined): Promise<void> {
 	}
 	if (outcome.reason === "start-failed") {
 		console.log(`could not start ${install.command}: ${outcome.error}`);
+	} else if (outcome.reason === "failed") {
+		console.log(`${line} exited with code ${outcome.exitCode ?? "none"}`);
+	}
+	process.exitCode = 1;
+}
+
+/** Run a preset's sign-in command with the terminal in the user's hands, then say how to check it. */
+async function loginAgent(wanted: string | undefined): Promise<void> {
+	const names = OUTSIDE_AGENT_PRESETS.map((preset) => preset.name).join(", ");
+	if (wanted === undefined) throw new Error(`name the agent to sign in to; presets: ${names}`);
+	const preset = outsideAgentPreset(wanted);
+	if (preset === undefined) throw new Error(`no preset named "${wanted}"; presets: ${names}`);
+	const signIn = preset.signInCommand;
+	if (signIn === undefined) {
+		console.log(`${preset.title} does not sign in with a single command`);
+		console.log(`sign in: ${preset.signIn}`);
+		process.exitCode = 1;
+		return;
+	}
+
+	const line = [signIn.command, ...signIn.args].join(" ");
+	console.log(`signing in to ${preset.title}: ${line}`);
+	const outcome = await signInToOutsideAgent(preset);
+	if (outcome.ok) {
+		console.log(`signed in to ${preset.title}`);
+		console.log(`add it with: anvil agents add ${preset.name}`);
+		console.log(`check it with: anvil agents check ${preset.name}`);
+		return;
+	}
+	if (outcome.reason === "start-failed") {
+		console.log(`could not start ${signIn.command}: ${outcome.error}`);
 	} else if (outcome.reason === "failed") {
 		console.log(`${line} exited with code ${outcome.exitCode ?? "none"}`);
 	}

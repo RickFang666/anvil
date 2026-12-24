@@ -1,7 +1,8 @@
 /**
  * The agents Anvil knows how to start. A preset says which command speaks ACP on stdio, how to
- * install it and how to sign in to it; `anvil agents add` writes one into a project's configuration
- * and `anvil agents check` proves that the agent answers a handshake.
+ * install it and how to sign in to it; `anvil agents add` writes one into a project's configuration,
+ * `anvil agents install` and `anvil agents login` run the commands it carries, and
+ * `anvil agents check` proves that the agent answers a handshake.
  */
 
 import type { OutsideAgentConfig } from "./agents.ts";
@@ -17,6 +18,8 @@ export interface OutsideAgentPreset {
 	installCommand?: { command: string; args: string[] };
 	/** How to sign in to it; shown the same way. */
 	signIn: string;
+	/** The same sign-in as a command to run, when one command is all it takes. */
+	signInCommand?: { command: string; args: string[] };
 	docs: string;
 }
 
@@ -31,6 +34,7 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 		install: "npm install -g @agentclientprotocol/claude-agent-acp",
 		installCommand: { command: "npm", args: ["install", "-g", "@agentclientprotocol/claude-agent-acp"] },
 		signIn: "sign in with `claude`, or set ANTHROPIC_API_KEY",
+		signInCommand: { command: "claude", args: [] },
 		docs: "https://www.npmjs.com/package/@agentclientprotocol/claude-agent-acp",
 	},
 	{
@@ -43,6 +47,7 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 		install: "npm install -g @agentclientprotocol/codex-acp",
 		installCommand: { command: "npm", args: ["install", "-g", "@agentclientprotocol/codex-acp"] },
 		signIn: "run `codex login`, or set OPENAI_API_KEY",
+		signInCommand: { command: "codex", args: ["login"] },
 		docs: "https://www.npmjs.com/package/@agentclientprotocol/codex-acp",
 	},
 	{
@@ -56,6 +61,7 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 		install: "npm install -g @github/copilot",
 		installCommand: { command: "npm", args: ["install", "-g", "@github/copilot"] },
 		signIn: "run `copilot` once and sign in with GitHub",
+		signInCommand: { command: "copilot", args: [] },
 		docs: "https://github.blog/changelog/2026-01-28-acp-support-in-copilot-cli-is-now-in-public-preview/",
 	},
 	{
@@ -69,6 +75,7 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 		install: "npm install -g @google/gemini-cli",
 		installCommand: { command: "npm", args: ["install", "-g", "@google/gemini-cli"] },
 		signIn: "run `gemini` once and sign in, or set GEMINI_API_KEY",
+		signInCommand: { command: "gemini", args: [] },
 		docs: "https://geminicli.com/docs/cli/acp-mode/",
 	},
 	{
@@ -81,6 +88,7 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 		},
 		install: "install Goose from https://block.github.io/goose/docs/getting-started/installation/",
 		signIn: "run `goose configure`",
+		signInCommand: { command: "goose", args: ["configure"] },
 		docs: "https://block.github.io/goose/docs/",
 	},
 	{
@@ -94,6 +102,7 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 		install: "npm install -g @opencode/cli",
 		installCommand: { command: "npm", args: ["install", "-g", "@opencode/cli"] },
 		signIn: "run `opencode auth login`",
+		signInCommand: { command: "opencode", args: ["auth", "login"] },
 		docs: "https://opencode.ai/docs/cli/commands/",
 	},
 ];

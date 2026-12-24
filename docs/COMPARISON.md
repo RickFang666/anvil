@@ -229,7 +229,7 @@ gateway.
 | Opt-in OS sandbox for the shell | Claude Code's Bash sandbox, Codex's Seatbelt and bubblewrap, build-wrap's minimal Seatbelt profile | Off unless asked for, the policy comes from the permission mode (read-only leaves only temp dirs writable, the network opens only in `full-access`), the sandbox is probed before a run trusts it, and a machine without one says why instead of pretending |
 | Checkpoints, `anvil undo`, `anvil diff` | Claude Code's `/rewind`, OpenCode's snapshots, Aider's git | No git required: a copy before every write, and a unified diff per session |
 | Worktree delegation | Claude Code's `--worktree`, Codex's and OpenCode's worktree tools | Delegation, merge and discard are tools the model calls, and a sub-agent cannot delegate again |
-| Outside agents over ACP | T3 Code's and Orca's host of agents, Goose's ACP providers | An outside agent works in a worktree of its own and gets no more authority than the run that delegated: its reads, writes and commands go through Anvil, and its permission requests are answered by the run's policy; a registry of presets knows how to start, install and sign in to each agent, `anvil agents check` proves a handshake without sending a prompt, and every delegation leaves a session of its own that `anvil sessions`, `anvil events`, `anvil search` and `anvil export` read |
+| Outside agents over ACP | T3 Code's and Orca's host of agents, Goose's ACP providers | An outside agent works in a worktree of its own and gets no more authority than the run that delegated: its reads, writes and commands go through Anvil, and its permission requests are answered by the run's policy; a registry of presets knows how to start, install and sign in to each agent and runs the install and sign-in commands it carries, `anvil agents check` proves a handshake without sending a prompt, and every delegation leaves a session of its own that `anvil sessions`, `anvil events`, `anvil search` and `anvil export` read |
 | Compaction that never rewrites history | Every tool here | The cut always lands on a user message, and every original entry stays in the file |
 | Deferred tool catalog | The cost of large MCP catalogs | `tool_search` and `tool_call` keep schemas out of the request until they are asked for |
 | Prompt cache breakpoints, run budget | Claude Code's cost controls, Codex's `/status` | Three breakpoints per request on both wire formats, and a budget that stops the run between turns |
@@ -247,9 +247,9 @@ gateway.
 - **A thin host of agents.** `delegate` can hand a worktree to another vendor's agent over ACP, and
   that agent reads, writes and runs commands through Anvil under the delegating run's policy.
   `anvil agents add` writes one of six checked presets into a project, `anvil agents install`
-  runs the install command the preset carries and `anvil agents check` proves that the agent
-  answers a handshake without spending anything, but Anvil does not sign in to an agent for you,
-  an outside agent cannot delegate further, and — unlike T3 Code and Orca — there is no view that
+  runs the install command the preset carries, `anvil agents login` runs its sign-in command and
+  `anvil agents check` proves that the agent answers a handshake without spending anything, but an
+  outside agent cannot delegate further, and — unlike T3 Code and Orca — there is no view that
   shows several agents side by side.
 - **Pooling without subscriptions.** The gateway spreads requests over the accounts that serve a
   model (`--route round-robin|least-used|weighted`, a `weight` and a `maxConcurrent` per account, a

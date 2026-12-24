@@ -11,6 +11,7 @@ import {
 	outsideAgentPreset,
 	parseOutsideAgents,
 	probeOutsideAgent,
+	signInToOutsideAgent,
 	spawnProgram,
 } from "@anvil/acp-client";
 import { loadConfig, setOutsideAgent } from "@anvil/config";
@@ -35,6 +36,10 @@ describe("the outside agent registry", () => {
 			if (preset.installCommand !== undefined) {
 				expect([preset.installCommand.command, ...preset.installCommand.args].join(" ")).toBe(preset.install);
 			}
+			// The same goes for `anvil agents login`, which every agent the registry lists can be put through.
+			expect(preset.signInCommand).toBeDefined();
+			const signIn = preset.signInCommand;
+			if (signIn !== undefined) expect(preset.signIn).toContain([signIn.command, ...signIn.args].join(" "));
 		}
 		expect(outsideAgentPreset("gemini")?.agent.command).toBe("gemini");
 		expect(outsideAgentPreset("gemini")?.agent.args).toEqual(["--acp"]);
@@ -60,6 +65,27 @@ describe("installing an outside agent", () => {
 			ok: false,
 			reason: "start-failed",
 			error: expect.stringContaining("anvil-no-such-installer"),
+		});
+	}, 30_000);
+});
+
+describe("signing in to an outside agent", () => {
+	it("runs the sign-in command a preset carries and reports how it ended", async () => {
+		const signIn = { command: process.execPath, args: ["-e", "process.exit(0)"] };
+		expect(await signInToOutsideAgent({ signInCommand: signIn })).toEqual({ ok: true });
+
+		const failed = await signInToOutsideAgent({ signInCommand: { ...signIn, args: ["-e", "process.exit(3)"] } });
+		expect(failed).toEqual({ ok: false, reason: "failed", exitCode: 3 });
+	}, 30_000);
+
+	it("says when a preset has no single sign-in command, or nothing that can run it", async () => {
+		expect(await signInToOutsideAgent({})).toEqual({ ok: false, reason: "no-command" });
+
+		const missing = await signInToOutsideAgent({ signInCommand: { command: "anvil-no-such-login", args: [] } });
+		expect(missing).toEqual({
+			ok: false,
+			reason: "start-failed",
+			error: expect.stringContaining("anvil-no-such-login"),
 		});
 	}, 30_000);
 });

@@ -215,10 +215,12 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   Codex CLI, GitHub Copilot CLI, Gemini CLI, Goose and OpenCode: `anvil agents add <preset>` writes
   one into the project's configuration (`--as <name>` to name it something else) and prints how to
   get the agent running, `anvil agents install <preset>` runs the install command the preset carries
-  and then prints how to sign in, and `anvil agents check [name]` starts every configured agent, completes
+  and then prints how to sign in, `anvil agents login <preset>` runs the sign-in command the preset
+  carries and leaves the terminal to the agent's own browser or device flow, and
+  `anvil agents check [name]` starts every configured agent, completes
   the handshake without sending a prompt, and reports the protocol version and the sign-in methods
   the agent offers or what went wrong — with the install and sign-in lines when a preset matches. A
-  check that fails exits non-zero, as does an install that cannot start or that fails, and `--json`
+  check that fails exits non-zero, as does an install or a sign-in that cannot start or that fails, and `--json`
   prints the reports as data. Every delegation to an
   outside agent leaves a session of its own in the run's session directory — the task, the answer,
   and an event log of the tool calls the agent reported and the permissions it was refused — so
@@ -358,13 +360,16 @@ has checked, how to install it and how to sign in to it:
 anvil agents add codex            # writes .anvil/config.json and prints the install and sign-in steps
 anvil agents add claude --as cc   # the same preset under a name of your own
 anvil agents install codex        # runs the preset's install command, then prints the sign-in step
+anvil agents login codex          # runs the preset's sign-in command, with the agent's own output
 anvil agents check                # handshakes with every configured agent, sends no prompt
 anvil agents check codex --json   # one report as data
 ```
 
 An install runs the preset's command with the installer's own output, and an agent that does not
 install with a single command (Goose) prints the line to follow by hand instead; both exit non-zero
-when the agent is not there.
+when the agent is not there. A sign-in works the same way: `anvil agents login` hands the terminal
+to the agent, so the browser or device flow it opens is yours to finish, and it then prints how to
+add the agent to the project and how to check it.
 
 A check starts the agent, sends `initialize` and `session/new`, and stops it again, so it costs
 nothing and changes nothing. It prints `ok ACP <version>` with the sign-in methods the agent offers,

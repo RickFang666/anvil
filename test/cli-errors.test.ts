@@ -49,6 +49,14 @@ describe("cli refusals", () => {
 		expect(stderr).toMatch(/\n\s+at /);
 	}, 20_000);
 
+	it("names the presets when asked to sign in to nothing", () => {
+		const { status, stderr } = anvil(["agents", "login"]);
+		expect(status).toBe(1);
+		expect(lines(stderr).length).toBe(1);
+		expect(stderr).toContain("[anvil] name the agent to sign in to; presets: ");
+		expect(stderr).toContain("codex");
+	}, 20_000);
+
 	it("still prints the usage for a command it does not know", () => {
 		const { status, stderr } = anvil(["nope"]);
 		expect(status).toBe(1);
