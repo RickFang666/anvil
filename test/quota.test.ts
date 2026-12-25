@@ -252,11 +252,12 @@ async function poolOf(base: string): Promise<PoolView> {
 	return (await (await fetch(`${base}/pool`)).json()) as PoolView;
 }
 
+// Windows are aligned to the epoch, so a test that runs in real time asks for a week: a minute can roll over while it runs.
 describe("a gateway that watches what its accounts may spend", () => {
 	it("moves to another account once one has spent its quota", async () => {
 		const calls: string[] = [];
 		const handler = createGatewayHandler({
-			accounts: [account("a", { quota: { windowMs: QUOTA_WINDOWS.minute, maxRequests: 1 } }), account("b")],
+			accounts: [account("a", { quota: { windowMs: QUOTA_WINDOWS.week, maxRequests: 1 } }), account("b")],
 			fetch: answered(calls),
 			state: new GatewayState(),
 		});
@@ -275,7 +276,7 @@ describe("a gateway that watches what its accounts may spend", () => {
 		expect(view.quotas).toEqual([
 			{
 				accountId: "a",
-				windowMs: 60_000,
+				windowMs: 604_800_000,
 				resetsAt: expect.any(Number),
 				tokens: 13,
 				requests: 1,
@@ -338,7 +339,7 @@ function anvil(args: readonly string[]): Promise<{ status: number | null; stdout
 describe("anvil pool", () => {
 	it("shows what each account may spend, and what it has spent", async () => {
 		const handler = createGatewayHandler({
-			accounts: [account("a", { quota: { windowMs: QUOTA_WINDOWS.minute, maxRequests: 1 } }), account("b")],
+			accounts: [account("a", { quota: { windowMs: QUOTA_WINDOWS.week, maxRequests: 1 } }), account("b")],
 			fetch: answered([]),
 			state: new GatewayState(),
 		});
