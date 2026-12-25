@@ -22,9 +22,11 @@ pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/C
 一次写文件的工具调用、一次把它读回来的工具调用、回答、它记下的会话与花掉的 token——并把工作区留在磁盘上。
 
 ```bash
-pnpm install
-pnpm anvil demo
+npm install -g @anvil-agent/cli
+anvil demo
 ```
+
+从克隆的仓库里跑，同样的两条命令是 `pnpm install` 与 `pnpm anvil demo`。
 
 ![anvil demo](docs/demo.svg)
 

@@ -5,8 +5,8 @@ English | [简体中文](QUICKSTART.zh-CN.md)
 `anvil demo` runs a whole turn with no key and no configuration. This page goes from a key to an
 agent that works on your own code, and says what to check when it does not answer.
 
-Every command is written as `pnpm anvil <command>`, because the packages are not on npm yet. Once
-they are published the same commands are `anvil <command>`.
+Every command is written as `pnpm anvil <command>`, the form a clone uses. Installed from npm with
+`npm install -g @anvil-agent/cli` the same commands are `anvil <command>`.
 
 ## 1. Install, and check the workspace
 

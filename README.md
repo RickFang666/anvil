@@ -26,9 +26,11 @@ turn through the whole kernel — a tool call that writes a file, a tool call th
 answer, the session it recorded and the tokens it spent — and leaves the workspace on disk.
 
 ```bash
-pnpm install
-pnpm anvil demo
+npm install -g @anvil-agent/cli
+anvil demo
 ```
+
+From a clone the same two commands are `pnpm install` and `pnpm anvil demo`.
 
 ![anvil demo](docs/demo.svg)
 

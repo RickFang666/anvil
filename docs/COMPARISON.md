@@ -276,8 +276,9 @@ gateway.
   puts it back, but only for Claude Code, Codex, Gemini CLI and OpenCode, while Magpie pools Claude,
   ChatGPT, Copilot, Gemini and Grok subscriptions and rewrites the config of every agent it supports.
 - **No plugin marketplace, no signed plugins, no telemetry.** Extensions are local modules.
-- **Not on npm yet.** Every package builds to `dist` and carries a publish manifest, but nothing has
-  been published; see [ROADMAP.md](../ROADMAP.md).
+- **A release still needs a person.** The packages are on npm under `@anvil-agent/*`, but they were
+  published with a granular token from a workstation: trusted publishing from GitHub Actions is not
+  set up yet, so a new version is still a local `pnpm -r publish`; see [ROADMAP.md](../ROADMAP.md).
 - **List prices, not a bill.** A run prices the model it uses from the `prices` map in
   `.anvil/config.json`, from `--cost-input` and `--cost-output`, or from `.anvil/prices.json`, the
   table `anvil prices --sync` reads from a published source (`https://models.dev/api.json` by

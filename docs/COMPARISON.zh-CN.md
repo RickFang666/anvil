@@ -246,7 +246,8 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
   Codex、Gemini CLI 与 OpenCode；Magpie 把 Claude、ChatGPT、Copilot、Gemini 与 Grok 的订阅池化，并改写
   它支持的每个 agent 的配置。
 - **没有插件市场、没有签名插件、没有遥测。** 扩展就是本地模块。
-- **还没发到 npm。** 每个包都会构建到 `dist` 并带上发布清单，但目前一个都还没发布，见
+- **发版仍然要人来做。** 这些包已经以 `@anvil-agent/*` 发布到 npm，但目前是用 granular token 从本地工作站发的：
+  还没接 GitHub Actions 的 trusted publishing，所以发新版本仍然是本地跑一次 `pnpm -r publish`，见
   [ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md)。
 - **只有标价，不是账单。** 一次运行按 `.anvil/config.json` 里的 `prices` 映射、`--cost-input` 与
   `--cost-output`，或 `.anvil/prices.json`（`anvil prices --sync` 从公开价格源读来的表，默认

@@ -161,6 +161,9 @@ Gemini 客户端现在也可以直接对话网关：`POST /v1beta/models/<model>
 回答——`candidates`、`usageMetadata`、`alt=sse` 帧与 Gemini 的错误体；`GET /v1beta/models` 则按 Gemini
 的形状列出账户池。不带调用 id 的函数结果会匹配上这次请求里同名的那次调用，畸形请求也用 Gemini 的错误体
 拒绝。
+这些包已经发布到 npm：32 个包都会构建到 `dist`，并以 `@anvil-agent/*` 发布，所以
+`npm install -g @anvil-agent/cli` 就能把 `anvil` 命令装到 PATH 上，各个库也可以脱离本仓库被依赖。
+scope 用 `anvil-agent`，是因为 npm 上不带 scope 的 `anvil` 已经是别人的。
 每一项的说明见
 [README.zh-CN.md](README.zh-CN.md)。
 
@@ -178,9 +181,10 @@ Gemini 客户端现在也可以直接对话网关：`POST /v1beta/models/<model>
 - 桌面与移动外壳（Electron、Expo），以及它们之间的端到端加密同步。
 - 跟着账户实际被扣的费用走的成本，而不是 `anvil prices --sync` 读来的标价。
 
-## 首次发布之前
+## 下一次发布之前
 
-- 用 `pnpm -r publish` 发布各个包，这样就能从 npm 安装 `anvil`。
+- 接上 GitHub Actions 的 trusted publishing，让打 tag 就能发布、不需要 token；npm 会在 2027 年 1 月取消
+  bypass-2FA token 的直接发布权限。
 
 ## 接着做
 

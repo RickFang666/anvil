@@ -211,6 +211,10 @@ any other client protocol and answer in Gemini's own shape — candidates, `usag
 frames and Gemini's error body — while `GET /v1beta/models` lists the pool in Gemini's shape. A
 function response that carries no call id is matched to the call of that name the request made
 earlier, and a malformed request is refused in Gemini's error shape.
+The packages are on npm: all 32 build to `dist` and ship under `@anvil-agent/*`, so
+`npm install -g @anvil-agent/cli` puts the `anvil` command on the path and the libraries can be
+depended on outside this repository. The scope is `anvil-agent` because the plain `anvil` name on
+npm belongs to someone else.
 [README.md](README.md) describes each of them.
 
 ## Next
@@ -230,9 +234,10 @@ terminal and cost charts, on the same JSON API and the same run stream. Paused f
 - Prices that follow what an account was actually charged, instead of the list prices
   `anvil prices --sync` reads.
 
-## Before the first release
+## Before the next release
 
-- Publish the packages with `pnpm -r publish`, so `anvil` can be installed from npm.
+- Trusted publishing from GitHub Actions, so a tag publishes the packages without a token; npm takes
+  direct publishing through a bypass-2FA token away in January 2027.
 
 ## Picking the work up
 
