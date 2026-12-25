@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "The todo checklist of an Anvil run: the todo_write tool that replaces the whole list in one call, how a list is rendered, and reading the list back out of a session's messages.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/todo"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/todo",
+	"keywords": ["todo", "checklist", "task-list", "tool", "agent"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "The anvil command: an agent kernel with a protocol-translating model gateway, with commands for the gateway, one-shot and interactive runs, sessions, checkpoints, MCP, ACP and the local web UI.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "apps/cli"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/apps/cli",
+	"keywords": ["cli", "agent", "gateway", "llm", "mcp", "acp"],
 	"bin": {
 		"anvil": "./bin/anvil.ts"
 	},

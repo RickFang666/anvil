@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Shared domain types for Anvil with no dependencies: the session tree, the domain event envelope and the routing decisions of the model gateway.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/protocol"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/protocol",
+	"keywords": ["session", "domain-events", "event-envelope", "gateway-routing", "wire-protocol", "types"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

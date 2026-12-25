@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "An OS-level boundary for the shell commands a run executes: Seatbelt and bubblewrap plans, the policy that says what may be written, and a probe that proves a sandbox starts.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/sandbox"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/sandbox",
+	"keywords": ["sandbox", "seatbelt", "bubblewrap", "isolation", "shell", "filesystem"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

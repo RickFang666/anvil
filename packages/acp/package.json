@@ -3,6 +3,10 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Anvil as an Agent Client Protocol agent: an editor drives sessions, prompts, tool calls and permission requests over stdio.",
+	"repository": { "type": "git", "url": "git+https://github.com/RickFang666/anvil.git", "directory": "packages/acp" },
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/acp",
+	"keywords": ["acp", "agent-client-protocol", "json-rpc", "stdio", "editor"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

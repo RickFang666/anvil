@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Plans an automatic compaction of an agent transcript: where to cut, which turns to drop, and the request that asks a model for the summary.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/compaction"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/compaction",
+	"keywords": ["compaction", "context-window", "transcript", "summarization", "agent"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

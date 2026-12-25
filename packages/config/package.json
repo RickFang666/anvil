@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Project and user configuration for an Anvil run: validated .anvil/config.json files, slash commands, environment checks, price tables and routing an installed agent to the gateway.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/config"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/config",
+	"keywords": ["configuration", "settings", "json-config", "slash-commands", "agent"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

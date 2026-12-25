@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Permission modes for an agent run: tool-effect classification, the approval gate, and glob rules that deny, ask about or allow one particular call.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/policy"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/policy",
+	"keywords": ["permissions", "permission-modes", "approval", "access-control", "tool-gating", "rules"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

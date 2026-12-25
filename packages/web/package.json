@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "web_fetch and web_search for an agent run: a page read as the text a reader would see, the host rules every hop of a fetch obeys, and a search behind Brave or an endpoint the project names.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/web"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/web",
+	"keywords": ["web-fetch", "web-search", "html-to-text", "brave", "searxng"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "The Model Context Protocol in both directions for an Anvil run: connect to the servers in .anvil/mcp.json over stdio or Streamable HTTP and turn their tools, resources and prompts into kernel tools, or serve a run's own tools to another agent over JSON-RPC.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/mcp"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/mcp",
+	"keywords": ["mcp", "model-context-protocol", "json-rpc", "stdio", "tools", "agent"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

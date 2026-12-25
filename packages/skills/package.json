@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Skills for an Anvil run: discovers <name>/SKILL.md under the project's and the user's .anvil/skills, renders the system-prompt catalog, and the skill tool that loads one body on demand.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/skills"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/skills",
+	"keywords": ["skills", "skill-md", "system-prompt", "prompt-library", "agent"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

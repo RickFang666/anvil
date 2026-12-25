@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "The session an Anvil run keeps: an append-only JSONL tree, its event log, session listing and search, Markdown and JSON export, import, and the read-only session tools.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/session"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/session",
+	"keywords": ["session", "jsonl", "transcript", "event-log", "session-search"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

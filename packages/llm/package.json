@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Canonical request, response and stream shapes with wire adapters for Anthropic Messages, OpenAI Chat Completions, OpenAI Responses, Gemini, Bedrock, Cohere and Mistral, plus provider presets, prices and bounded retries.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/llm"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/llm",
+	"keywords": ["llm", "anthropic", "openai", "gemini", "bedrock", "protocol-translation"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

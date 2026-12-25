@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "The subagent profiles a project defines under .anvil/subagents: their front matter, their instructions and the directory they live in.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/subagents"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/subagents",
+	"keywords": ["subagent", "profile", "front-matter", "markdown", "delegation"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

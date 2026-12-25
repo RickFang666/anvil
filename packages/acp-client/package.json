@@ -3,6 +3,10 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "The Agent Client Protocol transport both sides share, plus the client that drives another vendor's agent under the permissions of the run that delegated.",
+	"repository": { "type": "git", "url": "git+https://github.com/RickFang666/anvil.git", "directory": "packages/acp-client" },
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/acp-client",
+	"keywords": ["acp", "agent-client-protocol", "sub-agent", "delegation", "json-rpc", "stdio"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

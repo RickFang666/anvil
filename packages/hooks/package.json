@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Lifecycle hooks for an agent run: shell commands a workspace runs before and after every tool call and when the run is over, with an optional gate that can refuse a call.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/hooks"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/hooks",
+	"keywords": ["hooks", "lifecycle", "shell-commands", "policy", "agent"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

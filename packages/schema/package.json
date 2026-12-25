@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "JSON Schema validation without eval: builders that return plain schemas typed with the values they accept, and a compiler that turns a schema into a fast validator whose errors say what failed and where.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/schema"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/schema",
+	"keywords": ["json-schema", "validation", "schema-builders", "typescript", "typebox"],
 	"sideEffects": false,
 	"exports": {
 		".": {

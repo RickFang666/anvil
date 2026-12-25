@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Composition root for one Anvil run: a model pointed at the gateway, the workspace tools, memory, skills, MCP servers, policy and hooks, and a session that records every message.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/server"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/server",
+	"keywords": ["agent-runtime", "agent", "session", "tool-calling", "gateway", "typescript"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

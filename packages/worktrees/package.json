@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Git worktrees on anvil/* branches as the unit of isolation for parallel agent work: create, list, merge and remove a checkout.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/worktrees"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/worktrees",
+	"keywords": ["git", "worktree", "branch", "isolation", "merge"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

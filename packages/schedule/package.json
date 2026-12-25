@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Scheduled runs for an Anvil project: the .anvil/schedule.json entries, when each one is due, and the .anvil/schedule-state.json that remembers what already started.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/schedule"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/schedule",
+	"keywords": ["scheduler", "scheduled-runs", "automation", "background-jobs", "typescript"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

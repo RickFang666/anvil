@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Background runs for a workspace: starts a detached process and keeps one record and one log per job under .anvil/jobs, with listing, reading and cancelling.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/jobs"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/jobs",
+	"keywords": ["background-jobs", "detached-process", "process-management", "logging", "agent"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

@@ -3,6 +3,10 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "The ask_user tool: a run stops to ask one question, and the answer comes back as the tool result of the same turn.",
+	"repository": { "type": "git", "url": "git+https://github.com/RickFang666/anvil.git", "directory": "packages/ask" },
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/ask",
+	"keywords": ["ask-user", "question", "agent-tool", "human-in-the-loop", "prompt"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

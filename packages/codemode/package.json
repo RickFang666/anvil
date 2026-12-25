@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "A code tool for an agent run: one tool call runs a small JavaScript program against the run's own tools, so a multi-step job costs one model turn.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/codemode"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/codemode",
+	"keywords": ["code-mode", "tool-calling", "worker-threads", "javascript", "agent"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

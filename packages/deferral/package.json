@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Deferred tool exposure for an agent run: the model sees a small tool set plus tool_search and tool_call, so hidden tools stay callable without their schemas crowding the context.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/deferral"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/deferral",
+	"keywords": ["tool-deferral", "tool-search", "context-window", "mcp", "agent"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

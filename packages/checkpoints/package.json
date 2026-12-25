@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "File checkpoints for an agent run: a file is copied before a write or an edit changes it, so a session's changes can be undone and diffed without git.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/checkpoints"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/checkpoints",
+	"keywords": ["checkpoints", "undo", "diff", "agent", "filesystem"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

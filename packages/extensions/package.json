@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Loads the extension modules in .anvil/extensions: each one may add tools, a section of the system prompt and a hook that observes agent events.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/extensions"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/extensions",
+	"keywords": ["extensions", "plugins", "tools", "system-prompt", "agent"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

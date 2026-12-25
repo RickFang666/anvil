@@ -3,6 +3,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
+	"description": "Workspace tools for an Anvil run: read, write, edit, bash, glob and grep, confined to a workspace root and able to go through a host that owns the files and the shell.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/tools"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/tools",
+	"keywords": ["tools", "file-tools", "glob", "grep", "workspace", "typescript"],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",
