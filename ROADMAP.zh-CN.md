@@ -146,6 +146,8 @@ Anvil 自己写的内容覆盖它。
 `--no-lsp-follow` 则让这两个工具保持原样。
 每个包还会构建出自己的 `dist`，
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
+第一眼不需要密钥：`anvil demo` 在一个脚本化的上游前面起一个网关，让一整轮穿过整个内核——一次写文件的
+工具调用、一次把它读回来的工具调用、回答、它记下的会话与花掉的 token——并把工作区留在磁盘上。
 每一项的说明见
 [README.zh-CN.md](README.zh-CN.md)。
 
@@ -163,12 +165,9 @@ Anvil 自己写的内容覆盖它。
 - 桌面与移动外壳（Electron、Expo），以及它们之间的端到端加密同步。
 - 跟着账户实际被扣的费用走的成本，而不是 `anvil prices --sync` 读来的标价。
 
-## 首次公开推送之前
+## 首次发布之前
 
-- 创建 GitHub 仓库（`anvil`，名字被占用则用 `anvil-agent`）并推送 `main`。
 - 用 `pnpm -r publish` 发布各个包，这样就能从 npm 安装 `anvil`。
-- 给两份 README 补上 CI badge。
-- 检查没有任何提交带有署名 trailer。
 
 ## 接着做
 

@@ -193,6 +193,9 @@ Every package
 also builds to its own `dist` and
 packs into a tarball that installs and runs on its own (`pnpm build`, `pnpm -r pack`), so the
 libraries and the CLI can be used outside this repository.
+A first look needs no key: `anvil demo` puts a gateway in front of a scripted upstream, runs one turn
+through the whole kernel — a tool call that writes a file, a tool call that reads it back, the
+answer, the session it recorded and the tokens it spent — and leaves the workspace on disk.
 [README.md](README.md) describes each of them.
 
 ## Next
@@ -212,12 +215,9 @@ terminal and cost charts, on the same JSON API and the same run stream. Paused f
 - Prices that follow what an account was actually charged, instead of the list prices
   `anvil prices --sync` reads.
 
-## Before the first public push
+## Before the first release
 
-- Create the GitHub repository (`anvil`, or `anvil-agent` when the name is taken) and push `main`.
 - Publish the packages with `pnpm -r publish`, so `anvil` can be installed from npm.
-- Add the CI badge to both READMEs.
-- Check that no commit carries an attribution trailer.
 
 ## Picking the work up
 

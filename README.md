@@ -19,6 +19,20 @@ How it compares with Claude Code, Codex CLI, OpenCode, Gemini CLI, Aider, Goose,
 Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is still behind:
 [docs/COMPARISON.md](docs/COMPARISON.md).
 
+## Try it in a minute
+
+No key and no configuration: `anvil demo` puts a gateway in front of a scripted upstream, runs one
+turn through the whole kernel — a tool call that writes a file, a tool call that reads it back, the
+answer, the session it recorded and the tokens it spent — and leaves the workspace on disk.
+
+```bash
+pnpm install
+pnpm anvil demo
+```
+
+When you want a real provider: `anvil gateway --upstream <a provider's base url>` in one terminal,
+then `anvil chat` or `anvil ui` in another.
+
 ## What works today
 
 - **Chat** (`apps/cli`) — `anvil chat` keeps one session open and runs one turn per submitted line,
@@ -791,6 +805,9 @@ pnpm install
 pnpm typecheck
 pnpm test
 
+# no key and no configuration: one whole turn through the kernel, against a scripted upstream
+pnpm anvil demo
+
 # a starter .anvil/config.json, .anvil/.gitignore and AGENTS.md, then what a run would read
 pnpm anvil init --cwd .tmp-m0
 pnpm anvil config --cwd .tmp-m0
@@ -974,7 +991,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
 | `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil todos`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil lsp`, `anvil acp`, `anvil agents`, `anvil route`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil demo`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil todos`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil lsp`, `anvil acp`, `anvil agents`, `anvil route`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

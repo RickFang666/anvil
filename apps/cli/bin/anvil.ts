@@ -52,6 +52,7 @@ import { runPrompt, type RunBudget, type RunModelCost, type RunOptions, type Run
 import { loadSubagents, subagentsDir } from "@anvil/subagents";
 import { startUi } from "@anvil/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
+import { runDemo } from "../src/demo.ts";
 import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, transcriptUsage, watchDelegations, createSessionTools, type DelegationRecord, type TranscriptUsage } from "@anvil/session";
 import { createWorkspace, createWorkspaceTools, readImageFile } from "@anvil/tools";
 import { renderTodos, todoSummary, todosFromMessages } from "@anvil/todo";
@@ -61,6 +62,7 @@ const VERSION = "0.1.0";
 const USAGE = `anvil - agent kernel with a protocol-translating model gateway
 
 Usage:
+  anvil demo
   anvil gateway [--port 8787] [--host 127.0.0.1] [--upstream http://127.0.0.1:8799]
               [--cwd <dir>] [--accounts <file>] [--usage-file <file>] [--no-usage-file]
               [--tokens-file <file>] [--no-tokens-file]
@@ -1992,6 +1994,8 @@ async function main(): Promise<void> {
 		await initCommand(flags);
 	} else if (command === "doctor") {
 		await doctorCommand(flags);
+	} else if (command === "demo") {
+		await runDemo();
 	} else {
 		console.error(`unknown command: ${command}\n\n${USAGE}`);
 		process.exitCode = 1;

@@ -16,6 +16,19 @@ prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日�
 pi、Orca、Magpie 等工具的逐项对比见 [docs/COMPARISON.zh-CN.md](docs/COMPARISON.zh-CN.md)，Anvil 落后在
 哪些地方也写在那一页里。
 
+## 一分钟试一下
+
+不需要密钥，也不需要任何配置：`anvil demo` 在一个脚本化的上游前面起一个网关，让一整轮穿过整个内核——
+一次写文件的工具调用、一次把它读回来的工具调用、回答、它记下的会话与花掉的 token——并把工作区留在磁盘上。
+
+```bash
+pnpm install
+pnpm anvil demo
+```
+
+想接真实的服务商时：一个终端里 `anvil gateway --upstream <服务商的基础 URL>`，另一个终端里
+`anvil chat` 或 `anvil ui`。
+
 ## 目前可用的能力
 
 - **交互式会话**（`apps/cli`）—— `anvil chat` 让一个会话保持打开，每提交一行就跑一轮，工具、记忆、Skills、
@@ -651,6 +664,9 @@ pnpm install
 pnpm typecheck
 pnpm test
 
+# 不需要密钥，也不需要配置：对着一个脚本化的上游跑完一整轮
+pnpm anvil demo
+
 # 起步用的 .anvil/config.json、.anvil/.gitignore 与 AGENTS.md，再看本次运行会读到什么
 pnpm anvil init --cwd .tmp-m0
 pnpm anvil config --cwd .tmp-m0
@@ -834,7 +850,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
 | `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil todos`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil lsp`、`anvil acp`、`anvil agents`、`anvil route`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil demo`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil todos`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil lsp`、`anvil acp`、`anvil agents`、`anvil route`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 
