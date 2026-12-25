@@ -30,6 +30,8 @@ pnpm anvil demo
 
 想接真实的服务商时：一个终端里 `anvil gateway --upstream <服务商的基础 URL>`，另一个终端里
 `anvil chat` 或 `anvil ui`。
+[docs/QUICKSTART.zh-CN.md](docs/QUICKSTART.zh-CN.md) 从一把密钥讲到多个账户前面的网关、把已安装的
+agent 指向它，以及它花掉多少的账本。
 
 ## 它不一样在哪
 

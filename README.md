@@ -34,6 +34,8 @@ pnpm anvil demo
 
 When you want a real provider: `anvil gateway --upstream <a provider's base url>` in one terminal,
 then `anvil chat` or `anvil ui` in another.
+[docs/QUICKSTART.md](docs/QUICKSTART.md) walks from a key to a gateway in front of several
+accounts, an installed agent pointed at it, and the ledger of what it spent.
 
 ## Why it's different
 
