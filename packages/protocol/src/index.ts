@@ -3,10 +3,15 @@
  * Zero dependencies, so every layer (CLI, server, gateway, future clients) can import it.
  */
 
-export type WireProtocol = "anthropic-messages" | "openai-chat-completions" | "openai-responses";
+/** Every protocol a client may speak to the gateway. */
+export type WireProtocol =
+	| "anthropic-messages"
+	| "openai-chat-completions"
+	| "openai-responses"
+	| "gemini-generate-content";
 
-/** Every protocol an upstream account can speak: the client protocols plus Gemini, Bedrock and Cohere. */
-export type UpstreamProtocol = WireProtocol | "gemini-generate-content" | "bedrock-converse" | "cohere-chat" | "mistral-chat";
+/** Every protocol an upstream account can speak: the client protocols plus Bedrock, Cohere and Mistral. */
+export type UpstreamProtocol = WireProtocol | "bedrock-converse" | "cohere-chat" | "mistral-chat";
 
 /** How an API key is presented to an upstream. */
 export type WireAuth = "x-api-key" | "bearer" | "x-goog-api-key";

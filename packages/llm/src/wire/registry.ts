@@ -16,7 +16,16 @@ import {
 } from "./anthropic.ts";
 import { bedrockPath, fromBedrockResponse, parseBedrockStream, toBedrockRequest } from "./bedrock.ts";
 import { cohereUrl, fromCohereResponse, parseCohereStream, toCohereRequest } from "./cohere.ts";
-import { fromGeminiResponse, GeminiStreamDecoder, geminiPath, toGeminiRequest } from "./gemini.ts";
+import {
+	fromGeminiRequest,
+	fromGeminiResponse,
+	geminiError,
+	GeminiSSEEncoder,
+	GeminiStreamDecoder,
+	geminiPath,
+	toGeminiRequest,
+	toGeminiResponse,
+} from "./gemini.ts";
 import { fromMistralResponse, mistralUrl, MistralStreamDecoder, toMistralRequest } from "./mistral.ts";
 import {
 	fromOpenAIChatRequest,
@@ -37,7 +46,11 @@ import {
 import { parseSSE, type SSEEvent } from "./sse.ts";
 import { endpointUrl } from "./urls.ts";
 
-export type WireProtocolId = "anthropic-messages" | "openai-chat-completions" | "openai-responses";
+export type WireProtocolId =
+	| "anthropic-messages"
+	| "openai-chat-completions"
+	| "openai-responses"
+	| "gemini-generate-content";
 
 /** Every protocol an upstream account can speak, the client protocols included. */
 export type UpstreamProtocolId =
@@ -47,7 +60,11 @@ export type UpstreamProtocolId =
 	| "cohere-chat"
 	| "mistral-chat";
 
-export type WireEndpoint = "messages" | "chat/completions" | "responses";
+/**
+ * The path a protocol answers at. Gemini names the model and the mode in the path, so its entry is a
+ * template and its adapter builds the real one.
+ */
+export type WireEndpoint = "messages" | "chat/completions" | "responses" | "models/{model}:generateContent";
 
 /** How an API key is presented. */
 export type WireAuth = "x-api-key" | "bearer" | "x-goog-api-key";
@@ -77,13 +94,19 @@ export interface UpstreamAdapter {
 	stream(body: ReadableStream<Uint8Array>): AsyncGenerator<CanonicalStreamEvent>;
 }
 
+/** What a client protocol may name outside the request body: Gemini puts the model and the mode in the URL. */
+export interface WireRequestContext {
+	model?: string;
+	stream?: boolean;
+}
+
 export interface WireAdapter extends UpstreamAdapter {
 	readonly id: WireProtocolId;
 	/** Path appended to the provider's base URL. */
 	readonly endpoint: WireEndpoint;
 	createDecoder(): WireStreamDecoder;
 	/** This protocol's request body into a canonical request. Throws `WireFormatError` when malformed. */
-	parseRequest(body: unknown): CanonicalRequest;
+	parseRequest(body: unknown, context?: WireRequestContext): CanonicalRequest;
 	/** A canonical response into the body this protocol answers with. */
 	buildResponse(response: CanonicalResponse): unknown;
 	createEncoder(): WireSSEEncoder;
@@ -162,19 +185,26 @@ const ADAPTERS: Record<WireProtocolId, WireAdapter> = {
 		createEncoder: () => new OpenAIResponsesSSEEncoder(),
 		errorBody: (status, message) => ({ error: { message, type: errorType(status) } }),
 	}),
-};
-
-const UPSTREAM_ADAPTERS: Record<UpstreamProtocolId, UpstreamAdapter> = {
-	...ADAPTERS,
 	"gemini-generate-content": {
 		id: "gemini-generate-content",
+		endpoint: "models/{model}:generateContent",
 		auth: "x-goog-api-key",
 		headers: () => ({}),
 		url: (baseUrl, request) => endpointUrl(baseUrl, geminiPath(request.model, request.stream)),
 		buildBody: toGeminiRequest,
 		parseResponse: fromGeminiResponse,
+		createDecoder: () => new GeminiStreamDecoder(),
 		stream: sseStream(() => new GeminiStreamDecoder()),
+		parseRequest: (body, context) =>
+			fromGeminiRequest(body, { model: context?.model ?? "", stream: context?.stream ?? false }),
+		buildResponse: toGeminiResponse,
+		createEncoder: () => new GeminiSSEEncoder(),
+		errorBody: (status, message) => geminiError(status, message),
 	},
+};
+
+const UPSTREAM_ADAPTERS: Record<UpstreamProtocolId, UpstreamAdapter> = {
+	...ADAPTERS,
 	"bedrock-converse": {
 		id: "bedrock-converse",
 		auth: "bearer",

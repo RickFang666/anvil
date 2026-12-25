@@ -30,6 +30,8 @@ const MAX_BODY_BYTES = 8 * 1024 * 1024;
 const RETRYABLE_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 /** Upstream statuses that mean the key itself is refused, so a new one may help. */
 const AUTH_STATUSES = new Set([401, 403]);
+/** A Gemini client names the model and the mode in the path: `/v1beta/models/<model>:generateContent`. */
+const GEMINI_ROUTE = /^\/v1(?:beta)?\/models\/([^/:]+):(generateContent|streamGenerateContent)$/;
 
 /** What `GET /pool` answers: the pool itself, what may be said about each account's key, and its quota. */
 export interface PoolView extends PoolSnapshot {
@@ -102,6 +104,29 @@ function modelsPayload(accounts: readonly GatewayAccount[]): unknown {
 		object: "list",
 		data: [...owners].map(([id, ownedBy]) => ({ id, object: "model", created: 0, owned_by: ownedBy })),
 	};
+}
+
+function geminiModelsPayload(accounts: readonly GatewayAccount[]): unknown {
+	const ids = new Set<string>();
+	for (const account of accounts) {
+		for (const model of account.models) ids.add(model);
+		for (const alias of Object.keys(account.aliases ?? {})) ids.add(alias);
+	}
+	return {
+		models: [...ids].map((id) => ({
+			name: `models/${id}`,
+			displayName: id,
+			supportedGenerationMethods: ["generateContent", "streamGenerateContent"],
+		})),
+	};
+}
+
+function decodePathSegment(value: string): string {
+	try {
+		return decodeURIComponent(value);
+	} catch {
+		return value;
+	}
 }
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
@@ -220,6 +245,10 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				json(res, 200, modelsPayload(accounts));
 				return;
 			}
+			if (req.method === "GET" && url.pathname === "/v1beta/models") {
+				json(res, 200, geminiModelsPayload(accounts));
+				return;
+			}
 			if (req.method === "GET" && url.pathname === "/usage") {
 				json(res, 200, state.usage.snapshot());
 				return;
@@ -239,6 +268,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				json(res, 200, { refreshed: await Promise.all(targets.map((account) => tokens.refresh(account))) });
 				return;
 			}
+			const gemini = GEMINI_ROUTE.exec(url.pathname);
 			const clientProtocol: WireProtocol | undefined =
 				url.pathname === "/v1/messages"
 					? "anthropic-messages"
@@ -246,7 +276,9 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 						? "openai-chat-completions"
 						: url.pathname === "/v1/responses"
 							? "openai-responses"
-							: undefined;
+							: gemini !== null
+								? "gemini-generate-content"
+								: undefined;
 			if (req.method !== "POST" || clientProtocol === undefined) {
 				protocolError(res, clientProtocol, 404, `no route for ${req.method} ${url.pathname}`);
 				return;
@@ -256,7 +288,12 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 			let canonical: CanonicalRequest;
 			try {
 				body = await readJson(req);
-				canonical = wireAdapter(clientProtocol).parseRequest(body);
+				canonical = wireAdapter(clientProtocol).parseRequest(
+					body,
+					gemini === null
+						? undefined
+						: { model: decodePathSegment(gemini[1]), stream: gemini[2] === "streamGenerateContent" },
+				);
 			} catch (error) {
 				protocolError(res, clientProtocol, error instanceof WireFormatError ? 400 : 500, String(error instanceof Error ? error.message : error));
 				return;

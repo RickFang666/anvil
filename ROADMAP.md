@@ -7,7 +7,7 @@ repository and covered by tests; the rest is design intent, and no item carries 
 
 ## Shipped
 
-The gateway (three client protocols, accounts read from a file with their keys in the environment,
+The gateway (four client protocols, accounts read from a file with their keys in the environment,
 failover, the model-switch gate, a per-account usage ledger that `anvil usage` prints and that
 survives a restart), the kernel and its six
 workspace tools, the session tree with resume, fork, search and an event log, workspace checkpoints and
@@ -196,6 +196,12 @@ libraries and the CLI can be used outside this repository.
 A first look needs no key: `anvil demo` puts a gateway in front of a scripted upstream, runs one turn
 through the whole kernel — a tool call that writes a file, a tool call that reads it back, the
 answer, the session it recorded and the tokens it spent — and leaves the workspace on disk.
+A Gemini client can now talk to the gateway as well: `POST /v1beta/models/<model>:generateContent`
+and `:streamGenerateContent` read the model and the mode from the path, translate the request like
+any other client protocol and answer in Gemini's own shape — candidates, `usageMetadata`, `alt=sse`
+frames and Gemini's error body — while `GET /v1beta/models` lists the pool in Gemini's shape. A
+function response that carries no call id is matched to the call of that name the request made
+earlier, and a malformed request is refused in Gemini's error shape.
 [README.md](README.md) describes each of them.
 
 ## Next

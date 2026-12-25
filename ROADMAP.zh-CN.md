@@ -7,7 +7,7 @@ Anvil 接下来的走向，按计划顺序排列。“已交付”里的内容�
 
 ## 已交付
 
-网关（三种客户端协议、从文件读取且密钥放在环境变量里的账户、故障转移、模型切换闸门、由
+网关（四种客户端协议、从文件读取且密钥放在环境变量里的账户、故障转移、模型切换闸门、由
 `anvil usage` 打印且重启后仍然保留的按账户用量账本）、内核与六个
 工作区工具、可续跑可分叉可检索并带事件日志的
 会话树、工作区检查点与撤销、自动压缩、延迟暴露工具、prompt 缓存断点（Anthropic、OpenAI，以及
@@ -148,6 +148,11 @@ Anvil 自己写的内容覆盖它。
 并打包成能独立安装运行的 tarball（`pnpm build`、`pnpm -r pack`），这样这些库与 CLI 可以脱离本仓库使用。
 第一眼不需要密钥：`anvil demo` 在一个脚本化的上游前面起一个网关，让一整轮穿过整个内核——一次写文件的
 工具调用、一次把它读回来的工具调用、回答、它记下的会话与花掉的 token——并把工作区留在磁盘上。
+Gemini 客户端现在也可以直接对话网关：`POST /v1beta/models/<model>:generateContent` 与
+`:streamGenerateContent` 从路径读出模型与是否流式，像其他客户端协议一样翻译请求，并用 Gemini 自己的形状
+回答——`candidates`、`usageMetadata`、`alt=sse` 帧与 Gemini 的错误体；`GET /v1beta/models` 则按 Gemini
+的形状列出账户池。不带调用 id 的函数结果会匹配上这次请求里同名的那次调用，畸形请求也用 Gemini 的错误体
+拒绝。
 每一项的说明见
 [README.zh-CN.md](README.zh-CN.md)。
 

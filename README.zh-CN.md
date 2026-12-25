@@ -7,7 +7,7 @@
 [![Node](https://img.shields.io/badge/node-%3E%3D22.17-brightgreen)](package.json)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.zh-CN.md)
 
-一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说三种客户端协议的网关、
+一个自带协议转换模型网关的 agent 内核。本仓库是一个可运行的竖切：一个同时说四种客户端协议的网关、
 一个自研的 agent 循环加六个工作区工具、一棵可续跑、可分叉的只追加会话树、自动压缩、延迟暴露工具、
 prompt 缓存断点、运行预算、有界重试、交互式 chat、事件日志、项目配置、自定义斜杠命令、每次运行的待办清单、运行中途向人提问，以及记忆、Skills、代码模式、扩展、
 生命周期钩子、worktree 委派、定时运行、权限模式与权限规则、可选的操作系统沙箱与双向 MCP。
@@ -32,7 +32,7 @@ pnpm anvil demo
 ## 它不一样在哪
 
 - **网关是产品的一部分，而不是一个设置项。** 单一 HTTP 入口同时接受 Anthropic Messages、OpenAI Chat
-  Completions 与 OpenAI Responses，把每个请求翻译成上游自己的协议（也包括 Gemini `generateContent`、
+  Completions、OpenAI Responses 与 Gemini `generateContent`，把每个请求翻译成上游自己的协议（也包括
   Bedrock Converse、Cohere Chat v2 与 Mistral 的方言），再按客户端协议把回答流式送回。从文件读来的账户
   组成一个池：故障转移、冷却、并发上限与配额都管得住，每一次请求都记进用量账本，`anvil usage` 按模型定价。
 - **别的 agent 可以跑在它上面，它也可以驱动别的 agent。** 已安装的 Claude Code 或 OpenCode 可以把入口
@@ -60,14 +60,17 @@ pnpm anvil demo
   （`POST /api/run`），后者会送出 `text`、`tool`、`domain`、`approval` 与 `result` 事件。服务只监听
   回环地址，只打开 id 形似会话 id 的会话，请求体按固定上限读取，并且绝不把运行输出当作标记渲染。
 - **网关**（`packages/gateway`）—— 单一 HTTP 入口，同时接受 Anthropic Messages（`POST /v1/messages`）、
-  OpenAI Chat Completions（`POST /v1/chat/completions`）与 OpenAI Responses（`POST /v1/responses`）请求，
-  把每个请求翻译成上游账户自己的协议，再按客户端协议把回答流式送回；`GET /v1/models` 列出模型。
+  OpenAI Chat Completions（`POST /v1/chat/completions`）、OpenAI Responses（`POST /v1/responses`）与
+  Gemini `generateContent`（`POST /v1beta/models/<model>:generateContent` 与 `:streamGenerateContent`，
+  `packages/llm/src/wire/gemini.ts`）请求，把每个请求翻译成上游账户自己的协议，再按客户端协议把回答
+  流式送回；`GET /v1/models` 与 `GET /v1beta/models` 列出模型。
   每种协议在共享的适配层注册表（`packages/llm/src/wire/registry.ts`）里只占一个条目，客户端与网关
-  不会各说各话。上游账户可以说三种客户端协议中的任意一种，也可以说 Gemini `generateContent`
-  （`packages/llm/src/wire/gemini.ts`）、Bedrock Converse（`packages/llm/src/wire/bedrock.ts`）、
-  Cohere Chat v2（`packages/llm/src/wire/cohere.ts`）或 Mistral 自己的对话方言
-  （`packages/llm/src/wire/mistral.ts`）。Gemini 与 Bedrock 把模型与是否流式写在 URL 里：
-  Gemini 用 `x-goog-api-key` 呈递密钥，Bedrock 则用 AWS 事件流分帧传输，由它的适配器逐帧读取。
+  不会各说各话。上游账户可以说四种客户端协议中的任意一种，也可以说 Bedrock Converse
+  （`packages/llm/src/wire/bedrock.ts`）、Cohere Chat v2（`packages/llm/src/wire/cohere.ts`）或
+  Mistral 自己的对话方言（`packages/llm/src/wire/mistral.ts`）。Gemini 与 Bedrock 把模型与是否流式
+  写在 URL 里，因此 Gemini 客户端的请求按它的路径来读；不带调用 id 的函数结果，会匹配上这次请求里
+  同名的那次调用。Gemini 用 `x-goog-api-key` 呈递密钥，Bedrock 则用 AWS 事件流分帧传输，由它的适配器
+  逐帧读取。
   Cohere 用 bearer 密钥应答 `POST /v2/chat`，以 server-sent events 流式返回，它的解码器无论有没有
   `event:` 行都能读。Mistral 同样应答 `POST /v1/chat/completions`，但守自己的规矩：强制调用工具写作
   `any`，图片是一段裸 URL 字符串，工具结果要写明它回答的是哪个工具，工具调用 id 必须是九位字母数字，
@@ -837,7 +840,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | --- | --- |
 | `@anvil/protocol` | 共享领域类型：会话条目、领域事件、路由决策、闸门。 |
 | `@anvil/schema` | JSON Schema 构造与校验。 |
-| `@anvil/llm` | 规范化的请求/响应/流结构、三种客户端协议、Gemini `generateContent`、Bedrock Converse、Cohere Chat v2 与 Mistral 对话方言的线格式互转、适配层注册表、provider 预设、SSE、AWS 事件流读取、有界重试，以及内核调用的流函数。 |
+| `@anvil/llm` | 规范化的请求/响应/流结构、四种客户端协议（Anthropic Messages、OpenAI Chat Completions、OpenAI Responses、Gemini `generateContent`）、Bedrock Converse、Cohere Chat v2 与 Mistral 对话方言的线格式互转、适配层注册表、provider 预设、SSE、AWS 事件流读取、有界重试，以及内核调用的流函数。 |
 | `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
 | `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`，每一个都可以改走接管文件与 shell 的宿主，外加 `read` 返回的图片与 `--image` 发出的图片。 |
 | `@anvil/session` | 会话树、它的 JSONL 文件、事件日志、会话列表、会话搜索、Markdown 与 JSON 导出、会话导入，以及只读的会话工具。 |

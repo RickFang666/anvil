@@ -297,6 +297,87 @@ describe("gateway routing", () => {
 	});
 });
 
+describe("a Gemini client on the gateway", () => {
+	const contents = [
+		{ role: "user", parts: [{ text: "hi" }] },
+		{ role: "model", parts: [{ functionCall: { name: "write", args: { path: "hello.ts" } } }] },
+		{ role: "user", parts: [{ functionResponse: { name: "write", response: { result: "written" } } }] },
+	];
+
+	it("answers a generateContent call from an Anthropic upstream", async () => {
+		const calls: UpstreamCall[] = [];
+		const base = await startTestGateway(fakeUpstream(calls));
+		const response = await messagesRequest(`${base}/v1beta/models/mock-anthropic:generateContent`, {
+			systemInstruction: { parts: [{ text: "be brief" }] },
+			contents,
+			generationConfig: { maxOutputTokens: 64 },
+		});
+
+		expect(response.status).toBe(200);
+		expect(calls[0].url).toBe("http://upstream.test/v1/messages");
+		expect(calls[0].body.system).toBe("be brief");
+		expect(calls[0].body.max_tokens).toBe(64);
+		expect(JSON.stringify(calls[0].body.messages)).toContain("tool_result");
+
+		const payload = (await response.json()) as {
+			candidates: { content: { role: string; parts: { text?: string }[] }; finishReason: string }[];
+			usageMetadata: Record<string, number>;
+		};
+		expect(payload.candidates[0].content.role).toBe("model");
+		expect(payload.candidates[0].content.parts[0].text).toBe("done");
+		expect(payload.candidates[0].finishReason).toBe("STOP");
+		expect(payload.usageMetadata).toMatchObject({ promptTokenCount: 4, candidatesTokenCount: 9 });
+	});
+
+	it("streams Gemini frames for a streamGenerateContent call", async () => {
+		const calls: UpstreamCall[] = [];
+		const base = await startTestGateway(fakeUpstream(calls));
+		const response = await messagesRequest(`${base}/v1beta/models/mock-anthropic:streamGenerateContent?alt=sse`, {
+			contents: [{ role: "user", parts: [{ text: "hi" }] }],
+		});
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get("content-type")).toBe("text/event-stream");
+		expect(calls[0].body.stream).toBe(true);
+
+		const text = await response.text();
+		expect(text.startsWith("data: {")).toBe(true);
+		expect(text).toContain('"functionCall"');
+		expect(text).toContain('"name":"write"');
+		expect(text).toContain('"args":{"path":"hello.ts"}');
+		expect(text).toContain('"finishReason":"STOP"');
+		expect(text).toContain('"usageMetadata"');
+	});
+
+	it("lists the pool's models in Gemini's shape", async () => {
+		const base = await startTestGateway(fakeUpstream([]));
+		const response = await fetch(`${base}/v1beta/models`);
+
+		expect(response.status).toBe(200);
+		const payload = (await response.json()) as { models: { name: string; supportedGenerationMethods: string[] }[] };
+		expect(payload.models.map((model) => model.name)).toContain("models/mock-anthropic");
+		expect(payload.models[0].supportedGenerationMethods).toEqual(["generateContent", "streamGenerateContent"]);
+	});
+
+	it("answers an unknown model in Gemini's error shape", async () => {
+		const base = await startTestGateway(fakeUpstream([]));
+		const response = await messagesRequest(`${base}/v1beta/models/nope:generateContent`, {
+			contents: [{ role: "user", parts: [{ text: "hi" }] }],
+		});
+
+		expect(response.status).toBe(404);
+		expect(await response.json()).toMatchObject({ error: { code: 404, status: "NOT_FOUND" } });
+	});
+
+	it("refuses a malformed Gemini request in Gemini's error shape", async () => {
+		const base = await startTestGateway(fakeUpstream([]));
+		const response = await messagesRequest(`${base}/v1beta/models/mock-anthropic:generateContent`, { contents: "hi" });
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({ error: { code: 400, status: "INVALID_ARGUMENT" } });
+	});
+});
+
 describe("gateway state", () => {
 	it("bounds the diff and test output a gate carries", () => {
 		const state = new GatewayState();

@@ -8,7 +8,7 @@ English | [简体中文](README.zh-CN.md)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
 An agent kernel with a protocol-translating model gateway in front of it. This repository is a working
-vertical slice: a gateway that speaks all three client protocols, a self-written agent loop with six
+vertical slice: a gateway that speaks all four client protocols, a self-written agent loop with six
 workspace tools, an append-only session tree you can resume and fork, automatic compaction, deferred
 tool exposure, prompt cache breakpoints, a run budget, bounded retries, an interactive chat, an event
 log, project configuration, your own slash commands, a per-run todo list, a question the run can ask,
@@ -36,9 +36,9 @@ then `anvil chat` or `anvil ui` in another.
 ## Why it's different
 
 - **The gateway is part of the product, not a setting.** One HTTP surface accepts Anthropic
-  Messages, OpenAI Chat Completions and OpenAI Responses, translates each request into the
-  upstream's own protocol — also Gemini `generateContent`, Bedrock Converse, Cohere Chat v2 and
-  Mistral's dialect — and streams the answer back in the client's. Accounts read from a file form a
+  Messages, OpenAI Chat Completions, OpenAI Responses and Gemini `generateContent`, translates each
+  request into the upstream's own protocol — also Bedrock Converse, Cohere Chat v2 and Mistral's
+  dialect — and streams the answer back in the client's. Accounts read from a file form a
   pool: they fail over, cool down, respect a concurrency limit and a quota, and every request lands
   in a usage ledger that `anvil usage` prices per model.
 - **Other agents can run on it, and it can run them.** An installed Claude Code or OpenCode can point
@@ -72,15 +72,19 @@ then `anvil chat` or `anvil ui` in another.
   `result` events. The server binds to the loopback interface, only opens a session whose id looks
   like one, reads a body up to a fixed limit, and never renders a run's output as markup.
 - **Gateway** (`packages/gateway`) — one HTTP surface that accepts Anthropic Messages
-  (`POST /v1/messages`), OpenAI Chat Completions (`POST /v1/chat/completions`) and OpenAI Responses
-  (`POST /v1/responses`) requests, translates each to the upstream account's own protocol, streams
-  the answer back in the client's protocol, and lists models on `GET /v1/models`. Every protocol is
-  one entry in a shared adapter registry (`packages/llm/src/wire/registry.ts`), so the clients and
-  the gateway cannot drift apart. An upstream account speaks one of the three client protocols,
-  Gemini `generateContent` (`packages/llm/src/wire/gemini.ts`), Bedrock Converse
+  (`POST /v1/messages`), OpenAI Chat Completions (`POST /v1/chat/completions`), OpenAI Responses
+  (`POST /v1/responses`) and Gemini `generateContent`
+  (`POST /v1beta/models/<model>:generateContent` and `:streamGenerateContent`,
+  `packages/llm/src/wire/gemini.ts`) requests, translates
+  each to the upstream account's own protocol, streams the answer back in the client's protocol, and
+  lists models on `GET /v1/models` and `GET /v1beta/models`. Every protocol is one entry in a shared
+  adapter registry (`packages/llm/src/wire/registry.ts`), so the clients and the gateway cannot drift
+  apart. An upstream account speaks any of the four client protocols, Bedrock Converse
   (`packages/llm/src/wire/bedrock.ts`), Cohere Chat v2 (`packages/llm/src/wire/cohere.ts`) or
   Mistral's own chat dialect (`packages/llm/src/wire/mistral.ts`).
-  Gemini and Bedrock name the model and the streaming mode in the URL: Gemini presents its key as
+  Gemini and Bedrock name the model and the streaming mode in the URL, so a Gemini client's request
+  is read with what its path named; a function response that carries no call id is matched to the
+  call of that name the request made earlier. Gemini presents its key as
   `x-goog-api-key`, and Bedrock streams in the AWS event stream framing, which its adapter reads
   frame by frame. Cohere answers on `POST /v2/chat` with a bearer key and streams as server-sent
   events, which its decoder reads with or without an `event:` line. Mistral answers on
@@ -982,7 +986,7 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 | --- | --- |
 | `@anvil/protocol` | Shared domain types: session entries, domain events, routing decisions, the gate. |
 | `@anvil/schema` | JSON Schema builders and validation. |
-| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for the three client protocols, Gemini `generateContent`, Bedrock Converse, Cohere Chat v2 and Mistral's chat dialect, the adapter registry, provider presets, the price catalog, SSE, the AWS event stream reader, bounded retries, and the stream functions the kernel calls. |
+| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for the four client protocols (Anthropic Messages, OpenAI Chat Completions, OpenAI Responses, Gemini `generateContent`), Bedrock Converse, Cohere Chat v2 and Mistral's chat dialect, the adapter registry, provider presets, the price catalog, SSE, the AWS event stream reader, bounded retries, and the stream functions the kernel calls. |
 | `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
 | `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`, each of them able to go through a host that owns the files and the shell, plus the pictures `read` returns and `--image` sends. |
 | `@anvil/session` | The session tree, its JSONL file, the event log, session listing, session search, the Markdown and JSON exports, session import, and the read-only session tools. |

@@ -6,14 +6,18 @@ import {
 	authHeaders,
 	collectCanonicalResponse,
 	endpointUrl,
+	fromGeminiRequest,
 	fromGeminiResponse,
 	geminiPath,
+	GeminiSSEEncoder,
 	GeminiStreamDecoder,
 	isUpstreamProtocol,
 	isWireProtocol,
 	parseSSE,
 	toGeminiRequest,
+	toGeminiResponse,
 	upstreamAdapter,
+	wireAdapter,
 	type CanonicalRequest,
 	type CanonicalStreamEvent,
 	type SSEEvent,
@@ -276,9 +280,227 @@ describe("the Gemini generateContent protocol", () => {
 	});
 });
 
+describe("a Gemini client", () => {
+	it("reads contents, a system instruction, tools and config", () => {
+		const canonical = fromGeminiRequest(
+			{
+				systemInstruction: { parts: [{ text: "be brief" }, { text: "and kind" }] },
+				contents: [
+					{
+						role: "user",
+						parts: [{ text: "read a.ts" }, { inlineData: { mimeType: "image/png", data: "AA==" } }],
+					},
+					{
+						role: "model",
+						parts: [
+							{ text: "thinking", thought: true },
+							{ text: "on it" },
+							{ functionCall: { name: "read", args: { path: "a.ts" } } },
+						],
+					},
+					{
+						role: "user",
+						parts: [{ functionResponse: { name: "read", response: { result: "export const a = 1;" } } }],
+					},
+				],
+				tools: [
+					{ functionDeclarations: [{ name: "read", description: "Read a file", parameters: { type: "object" } }] },
+				],
+				toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["read"] } },
+				generationConfig: { maxOutputTokens: 512, temperature: 0.2, stopSequences: ["stop"] },
+				cachedContent: "cachedContents/abc123",
+			},
+			{ model: "gemini-2.5-pro", stream: true },
+		);
+
+		expect(canonical.model).toBe("gemini-2.5-pro");
+		expect(canonical.stream).toBe(true);
+		expect(canonical.system).toBe("be brief\n\nand kind");
+		expect(canonical.messages).toEqual([
+			{
+				role: "user",
+				content: [
+					{ type: "text", text: "read a.ts" },
+					{ type: "image", data: "AA==", mimeType: "image/png" },
+				],
+			},
+			{
+				role: "assistant",
+				content: [
+					{ type: "reasoning", text: "thinking" },
+					{ type: "text", text: "on it" },
+					{ type: "toolCall", id: "call_1_2", name: "read", arguments: '{"path":"a.ts"}' },
+				],
+			},
+			{
+				role: "tool",
+				content: [{ type: "text", text: "export const a = 1;" }],
+				toolCallId: "call_1_2",
+				toolName: "read",
+				isError: false,
+			},
+		]);
+		expect(canonical.tools).toEqual([
+			{ name: "read", description: "Read a file", parameters: { type: "object" } },
+		]);
+		expect(canonical.toolChoice).toEqual({ name: "read" });
+		expect(canonical.maxTokens).toBe(512);
+		expect(canonical.temperature).toBe(0.2);
+		expect(canonical.stopSequences).toEqual(["stop"]);
+		expect(canonical.providerOptions).toEqual({ gemini: { cachedContent: "cachedContents/abc123" } });
+	});
+
+	it("matches a tool result to the call it answers, and reads an error result", () => {
+		const canonical = fromGeminiRequest(
+			{
+				contents: [
+					{ role: "model", parts: [{ functionCall: { id: "call_a", name: "read", args: {} } }] },
+					{
+						role: "user",
+						parts: [
+							{ functionResponse: { name: "read", response: { result: "one" } } },
+							{ functionResponse: { name: "read", response: { error: "no such file" } } },
+						],
+					},
+				],
+			},
+			{ model: "gemini-2.5-pro", stream: false },
+		);
+
+		expect(canonical.messages.map((message) => message.role)).toEqual(["assistant", "tool", "tool"]);
+		expect(canonical.messages[1]).toMatchObject({ toolCallId: "call_a", toolName: "read", isError: false });
+		expect(canonical.messages[2]).toMatchObject({ toolCallId: "read", toolName: "read", isError: true });
+	});
+
+	it("refuses a body it cannot read", () => {
+		expect(() => fromGeminiRequest({ contents: "hi" }, { model: "m", stream: false })).toThrow(
+			/contents must be an array/,
+		);
+		expect(() =>
+			fromGeminiRequest({ contents: [{ role: "system", parts: [] }] }, { model: "m", stream: false }),
+		).toThrow(/role must be/);
+		expect(() => fromGeminiRequest({ contents: [] }, { model: "", stream: false })).toThrow(
+			/model must be a non-empty string/,
+		);
+	});
+
+	it("answers a canonical response in Gemini's shape", () => {
+		const body = toGeminiResponse({
+			id: "resp_1",
+			model: "gemini-2.5-pro",
+			content: [
+				{ type: "reasoning", text: "thinking" },
+				{ type: "text", text: "hi" },
+				{ type: "toolCall", id: "call_1", name: "read", arguments: '{"path":"a.ts"}' },
+			],
+			finishReason: "toolUse",
+			usage: { inputTokens: 11, outputTokens: 7, totalTokens: 18, cacheReadTokens: 2 },
+		}) as { candidates: unknown[]; usageMetadata: unknown; responseId: string; modelVersion: string };
+
+		expect(body.responseId).toBe("resp_1");
+		expect(body.modelVersion).toBe("gemini-2.5-pro");
+		expect(body.candidates).toEqual([
+			{
+				content: {
+					role: "model",
+					parts: [
+						{ text: "thinking", thought: true },
+						{ text: "hi" },
+						{ functionCall: { name: "read", args: { path: "a.ts" }, id: "call_1" } },
+					],
+				},
+				finishReason: "STOP",
+				index: 0,
+			},
+		]);
+		expect(body.usageMetadata).toEqual({
+			promptTokenCount: 11,
+			candidatesTokenCount: 7,
+			totalTokenCount: 18,
+			cachedContentTokenCount: 2,
+		});
+		expect(
+			toGeminiResponse({
+				id: "",
+				model: "",
+				content: [],
+				finishReason: "error",
+				usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+				error: "upstream said no",
+			}),
+		).toEqual({ error: { code: 502, message: "upstream said no", status: "INTERNAL" } });
+	});
+
+	it("streams canonical events as Gemini chunks, with a whole function call", () => {
+		const encoder = new GeminiSSEEncoder();
+		const frames = [
+			encoder.encode({ type: "start", id: "resp_1", model: "gemini-2.5-pro" }),
+			encoder.encode({ type: "text_start", index: 0 }),
+			encoder.encode({ type: "text_delta", index: 0, delta: "Hello " }),
+			encoder.encode({ type: "text_delta", index: 0, delta: "world" }),
+			encoder.encode({ type: "text_end", index: 0 }),
+			encoder.encode({ type: "toolcall_start", index: 1, id: "call_1", name: "read" }),
+			encoder.encode({ type: "toolcall_delta", index: 1, delta: '{"path":' }),
+			encoder.encode({ type: "toolcall_delta", index: 1, delta: '"a.ts"}' }),
+			encoder.encode({ type: "toolcall_end", index: 1 }),
+			encoder.encode({ type: "usage", usage: { inputTokens: 5, outputTokens: 7, totalTokens: 12 } }),
+			encoder.encode({ type: "finish", reason: "toolUse" }),
+		].join("");
+
+		expect(frames).toBe(
+			[
+				'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Hello "}]},"index":0}],"modelVersion":"gemini-2.5-pro","responseId":"resp_1"}\n\n',
+				'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"world"}]},"index":0}],"modelVersion":"gemini-2.5-pro","responseId":"resp_1"}\n\n',
+				'data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"read","args":{"path":"a.ts"},"id":"call_1"}}]},"index":0}],"modelVersion":"gemini-2.5-pro","responseId":"resp_1"}\n\n',
+				'data: {"candidates":[{"content":{"role":"model","parts":[]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":7,"totalTokenCount":12},"modelVersion":"gemini-2.5-pro","responseId":"resp_1"}\n\n',
+			].join(""),
+		);
+	});
+
+	it("ends a failed stream with a Gemini error frame", () => {
+		expect(new GeminiSSEEncoder().encode({ type: "finish", reason: "error", error: "quota exceeded" })).toBe(
+			'data: {"error":{"code":502,"message":"quota exceeded","status":"INTERNAL"}}\n\n',
+		);
+	});
+
+	it("reads back what it wrote", async () => {
+		const encoder = new GeminiSSEEncoder();
+		const events: CanonicalStreamEvent[] = [
+			{ type: "start", id: "resp_1", model: "gemini-2.5-pro" },
+			{ type: "text_start", index: 0 },
+			{ type: "text_delta", index: 0, delta: "hi" },
+			{ type: "text_end", index: 0 },
+			{ type: "usage", usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 } },
+			{ type: "finish", reason: "stop" },
+		];
+
+		const response = collectCanonicalResponse(
+			await decodeAll(
+				new GeminiStreamDecoder(),
+				events.map((event) => encoder.encode(event)).join(""),
+			),
+		);
+		expect(response.content).toEqual([{ type: "text", text: "hi" }]);
+		expect(response.finishReason).toBe("stop");
+		expect(response.usage).toEqual({ inputTokens: 2, outputTokens: 3, totalTokens: 5 });
+	});
+
+	it("takes the model and the mode the URL named", () => {
+		const adapter = wireAdapter("gemini-generate-content");
+		expect(adapter.endpoint).toBe("models/{model}:generateContent");
+		expect(
+			adapter.parseRequest({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }, {
+				model: "gemini-2.5-pro",
+				stream: true,
+			}),
+		).toMatchObject({ model: "gemini-2.5-pro", stream: true });
+		expect(() => adapter.parseRequest({ contents: [] })).toThrow(/model must be a non-empty string/);
+	});
+});
+
 describe("upstream adapters", () => {
-	it("serves Gemini upstream without making it a client protocol", () => {
-		expect(isWireProtocol("gemini-generate-content")).toBe(false);
+	it("serves Gemini as an upstream and as a client protocol", () => {
+		expect(isWireProtocol("gemini-generate-content")).toBe(true);
 		expect(isUpstreamProtocol("gemini-generate-content")).toBe(true);
 
 		const adapter = upstreamAdapter("gemini-generate-content");
