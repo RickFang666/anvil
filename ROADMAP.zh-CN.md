@@ -113,11 +113,19 @@ prompt；运行的 `result.todos` 带着最终清单，`todo.updated` 事件会�
 的会话；某个命令文件解析不了只会在 stderr 报告，服务端照常服务；`--no-sessions` 或 `--no-commands`
 可以不带那一侧——没有东西可提供的服务端不会声明对应的能力。客户端一侧会把服务器的模板和资源一起列出，
 这样一次运行可以自己把 `{占位符}` 填上。
-已经装好的 agent 现在可以走 Anvil 的网关：`anvil route <claude|codex>` 会写入让 Claude Code 的
-`~/.claude/settings.json` 或 Codex 的 `~/.codex/config.toml` 指向网关的设置，文件里其余设置原样保留，被
-替换掉的旧文件留作 `<file>.anvil-backup`，`anvil route <name> --restore` 再把它放回去。网关没有应答
-`/health` 与 `/v1/models` 时什么都不写；网关提供多个模型时命令会拒绝，直到 `--model` 指明其中一个；
+已经装好的 agent 现在可以走 Anvil 的网关：`anvil route <claude|codex|opencode>` 会写入让 Claude Code 的
+`~/.claude/settings.json`、Codex 的 `~/.codex/config.toml` 或 OpenCode 的 `opencode.json` 指向网关的
+设置，文件里其余设置原样保留，被替换掉的旧文件留作 `<file>.anvil-backup`，`anvil route <name>
+--restore` 再把它放回去——如果那个文件是路由新建的，就删掉它。网关没有应答 `/health` 与
+`/v1/models` 时什么都不写；网关提供多个模型时命令会拒绝，直到 `--model` 指明其中一个；
 `--home <dir>` 可以改写另一个主目录。
+OpenCode 也加入了路由已经能指向网关的那两个 agent 之列：它的 `opencode.json` 会拿到
+`model = "anvil/<model>"`，以及一个带网关地址的 `provider.anvil` 条目，provider 是
+`@ai-sdk/openai-compatible`；文件在 `OPENCODE_CONFIG_DIR`、`XDG_CONFIG_HOME` 或 `~/.config` 指向的
+目录里。路由先读后写，所以不是 JSON 的配置原样不动；如果要写的文件旁边还有一个 `opencode.jsonc`，
+路由会直接拒绝——OpenCode 会把两者合并，而 Anvil 只改写其中一个。路由不得不新建的文件会记在
+`<file>.anvil-absent` 里，`--restore` 因此能再把它删掉；第二次路由会保留第一次做的备份，而不是用
+Anvil 自己写的内容覆盖它。
 钩子现在可以拒绝一次工具调用：`.anvil/config.json` 里带 `"gate": true` 的 `beforeTool` 钩子，只要以非零
 退出、起不来或超时，就否决这次调用。工具根本不会执行，模型会收到 `refused by a hook:` 加上钩子打印的
 内容（没打印就写它为什么没能正常退出），同时记一条 `hook.denied` 事件，运行继续；回答不了的闸门也算

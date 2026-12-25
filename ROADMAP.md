@@ -148,13 +148,22 @@ command file that does not parse is reported on stderr while the server keeps se
 `--no-sessions` or `--no-commands` leaves that side out — a server with nothing to offer declares
 no capability for it. The client side lists a server's templates beside its resources, so a run can
 fill in a `{placeholder}` itself.
-An agent that is already installed can now run on Anvil's gateway: `anvil route <claude|codex>`
-writes the settings that point Claude Code's `~/.claude/settings.json` or Codex's
-`~/.codex/config.toml` at the gateway, leaves every other setting in the file alone, keeps the file
-it replaced as `<file>.anvil-backup`, and `anvil route <name> --restore` puts it back. Nothing is
-written unless a gateway answers `/health` and `/v1/models`, a gateway that serves several models
-makes the command refuse until `--model` names one, and `--home <dir>` routes another home
-directory.
+An agent that is already installed can now run on Anvil's gateway: `anvil route
+<claude|codex|opencode>` writes the settings that point Claude Code's `~/.claude/settings.json`,
+Codex's `~/.codex/config.toml` or OpenCode's `opencode.json` at the gateway, leaves every other
+setting in the file alone, keeps the file it replaced as `<file>.anvil-backup`, and
+`anvil route <name> --restore` puts it back — or deletes the file when the route had created it.
+Nothing is written unless a gateway answers `/health` and `/v1/models`, a gateway that serves
+several models makes the command refuse until `--model` names one, and `--home <dir>` routes another
+home directory.
+OpenCode joins the two agents a route could already point at the gateway: its `opencode.json` gets
+`model = "anvil/<model>"` beside a `provider.anvil` entry whose `@ai-sdk/openai-compatible` provider
+carries the gateway's url, in the folder `OPENCODE_CONFIG_DIR`, `XDG_CONFIG_HOME` or `~/.config`
+names. A route reads before it writes, so a configuration that is not JSON is left exactly as it
+was, and it refuses outright when an `opencode.jsonc` sits beside the file it would write, since
+OpenCode merges the two and Anvil rewrites only one of them. A file a route had to create is noted
+in `<file>.anvil-absent`, so `--restore` takes it away again, and a second route keeps the backup
+the first one made instead of overwriting it with Anvil's own writing.
 A hook can now refuse a tool call: a `beforeTool` hook that carries `"gate": true` in
 `.anvil/config.json` turns the call down when it exits non-zero, cannot start or times out. The tool
 never runs, the model is told `refused by a hook:` with what the hook printed (or why it did not

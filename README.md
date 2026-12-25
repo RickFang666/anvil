@@ -94,16 +94,19 @@ Agent, T3 Code, pi, Orca and Magpie, feature by feature, and where Anvil is stil
   and gates a cross-provider switch under the model the target serves. A name no account serves is a
   `404`.
 - **An installed agent on Anvil's gateway** (`packages/config/src/route.ts`) — `anvil route
-  <claude|codex>` writes the settings that make an agent which is already installed talk to Anvil's
-  gateway instead of its own provider: Claude Code's `~/.claude/settings.json` gets
+  <claude|codex|opencode>` writes the settings that make an agent which is already installed talk to
+  Anvil's gateway instead of its own provider: Claude Code's `~/.claude/settings.json` gets
   `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and the model for every tier (Opus, Sonnet, Haiku and
-  the subagent model), and Codex's `~/.codex/config.toml` gets `model`, `model_provider = "anvil"`
-  and a `[model_providers.anvil]` table with `base_url` and `wire_api = "responses"`. Every other
-  setting in the file is left as it was, the file it replaced stays next to it as
-  `<file>.anvil-backup`, and `anvil route <name> --restore` puts it back. Nothing is written unless
-  a gateway answers `/health` and `/v1/models` at `--gateway <url>` (the project's `gatewayUrl`,
-  else `http://127.0.0.1:8787`), a gateway that serves several models makes the command refuse
-  until `--model <id>` names one, and `--home <dir>` routes a home directory other than your own.
+  the subagent model), Codex's `~/.codex/config.toml` gets `model`, `model_provider = "anvil"` and
+  a `[model_providers.anvil]` table with `base_url` and `wire_api = "responses"`, and OpenCode's
+  `opencode.json` — in `OPENCODE_CONFIG_DIR`, `XDG_CONFIG_HOME` or `~/.config` — gets
+  `model = "anvil/<model>"` beside a `provider.anvil` entry whose `@ai-sdk/openai-compatible`
+  provider points at the gateway. Every other setting in the file is left as it was, the file it
+  replaced stays next to it as `<file>.anvil-backup`, and `anvil route <name> --restore` puts it
+  back, or deletes the file again when the route had created it. Nothing is written unless a
+  gateway answers `/health` and `/v1/models` at `--gateway <url>` (the project's `gatewayUrl`, else
+  `http://127.0.0.1:8787`), a gateway that serves several models makes the command refuse until
+  `--model <id>` names one, and `--home <dir>` routes a home directory other than your own.
 - **Per-protocol settings** (`packages/llm/src/canonical.ts`) — settings only one protocol has ride
   along the canonical request, and each translator sends the ones it understands: Cohere's `thinking`
   with an optional token budget, Mistral's `safe_prompt`, `random_seed` and `parallel_tool_calls`, and

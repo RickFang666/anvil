@@ -3,15 +3,30 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { mkdtempSync } from "node:fs";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { ConfigError, restoreAgent, routeAgent, routeBackupFile, routableAgent, ROUTABLE_AGENTS } from "@anvil/config";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	ConfigError,
+	restoreAgent,
+	routeAbsentFile,
+	routeAgent,
+	routeBackupFile,
+	routableAgent,
+	ROUTABLE_AGENTS,
+} from "@anvil/config";
 import { defaultAccounts, GatewayState, startGateway, type GatewayAccount } from "@anvil/gateway";
 
 const root = process.cwd();
 const servers: Server[] = [];
 
+beforeEach(() => {
+	// OpenCode's own folder comes from the environment, so a machine that sets it must not decide where a test writes.
+	vi.stubEnv("OPENCODE_CONFIG_DIR", "");
+	vi.stubEnv("XDG_CONFIG_HOME", "");
+});
+
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await Promise.all(
 		servers.splice(0).map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
 	);
@@ -23,8 +38,7 @@ async function home(): Promise<string> {
 
 async function fileIn(dir: string, name: string, text: string): Promise<string> {
 	const file = join(dir, name);
-	await mkdir(join(dir, ".claude"), { recursive: true });
-	await mkdir(join(dir, ".codex"), { recursive: true });
+	await mkdir(dirname(file), { recursive: true });
 	await writeFile(file, text, "utf8");
 	return file;
 }
@@ -47,6 +61,8 @@ async function gateway(accounts: readonly GatewayAccount[] = defaultAccounts("ht
 function anvil(args: readonly string[]): Promise<{ status: number | null; stdout: string; stderr: string }> {
 	const env = { ...process.env };
 	delete env.ANVIL_DEBUG;
+	delete env.OPENCODE_CONFIG_DIR;
+	delete env.XDG_CONFIG_HOME;
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			process.execPath,
@@ -82,8 +98,7 @@ describe("routing Claude Code", () => {
 
 		const routed = await routeAgent("claude", { url: "http://127.0.0.1:8787/", model: "mock-anthropic", home: dir });
 
-		expect(routed.file).toBe(file);
-		expect(routed.backup).toBe(routeBackupFile(file));
+		expect(routed.files).toEqual([{ file, backup: routeBackupFile(file), created: false }]);
 		const settings = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
 		expect(settings.permissions).toEqual({ allow: ["read"] });
 		expect(settings.env).toEqual({
@@ -108,19 +123,37 @@ describe("routing Claude Code", () => {
 
 		const restored = await restoreAgent("claude", { home: dir });
 
-		expect(restored).toEqual({ file, backup: routeBackupFile(file) });
+		expect(restored).toEqual({ restored: [{ file, backup: routeBackupFile(file) }], removed: [] });
 		expect(await readFile(file, "utf8")).toBe(before);
 	});
 
-	it("writes a fresh file with nothing to back up, and says so when asked to restore it", async () => {
+	it("takes away a file it created, and says there is nothing to restore when it routed nothing", async () => {
 		const dir = await home();
 
 		const routed = await routeAgent("claude", { url: "http://gw.test", model: "m", home: dir });
 
-		expect(routed.backup).toBeUndefined();
+		expect(routed.files).toEqual([{ file: join(dir, ".claude", "settings.json"), created: true }]);
 		expect(routed.settings).toContain("env.ANTHROPIC_BASE_URL = http://gw.test");
+		const restored = await restoreAgent("claude", { home: dir });
+		expect(restored.removed).toEqual([join(dir, ".claude", "settings.json")]);
+		await expect(readFile(join(dir, ".claude", "settings.json"), "utf8")).rejects.toThrow();
+		await expect(readFile(routeAbsentFile(join(dir, ".claude", "settings.json")), "utf8")).rejects.toThrow();
 		await expect(restoreAgent("claude", { home: dir })).rejects.toThrow(ConfigError);
 		await expect(restoreAgent("claude", { home: dir })).rejects.toThrow(/nothing to restore/);
+	});
+
+	it("keeps the backup of the first route when it routes again", async () => {
+		const dir = await home();
+		const before = '{"env":{"ANTHROPIC_BASE_URL":"https://before.test"}}\n';
+		const file = await fileIn(dir, join(".claude", "settings.json"), before);
+		await routeAgent("claude", { url: "http://gw.test", model: "first", home: dir });
+
+		const again = await routeAgent("claude", { url: "http://gw.test", model: "second", home: dir });
+
+		expect(again.files).toEqual([{ file, backup: routeBackupFile(file), created: false }]);
+		expect(await readFile(routeBackupFile(file), "utf8")).toBe(before);
+		await restoreAgent("claude", { home: dir });
+		expect(await readFile(file, "utf8")).toBe(before);
 	});
 
 	it("refuses settings that are not JSON and leaves the file alone", async () => {
@@ -167,7 +200,7 @@ describe("routing Codex", () => {
 
 		const routed = await routeAgent("codex", { url: "http://127.0.0.1:8787/", model: "mock-responses", home: dir });
 
-		expect(routed.file).toBe(file);
+		expect(routed.files[0].file).toBe(file);
 		const text = await readFile(file, "utf8");
 		const lines = text.split("\n");
 		expect(lines.slice(0, 3)).toEqual([
@@ -190,19 +223,111 @@ describe("routing Codex", () => {
 
 		const routed = await routeAgent("codex", { url: "http://gw.test", model: "m", home: dir });
 
-		expect(routed.backup).toBeUndefined();
-		expect(await readFile(routed.file, "utf8")).toBe(
+		expect(routed.files).toEqual([{ file: join(dir, ".codex", "config.toml"), created: true }]);
+		expect(await readFile(join(dir, ".codex", "config.toml"), "utf8")).toBe(
 			'model = "m"\nmodel_provider = "anvil"\n\n[model_providers.anvil]\nname = "Anvil"\nbase_url = "http://gw.test/v1"\nwire_api = "responses"\n',
 		);
 	});
 });
 
+describe("routing OpenCode", () => {
+	it("adds an Anvil provider beside the ones already there and keeps the rest of the file", async () => {
+		const dir = await home();
+		const file = await fileIn(
+			dir,
+			join(".config", "opencode", "opencode.json"),
+			JSON.stringify({
+				$schema: "https://opencode.ai/config.json",
+				theme: "system",
+				model: "anthropic/claude",
+				provider: { mine: { npm: "@ai-sdk/openai-compatible", options: { baseURL: "http://mine.test/v1" } } },
+			}),
+		);
+
+		const routed = await routeAgent("opencode", { url: "http://127.0.0.1:8787/", model: "mock-openai", home: dir });
+
+		expect(routed.files).toEqual([{ file, backup: routeBackupFile(file), created: false }]);
+		const config = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+		expect(config.$schema).toBe("https://opencode.ai/config.json");
+		expect(config.theme).toBe("system");
+		expect(config.model).toBe("anvil/mock-openai");
+		expect(config.provider).toEqual({
+			mine: { npm: "@ai-sdk/openai-compatible", options: { baseURL: "http://mine.test/v1" } },
+			anvil: {
+				npm: "@ai-sdk/openai-compatible",
+				name: "Anvil",
+				options: { baseURL: "http://127.0.0.1:8787/v1", apiKey: "anvil" },
+				models: { "mock-openai": { name: "mock-openai" } },
+			},
+		});
+		expect(routed.settings[0]).toBe("model = anvil/mock-openai");
+	});
+
+	it("writes a configuration when there was none, and takes it away again", async () => {
+		const dir = await home();
+		const file = join(dir, ".config", "opencode", "opencode.json");
+
+		const routed = await routeAgent("opencode", { url: "http://gw.test", model: "m", home: dir });
+
+		expect(routed.files).toEqual([{ file, created: true }]);
+		expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
+			model: "anvil/m",
+			provider: {
+				anvil: {
+					npm: "@ai-sdk/openai-compatible",
+					name: "Anvil",
+					options: { baseURL: "http://gw.test/v1", apiKey: "anvil" },
+					models: { m: { name: "m" } },
+				},
+			},
+		});
+
+		const restored = await restoreAgent("opencode", { home: dir });
+
+		expect(restored).toEqual({ restored: [], removed: [file] });
+		await expect(readFile(file, "utf8")).rejects.toThrow();
+	});
+
+	it("reads the folder its own environment names", async () => {
+		const dir = await home();
+		vi.stubEnv("XDG_CONFIG_HOME", join(dir, "xdg"));
+		const xdg = await routeAgent("opencode", { url: "http://gw.test", model: "m", home: dir });
+		expect(xdg.files[0].file).toBe(join(dir, "xdg", "opencode", "opencode.json"));
+
+		vi.stubEnv("OPENCODE_CONFIG_DIR", join(dir, "explicit"));
+		const explicit = await routeAgent("opencode", { url: "http://gw.test", model: "m", home: dir });
+		expect(explicit.files[0].file).toBe(join(dir, "explicit", "opencode.json"));
+	});
+
+	it("leaves a .jsonc configuration alone, since OpenCode would read it over what Anvil writes", async () => {
+		const dir = await home();
+		await fileIn(dir, join(".config", "opencode", "opencode.jsonc"), "{ // mine\n}\n");
+
+		await expect(routeAgent("opencode", { url: "http://gw.test", model: "m", home: dir })).rejects.toThrow(
+			/opencode\.jsonc/,
+		);
+
+		await expect(readFile(join(dir, ".config", "opencode", "opencode.json"), "utf8")).rejects.toThrow();
+		expect(await readFile(join(dir, ".config", "opencode", "opencode.jsonc"), "utf8")).toBe("{ // mine\n}\n");
+	});
+
+	it("refuses a configuration that is not JSON and leaves the file alone", async () => {
+		const dir = await home();
+		const file = await fileIn(dir, join(".config", "opencode", "opencode.json"), "{ not json");
+
+		await expect(routeAgent("opencode", { url: "http://gw.test", model: "m", home: dir })).rejects.toThrow(/not JSON/);
+
+		expect(await readFile(file, "utf8")).toBe("{ not json");
+		await expect(readFile(routeBackupFile(file), "utf8")).rejects.toThrow();
+	});
+});
+
 describe("routing an agent Anvil does not know", () => {
 	it("names the agents it can route", async () => {
-		expect(ROUTABLE_AGENTS.map((agent) => agent.name)).toEqual(["claude", "codex"]);
+		expect(ROUTABLE_AGENTS.map((agent) => agent.name)).toEqual(["claude", "codex", "opencode"]);
 		expect(routableAgent("ghost")).toBeUndefined();
 		await expect(routeAgent("ghost", { url: "http://gw.test", model: "m", home: await home() })).rejects.toThrow(
-			'cannot route "ghost"; agents: claude, codex',
+			'cannot route "ghost"; agents: claude, codex, opencode',
 		);
 	});
 });
@@ -234,6 +359,30 @@ describe("anvil route", () => {
 			expect(restored.status).toBe(0);
 			expect(restored.stdout).toContain(`restored ${file}`);
 			expect(await readFile(file, "utf8")).toBe('{"env":{"ANTHROPIC_BASE_URL":"https://before.test"}}\n');
+		},
+		120_000,
+	);
+
+	it(
+		"routes OpenCode through a running gateway and takes the file away again",
+		async () => {
+			const url = await gateway();
+			const dir = await home();
+			const file = join(dir, ".config", "opencode", "opencode.json");
+
+			const routed = await anvil(["route", "opencode", "--gateway", url, "--home", dir, "--model", "mock-openai"]);
+
+			expect(routed.status).toBe(0);
+			expect(routed.stdout).toContain(`routed OpenCode through ${url}`);
+			expect(routed.stdout).toContain(`wrote ${file} (new)`);
+			const config = JSON.parse(await readFile(file, "utf8")) as { model: string };
+			expect(config.model).toBe("anvil/mock-openai");
+
+			const restored = await anvil(["route", "opencode", "--home", dir, "--restore"]);
+
+			expect(restored.status).toBe(0);
+			expect(restored.stdout).toContain(`removed ${file}`);
+			await expect(readFile(file, "utf8")).rejects.toThrow();
 		},
 		120_000,
 	);
@@ -316,9 +465,9 @@ describe("anvil route", () => {
 			const unnamed = await anvil(["route", "--home", dir]);
 
 			expect(refused.status).toBe(1);
-			expect(refused.stderr).toContain('[anvil] cannot route "ghost"; agents: claude, codex');
+			expect(refused.stderr).toContain('[anvil] cannot route "ghost"; agents: claude, codex, opencode');
 			expect(unnamed.status).toBe(1);
-			expect(unnamed.stderr).toContain("[anvil] name the agent to route; agents: claude, codex");
+			expect(unnamed.stderr).toContain("[anvil] name the agent to route; agents: claude, codex, opencode");
 		},
 		120_000,
 	);

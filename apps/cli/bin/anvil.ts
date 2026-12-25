@@ -135,7 +135,7 @@ Usage:
   anvil agents login <preset>
   anvil agents check [name] [--cwd <dir>] [--json]
   anvil lsp [--cwd <dir>] [--json]
-  anvil route <claude|codex> [--gateway http://127.0.0.1:8787] [--model <id>] [--home <dir>] [--restore]
+  anvil route <claude|codex|opencode> [--gateway http://127.0.0.1:8787] [--model <id>] [--home <dir>] [--restore]
   anvil config [--cwd <dir>] [--json]
   anvil init [--cwd <dir>]
   anvil doctor [--cwd <dir>] [--json]
@@ -1677,7 +1677,8 @@ async function routeCommand(positionals: readonly string[], flags: Record<string
 	const home = flags.home === undefined ? undefined : resolve(flags.home);
 	if (flags.restore === "true") {
 		const restored = await restoreAgent(wanted, home === undefined ? {} : { home });
-		console.log(`restored ${restored.file} from ${restored.backup}`);
+		for (const entry of restored.restored) console.log(`restored ${entry.file} from ${entry.backup}`);
+		for (const file of restored.removed) console.log(`removed ${file}, which the route had created`);
 		return;
 	}
 
@@ -1704,7 +1705,9 @@ async function routeCommand(positionals: readonly string[], flags: Record<string
 
 	const routed = await routeAgent(wanted, { url, model, ...(home === undefined ? {} : { home }) });
 	console.log(`routed ${agent.title} through ${url}`);
-	console.log(`wrote ${routed.file}${routed.backup === undefined ? "" : ` (was backed up to ${routed.backup})`}`);
+	for (const entry of routed.files) {
+		console.log(`wrote ${entry.file}${entry.backup === undefined ? " (new)" : ` (was backed up to ${entry.backup})`}`);
+	}
 	for (const setting of routed.settings) console.log(`  ${setting}`);
 	console.log(`put it back with: anvil route ${wanted} --restore`);
 }
