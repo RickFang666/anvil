@@ -3,7 +3,7 @@
  * every response as it happens, so this is what the run itself said it used, not a second guess.
  */
 
-import type { Message } from "@anvil/llm";
+import type { Message } from "@anvil-agent/llm";
 
 export interface TranscriptUsage {
 	inputTokens: number;

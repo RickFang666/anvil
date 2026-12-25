@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, GatewayState } from "@anvil/gateway";
+import { createGatewayHandler, GatewayState } from "@anvil-agent/gateway";
 import {
 	bedrockPath,
 	collectCanonicalResponse,
@@ -11,7 +11,7 @@ import {
 	upstreamAdapter,
 	type CanonicalRequest,
 	type CanonicalStreamEvent,
-} from "@anvil/llm";
+} from "@anvil-agent/llm";
 
 const MODEL = "anthropic.claude-3-5-sonnet-20241022-v2:0";
 

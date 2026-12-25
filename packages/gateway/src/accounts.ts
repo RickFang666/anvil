@@ -1,5 +1,5 @@
-import type { CanonicalProviderOptions } from "@anvil/llm";
-import type { UpstreamProtocol, WireAuth } from "@anvil/protocol";
+import type { CanonicalProviderOptions } from "@anvil-agent/llm";
+import type { UpstreamProtocol, WireAuth } from "@anvil-agent/protocol";
 
 /** A command that prints a fresh key for an account on its standard output. */
 export interface TokenCommand {

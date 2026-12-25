@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/mcp",
+	"name": "@anvil-agent/mcp",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,9 +10,9 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/acp-client": "workspace:*",
-		"@anvil/agent-core": "workspace:*",
-		"@anvil/schema": "workspace:*"
+		"@anvil-agent/acp-client": "workspace:*",
+		"@anvil-agent/agent-core": "workspace:*",
+		"@anvil-agent/schema": "workspace:*"
 	},
 	"files": [
 		"dist"

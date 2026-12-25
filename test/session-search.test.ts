@@ -2,8 +2,8 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { AssistantMessage, Message, Usage } from "@anvil/llm";
-import { searchSession, searchSessions, Session } from "@anvil/session";
+import type { AssistantMessage, Message, Usage } from "@anvil-agent/llm";
+import { searchSession, searchSessions, Session } from "@anvil-agent/session";
 
 function usage(): Usage {
 	return {

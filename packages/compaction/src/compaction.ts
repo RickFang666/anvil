@@ -4,7 +4,7 @@
  * on disk. Nothing here calls a model: the run does the summarizing.
  */
 
-import type { Message } from "@anvil/llm";
+import type { Message } from "@anvil-agent/llm";
 
 /** Room left for the next answer. */
 export const DEFAULT_RESERVE_TOKENS = 16_384;

@@ -20,7 +20,7 @@ import {
 	type CanonicalRequest,
 	type CanonicalStreamEvent,
 	type SSEEvent,
-} from "@anvil/llm";
+} from "@anvil-agent/llm";
 
 const request: CanonicalRequest = {
 	model: "mock-anthropic",

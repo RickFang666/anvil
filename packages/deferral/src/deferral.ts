@@ -7,10 +7,10 @@
  * gated.
  */
 
-import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
-import { type JsonObject, validateToolArguments } from "@anvil/llm";
-import { obj, str, unknown } from "@anvil/schema";
-import { errorMessage, errorResult, textResult } from "@anvil/tools";
+import type { AgentTool, AgentToolResult } from "@anvil-agent/agent-core";
+import { type JsonObject, validateToolArguments } from "@anvil-agent/llm";
+import { obj, str, unknown } from "@anvil-agent/schema";
+import { errorMessage, errorResult, textResult } from "@anvil-agent/tools";
 
 export const TOOL_SEARCH_NAME = "tool_search";
 export const TOOL_CALL_NAME = "tool_call";

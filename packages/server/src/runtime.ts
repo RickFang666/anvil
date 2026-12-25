@@ -4,7 +4,7 @@
  */
 
 import { join } from "node:path";
-import { promptOutsideAgent, type OutsideAgentConfig } from "@anvil/acp-client";
+import { promptOutsideAgent, type OutsideAgentConfig } from "@anvil-agent/acp-client";
 import {
 	Agent,
 	type AfterToolCallContext,
@@ -12,31 +12,31 @@ import {
 	type AgentTool,
 	type BeforeToolCallContext,
 	type StreamFn,
-} from "@anvil/agent-core";
-import { createAskTool, type Asker } from "@anvil/ask";
-import { CHECKPOINTED_TOOLS, checkpointDir, createCheckpointStore, withCheckpoints } from "@anvil/checkpoints";
+} from "@anvil-agent/agent-core";
+import { createAskTool, type Asker } from "@anvil-agent/ask";
+import { CHECKPOINTED_TOOLS, checkpointDir, createCheckpointStore, withCheckpoints } from "@anvil-agent/checkpoints";
 import {
 	planCompaction,
 	renderSummaryRequest,
 	SUMMARY_SYSTEM_PROMPT,
 	type TranscriptEntry,
-} from "@anvil/compaction";
-import { createCodemodeTool } from "@anvil/codemode";
+} from "@anvil-agent/compaction";
+import { createCodemodeTool } from "@anvil-agent/codemode";
 import {
 	createDeferralTools,
 	type DeferToolsOption,
 	renderDeferredPrompt,
 	sanitizeToolName,
 	splitDeferral,
-} from "@anvil/deferral";
+} from "@anvil-agent/deferral";
 import {
 	type ExtensionContext,
 	type LoadExtensionsOptions,
 	loadExtensions,
 	renderExtensionPrompts,
 	resolveExtensionTools,
-} from "@anvil/extensions";
-import { firstDenial, runHooks, type HookConfig, type HookPayload, type HookRun } from "@anvil/hooks";
+} from "@anvil-agent/extensions";
+import { firstDenial, runHooks, type HookConfig, type HookPayload, type HookRun } from "@anvil-agent/hooks";
 import {
 	createStreamFn,
 	providerPreset,
@@ -48,10 +48,10 @@ import {
 	type Model,
 	type PriceCatalog,
 	type Usage,
-} from "@anvil/llm";
-import { connectMcpServer, loadMcpConfig, type McpClient, type McpServerConfig, mcpPromptTools, mcpResourceTools, mcpTools } from "@anvil/mcp";
-import { createLspTool, LspPool, withDiagnostics, type LspServerConfig } from "@anvil/lsp";
-import { createRememberTool, loadMemory, type LoadMemoryOptions } from "@anvil/memory";
+} from "@anvil-agent/llm";
+import { connectMcpServer, loadMcpConfig, type McpClient, type McpServerConfig, mcpPromptTools, mcpResourceTools, mcpTools } from "@anvil-agent/mcp";
+import { createLspTool, LspPool, withDiagnostics, type LspServerConfig } from "@anvil-agent/lsp";
+import { createRememberTool, loadMemory, type LoadMemoryOptions } from "@anvil-agent/memory";
 import {
 	type Approver,
 	applyPolicy,
@@ -61,8 +61,8 @@ import {
 	type PolicyRule,
 	resolveMode,
 	type ToolEffect,
-} from "@anvil/policy";
-import type { DomainEvent } from "@anvil/protocol";
+} from "@anvil-agent/policy";
+import type { DomainEvent } from "@anvil-agent/protocol";
 import {
 	findSandbox,
 	planSandbox,
@@ -71,19 +71,19 @@ import {
 	type SandboxKind,
 	type SandboxMode,
 	type SandboxPlan,
-} from "@anvil/sandbox";
-import { resolveSessionFile, Session } from "@anvil/session";
+} from "@anvil-agent/sandbox";
+import { resolveSessionFile, Session } from "@anvil-agent/session";
 import {
 	createSkillTool,
 	discoverSkills,
 	type DiscoverSkillsOptions,
 	renderSkillCatalog,
-} from "@anvil/skills";
-import { loadSubagents, type SubagentProfile } from "@anvil/subagents";
-import { createWorkspace, createWorkspaceTools, errorMessage, type WorkspaceHost } from "@anvil/tools";
-import { createTodoTool, renderTodos, todosFromMessages, type TodoItem } from "@anvil/todo";
-import { createWebTools, type WebToolOptions } from "@anvil/web";
-import { gitCommonDir, repoRoot } from "@anvil/worktrees";
+} from "@anvil-agent/skills";
+import { loadSubagents, type SubagentProfile } from "@anvil-agent/subagents";
+import { createWorkspace, createWorkspaceTools, errorMessage, type WorkspaceHost } from "@anvil-agent/tools";
+import { createTodoTool, renderTodos, todosFromMessages, type TodoItem } from "@anvil-agent/todo";
+import { createWebTools, type WebToolOptions } from "@anvil-agent/web";
+import { gitCommonDir, repoRoot } from "@anvil-agent/worktrees";
 import { createOrchestrationTools } from "./orchestration.ts";
 import { recordOutsideRun } from "./outside-record.ts";
 

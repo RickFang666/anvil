@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
 import {
 	bwrapArguments,
 	findSandbox,
@@ -16,9 +16,9 @@ import {
 	SandboxUnavailableError,
 	type SandboxAvailability,
 	type SandboxPlan,
-} from "@anvil/sandbox";
-import { runPrompt, type RunOptions } from "@anvil/server";
-import { createBashTool, createWorkspace } from "@anvil/tools";
+} from "@anvil-agent/sandbox";
+import { runPrompt, type RunOptions } from "@anvil-agent/server";
+import { createBashTool, createWorkspace } from "@anvil-agent/tools";
 
 const NONE: SandboxAvailability = { kind: "none", reason: "nothing here" };
 const SEATBELT: SandboxAvailability = { kind: "seatbelt", program: "/usr/bin/sandbox-exec" };

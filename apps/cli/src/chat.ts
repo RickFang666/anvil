@@ -4,14 +4,14 @@
  * text leaves through `write` — so the same loop serves a TTY, a pipe and a test.
  */
 
-import { parseAnswer, renderQuestion, type Asker } from "@anvil/ask";
-import { renderCommand, type PromptCommand } from "@anvil/config";
-import { checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
-import { type Approver, isPermissionMode } from "@anvil/policy";
-import type { DomainEvent } from "@anvil/protocol";
-import { runPrompt, type RunOptions, type RunResult } from "@anvil/server";
-import { createWorkspace, errorMessage } from "@anvil/tools";
-import { todoSummary } from "@anvil/todo";
+import { parseAnswer, renderQuestion, type Asker } from "@anvil-agent/ask";
+import { renderCommand, type PromptCommand } from "@anvil-agent/config";
+import { checkpointDir, createCheckpointStore } from "@anvil-agent/checkpoints";
+import { type Approver, isPermissionMode } from "@anvil-agent/policy";
+import type { DomainEvent } from "@anvil-agent/protocol";
+import { runPrompt, type RunOptions, type RunResult } from "@anvil-agent/server";
+import { createWorkspace, errorMessage } from "@anvil-agent/tools";
+import { todoSummary } from "@anvil-agent/todo";
 
 export interface ChatIO {
 	/** Lines the user submits, in order. The chat ends when the iterable ends. */

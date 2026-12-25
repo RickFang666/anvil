@@ -6,7 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { formatPatch, structuredPatch } from "diff";
-import type { Workspace } from "@anvil/tools";
+import type { Workspace } from "@anvil-agent/tools";
 import type { Checkpoint, CheckpointStore } from "./checkpoints.ts";
 
 export interface CheckpointDiff {

@@ -1,4 +1,4 @@
-import type { AgentToolResult } from "@anvil/agent-core";
+import type { AgentToolResult } from "@anvil-agent/agent-core";
 
 export function textResult<T>(text: string, details: T): AgentToolResult<T> {
 	return { content: [{ type: "text", text }], details };

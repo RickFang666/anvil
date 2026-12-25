@@ -16,7 +16,7 @@ import {
 	type PoolView,
 	type TokenCommand,
 	type TokenRefresh,
-} from "@anvil/gateway";
+} from "@anvil-agent/gateway";
 
 const MODEL = "mock-anthropic";
 

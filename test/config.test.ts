@@ -10,7 +10,7 @@ import {
 	loadConfig,
 	parseConfig,
 	runDoctor,
-} from "@anvil/config";
+} from "@anvil-agent/config";
 
 async function workspace(): Promise<{ cwd: string; home: string }> {
 	const root = await mkdtemp(join(tmpdir(), "anvil-config-"));

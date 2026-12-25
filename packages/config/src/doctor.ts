@@ -7,9 +7,9 @@ import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { providerPreset } from "@anvil/llm";
-import { loadMcpConfig } from "@anvil/mcp";
-import { findSandbox, probeSandbox } from "@anvil/sandbox";
+import { providerPreset } from "@anvil-agent/llm";
+import { loadMcpConfig } from "@anvil-agent/mcp";
+import { findSandbox, probeSandbox } from "@anvil-agent/sandbox";
 import { type AnvilConfig, loadConfig } from "./config.ts";
 
 export type CheckStatus = "ok" | "warn" | "fail";

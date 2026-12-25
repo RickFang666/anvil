@@ -7,7 +7,7 @@
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { parsePriceCatalog, type PriceCatalog } from "@anvil/llm";
+import { parsePriceCatalog, type PriceCatalog } from "@anvil-agent/llm";
 import { ConfigError } from "./config.ts";
 
 /** Where `anvil prices --sync` reads prices from when no `--source` names another document. */

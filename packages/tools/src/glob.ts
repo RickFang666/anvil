@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import { posix } from "node:path";
-import type { AgentTool } from "@anvil/agent-core";
-import { int, obj, opt, str } from "@anvil/schema";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { int, obj, opt, str } from "@anvil-agent/schema";
 import { errorMessage, errorResult, textResult } from "./result.ts";
 import { walkFiles } from "./walk.ts";
 import type { Workspace } from "./workspace.ts";

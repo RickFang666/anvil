@@ -3,8 +3,8 @@
  * was written to produce. A server that does not declare the capability gets no tools.
  */
 
-import type { AgentTool } from "@anvil/agent-core";
-import { map, obj, opt, str } from "@anvil/schema";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { map, obj, opt, str } from "@anvil-agent/schema";
 import type { McpClient } from "./client.ts";
 import type { McpPromptInfo, McpPromptMessage } from "./protocol.ts";
 import type { McpToolEffect } from "./tools.ts";

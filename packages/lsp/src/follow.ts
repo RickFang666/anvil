@@ -4,7 +4,7 @@
  * remembers to ask. Nothing is added when the servers are quiet, so a clean edit costs nothing.
  */
 
-import type { AgentTool } from "@anvil/agent-core";
+import type { AgentTool } from "@anvil-agent/agent-core";
 import type { LspDiagnosticsResult, LspPool } from "./pool.ts";
 import { diagnosticLine, tally } from "./render.ts";
 

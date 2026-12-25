@@ -4,8 +4,8 @@
  * what a fetch may reach.
  */
 
-import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
-import { bool, int, obj, opt, str } from "@anvil/schema";
+import type { AgentTool, AgentToolResult } from "@anvil-agent/agent-core";
+import { bool, int, obj, opt, str } from "@anvil-agent/schema";
 import { fetchPage, type FetchOptions } from "./fetch.ts";
 import { searchWeb, type SearchOptions, type SearchResult } from "./search.ts";
 

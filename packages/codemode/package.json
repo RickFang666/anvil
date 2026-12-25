@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/codemode",
+	"name": "@anvil-agent/codemode",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,9 +10,9 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/agent-core": "workspace:*",
-		"@anvil/schema": "workspace:*",
-		"@anvil/tools": "workspace:*"
+		"@anvil-agent/agent-core": "workspace:*",
+		"@anvil-agent/schema": "workspace:*",
+		"@anvil-agent/tools": "workspace:*"
 	},
 	"files": [
 		"dist"

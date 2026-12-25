@@ -3,9 +3,9 @@
  * guessing. The answer comes back as the tool result, so the run continues in the same turn.
  */
 
-import type { AgentTool } from "@anvil/agent-core";
-import { arr, obj, opt, str } from "@anvil/schema";
-import { textResult } from "@anvil/tools";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { arr, obj, opt, str } from "@anvil-agent/schema";
+import { textResult } from "@anvil-agent/tools";
 
 export const ASK_TOOL = "ask_user";
 

@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
-import { sandboxedShell, type SandboxPlan } from "@anvil/sandbox";
-import { int, obj, opt, str } from "@anvil/schema";
+import type { AgentTool, AgentToolResult } from "@anvil-agent/agent-core";
+import { sandboxedShell, type SandboxPlan } from "@anvil-agent/sandbox";
+import { int, obj, opt, str } from "@anvil-agent/schema";
 import type { HostCommandResult, WorkspaceHost } from "./host.ts";
 import { errorMessage, errorResult, textResult } from "./result.ts";
 import { truncateTail } from "./vendor/truncate.ts";

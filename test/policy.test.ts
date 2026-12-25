@@ -1,4 +1,4 @@
-import type { AgentTool } from "@anvil/agent-core";
+import type { AgentTool } from "@anvil-agent/agent-core";
 import {
 	type ApprovalRequest,
 	applyPolicy,
@@ -11,7 +11,7 @@ import {
 	type PolicyDenial,
 	type PolicyRule,
 	resolveMode,
-} from "@anvil/policy";
+} from "@anvil-agent/policy";
 import { describe, expect, it } from "vitest";
 
 function fakeTool(name: string, ran: string[], effect?: string): AgentTool<any> {

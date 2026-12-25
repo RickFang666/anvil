@@ -7,7 +7,7 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { isUpstreamProtocol, parseProviderOptions, UPSTREAM_PROTOCOLS } from "@anvil/llm";
+import { isUpstreamProtocol, parseProviderOptions, UPSTREAM_PROTOCOLS } from "@anvil-agent/llm";
 import type { AccountLogin, AccountQuota, GatewayAccount, TokenCommand } from "./accounts.ts";
 import { isQuotaWindow, QUOTA_WINDOWS } from "./quota.ts";
 

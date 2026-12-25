@@ -17,7 +17,7 @@ import {
 	type ToolStateChanges,
 	toToolDeclaration,
 	validateToolArguments,
-} from "@anvil/llm";
+} from "@anvil-agent/llm";
 import { getDefaultStreamFn } from "./stream-fn.ts";
 import type {
 	AgentContext,

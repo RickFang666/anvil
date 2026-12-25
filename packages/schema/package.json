@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/schema",
+	"name": "@anvil-agent/schema",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",

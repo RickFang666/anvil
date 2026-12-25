@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
-import type { ImageContent } from "@anvil/llm";
+import type { ImageContent } from "@anvil-agent/llm";
 
 /** The largest image a tool or a flag hands to the model. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;

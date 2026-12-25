@@ -7,7 +7,7 @@
 
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { isPermissionMode } from "@anvil/policy";
+import { isPermissionMode } from "@anvil-agent/policy";
 
 export interface ScheduleEntry {
 	/** The name the entry is listed and removed by. */

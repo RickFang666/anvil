@@ -5,8 +5,8 @@
 
 import { access, appendFile, copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { AgentTool } from "@anvil/agent-core";
-import type { Workspace } from "@anvil/tools";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import type { Workspace } from "@anvil-agent/tools";
 
 /** One reversible change: what a tool was about to do to a path, and what the path looked like before. */
 export interface Checkpoint {

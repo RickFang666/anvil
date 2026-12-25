@@ -1,4 +1,4 @@
-import type { AgentTool } from "@anvil/agent-core";
+import type { AgentTool } from "@anvil-agent/agent-core";
 import { type BashToolOptions, createBashTool } from "./bash.ts";
 import { createEditTool } from "./edit.ts";
 import { createGlobTool } from "./glob.ts";

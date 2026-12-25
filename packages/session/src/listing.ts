@@ -2,7 +2,7 @@
 
 import { access, readdir, stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
-import type { ModelRef, SessionMetaPayload } from "@anvil/protocol";
+import type { ModelRef, SessionMetaPayload } from "@anvil-agent/protocol";
 import { Session, SessionError } from "./session.ts";
 
 export interface SessionSummary {

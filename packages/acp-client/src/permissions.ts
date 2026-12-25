@@ -11,7 +11,7 @@ import {
 	type PermissionMode,
 	type PolicyRule,
 	type ToolEffect,
-} from "@anvil/policy";
+} from "@anvil-agent/policy";
 import { recordOf } from "./record.ts";
 
 const EFFECTS: Record<string, ToolEffect> = {

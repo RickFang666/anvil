@@ -20,11 +20,11 @@ import {
 	RESOURCE_NOT_FOUND,
 	serveAcp,
 	TURN_IN_FLIGHT,
-} from "@anvil/acp";
-import type { AgentEvent } from "@anvil/agent-core";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import type { ApprovalRequest, PermissionMode } from "@anvil/policy";
-import type { RunOptions, RunResult } from "@anvil/server";
+} from "@anvil-agent/acp";
+import type { AgentEvent } from "@anvil-agent/agent-core";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import type { ApprovalRequest, PermissionMode } from "@anvil-agent/policy";
+import type { RunOptions, RunResult } from "@anvil-agent/server";
 
 type Frame = Record<string, unknown>;
 interface Recorded {

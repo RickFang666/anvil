@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
-import type { AgentTool } from "@anvil/agent-core";
-import { int, obj, opt, str } from "@anvil/schema";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { int, obj, opt, str } from "@anvil-agent/schema";
 import type { WorkspaceHost } from "./host.ts";
 import { imageContent, imageMimeType, MAX_IMAGE_BYTES } from "./image.ts";
 import { errorMessage, errorResult, textResult } from "./result.ts";

@@ -7,11 +7,11 @@
  * side by side.
  */
 
-import type { OutsideAgentConfig } from "@anvil/acp-client";
-import type { AgentTool } from "@anvil/agent-core";
-import { obj, opt, str } from "@anvil/schema";
-import type { SubagentProfile } from "@anvil/subagents";
-import { errorMessage, errorResult, textResult } from "@anvil/tools";
+import type { OutsideAgentConfig } from "@anvil-agent/acp-client";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { obj, opt, str } from "@anvil-agent/schema";
+import type { SubagentProfile } from "@anvil-agent/subagents";
+import { errorMessage, errorResult, textResult } from "@anvil-agent/tools";
 import {
 	branchExists,
 	createWorktree,
@@ -20,7 +20,7 @@ import {
 	mergeWorktree,
 	removeWorktree,
 	type Worktree,
-} from "@anvil/worktrees";
+} from "@anvil-agent/worktrees";
 
 export interface SubRunInput {
 	cwd: string;

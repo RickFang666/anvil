@@ -3,9 +3,9 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { AssistantMessage } from "@anvil/llm";
-import { recordOutsideRun } from "@anvil/server";
-import { eventFileFor, loadExport } from "@anvil/session";
+import type { AssistantMessage } from "@anvil-agent/llm";
+import { recordOutsideRun } from "@anvil-agent/server";
+import { eventFileFor, loadExport } from "@anvil-agent/session";
 
 async function workspace(): Promise<string> {
 	return await mkdtemp(join(tmpdir(), "anvil-outside-record-"));

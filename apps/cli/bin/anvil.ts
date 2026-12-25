@@ -3,17 +3,17 @@ import { createInterface } from "node:readline";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { createAcpAgent, serveAcp } from "@anvil/acp";
-import { parseAnswer, renderQuestion, type Asker } from "@anvil/ask";
+import { createAcpAgent, serveAcp } from "@anvil-agent/acp";
+import { parseAnswer, renderQuestion, type Asker } from "@anvil-agent/ask";
 import {
 	OUTSIDE_AGENT_PRESETS,
 	installOutsideAgent,
 	outsideAgentPreset,
 	probeOutsideAgent,
 	signInToOutsideAgent,
-} from "@anvil/acp-client";
-import { type AnvilConfig, commandsDir, fetchPriceSource, formatChecks, hasFailure, initProject, loadCommands, loadConfig, PRICE_SOURCE_URL, priceTableFile, readPriceTable, renderCommand, restoreAgent, routeAgent, ROUTABLE_AGENTS, routableAgent, runDoctor, setOutsideAgent, writePriceTable, type PriceTable, type PromptCommand } from "@anvil/config";
-import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil/checkpoints";
+} from "@anvil-agent/acp-client";
+import { type AnvilConfig, commandsDir, fetchPriceSource, formatChecks, hasFailure, initProject, loadCommands, loadConfig, PRICE_SOURCE_URL, priceTableFile, readPriceTable, renderCommand, restoreAgent, routeAgent, ROUTABLE_AGENTS, routableAgent, runDoctor, setOutsideAgent, writePriceTable, type PriceTable, type PromptCommand } from "@anvil-agent/config";
+import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil-agent/checkpoints";
 import {
 	defaultAccounts,
 	isRouteStrategy,
@@ -29,14 +29,14 @@ import {
 	type QuotaState,
 	type TokenRefresh,
 	type UsageSnapshot,
-} from "@anvil/gateway";
-import { isUpstreamProtocol, mergePriceCatalogs, mergeProviderOptions, priceTokens, pricesFromSource, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions, type ImageContent } from "@anvil/llm";
-import { probeLspServer } from "@anvil/lsp";
-import { createMcpServer, JSON_RPC_INVALID_PARAMS, RpcError, serveStdio, type McpServerPrompt, type McpServerResource, type McpServerResourceTemplate } from "@anvil/mcp";
-import { cancelJob, finishJob, jobFile, jobLog, jobsDir, listJobs, newJobId, readJob, readJobLog, startJob, viewOf } from "@anvil/jobs";
-import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil/policy";
-import type { DomainEvent } from "@anvil/protocol";
-import { SandboxUnavailableError } from "@anvil/sandbox";
+} from "@anvil-agent/gateway";
+import { isUpstreamProtocol, mergePriceCatalogs, mergeProviderOptions, priceTokens, pricesFromSource, PROVIDER_PRESETS, providerPreset, type CanonicalProviderOptions, type ImageContent } from "@anvil-agent/llm";
+import { probeLspServer } from "@anvil-agent/lsp";
+import { createMcpServer, JSON_RPC_INVALID_PARAMS, RpcError, serveStdio, type McpServerPrompt, type McpServerResource, type McpServerResourceTemplate } from "@anvil-agent/mcp";
+import { cancelJob, finishJob, jobFile, jobLog, jobsDir, listJobs, newJobId, readJob, readJobLog, startJob, viewOf } from "@anvil-agent/jobs";
+import { applyPolicy, createPolicy, isPermissionMode, type PermissionMode } from "@anvil-agent/policy";
+import type { DomainEvent } from "@anvil-agent/protocol";
+import { SandboxUnavailableError } from "@anvil-agent/sandbox";
 import {
 	addScheduleEntry,
 	isDue,
@@ -47,15 +47,15 @@ import {
 	recordScheduleRun,
 	removeScheduleEntry,
 	scheduleFile,
-} from "@anvil/schedule";
-import { runPrompt, type RunBudget, type RunModelCost, type RunOptions, type RunResult } from "@anvil/server";
-import { loadSubagents, subagentsDir } from "@anvil/subagents";
-import { startUi } from "@anvil/ui";
+} from "@anvil-agent/schedule";
+import { runPrompt, type RunBudget, type RunModelCost, type RunOptions, type RunResult } from "@anvil-agent/server";
+import { loadSubagents, subagentsDir } from "@anvil-agent/subagents";
+import { startUi } from "@anvil-agent/ui";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
 import { runDemo } from "../src/demo.ts";
-import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, transcriptUsage, watchDelegations, createSessionTools, type DelegationRecord, type TranscriptUsage } from "@anvil/session";
-import { createWorkspace, createWorkspaceTools, readImageFile } from "@anvil/tools";
-import { renderTodos, todoSummary, todosFromMessages } from "@anvil/todo";
+import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, transcriptUsage, watchDelegations, createSessionTools, type DelegationRecord, type TranscriptUsage } from "@anvil-agent/session";
+import { createWorkspace, createWorkspaceTools, readImageFile } from "@anvil-agent/tools";
+import { renderTodos, todoSummary, todosFromMessages } from "@anvil-agent/todo";
 
 const VERSION = "0.1.0";
 

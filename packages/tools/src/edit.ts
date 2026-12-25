@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
-import type { AgentTool } from "@anvil/agent-core";
-import { arr, obj, str } from "@anvil/schema";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { arr, obj, str } from "@anvil-agent/schema";
 import type { WorkspaceHost } from "./host.ts";
 import { errorMessage, errorResult, textResult } from "./result.ts";
 import { splitBom } from "./text.ts";

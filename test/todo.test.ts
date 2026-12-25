@@ -6,13 +6,13 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { createPolicy } from "@anvil/policy";
-import type { DomainEvent } from "@anvil/protocol";
-import { runPrompt } from "@anvil/server";
-import { createTodoTool, normalizeTodos, renderTodos, todoSummary, todosFromMessages, type TodoItem } from "@anvil/todo";
-import type { Message } from "@anvil/llm";
-import { Session } from "@anvil/session";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { createPolicy } from "@anvil-agent/policy";
+import type { DomainEvent } from "@anvil-agent/protocol";
+import { runPrompt } from "@anvil-agent/server";
+import { createTodoTool, normalizeTodos, renderTodos, todoSummary, todosFromMessages, type TodoItem } from "@anvil-agent/todo";
+import type { Message } from "@anvil-agent/llm";
+import { Session } from "@anvil-agent/session";
 
 const servers: Server[] = [];
 

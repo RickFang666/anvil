@@ -13,8 +13,8 @@ import {
 	routeBackupFile,
 	routableAgent,
 	ROUTABLE_AGENTS,
-} from "@anvil/config";
-import { defaultAccounts, GatewayState, startGateway, type GatewayAccount } from "@anvil/gateway";
+} from "@anvil-agent/config";
+import { defaultAccounts, GatewayState, startGateway, type GatewayAccount } from "@anvil-agent/gateway";
 
 const root = process.cwd();
 const servers: Server[] = [];

@@ -7,7 +7,7 @@ import {
 	GatewayState,
 	UsageLedger,
 	type UsageSnapshot,
-} from "@anvil/gateway";
+} from "@anvil-agent/gateway";
 
 const ANTHROPIC_STREAM = [
 	'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_up","type":"message","role":"assistant","model":"mock-anthropic","content":[],"usage":{"input_tokens":4,"output_tokens":0}}}\n\n',

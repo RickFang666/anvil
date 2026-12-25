@@ -5,9 +5,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { priceTableFile, writePriceTable } from "@anvil/config";
-import type { UsageSnapshot } from "@anvil/gateway";
-import { priceTokens } from "@anvil/llm";
+import { priceTableFile, writePriceTable } from "@anvil-agent/config";
+import type { UsageSnapshot } from "@anvil-agent/gateway";
+import { priceTokens } from "@anvil-agent/llm";
 
 const root = process.cwd();
 const servers: Server[] = [];

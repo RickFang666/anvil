@@ -13,7 +13,7 @@ import {
 	upstreamModel,
 	type GatewayAccount,
 	type UsageSnapshot,
-} from "@anvil/gateway";
+} from "@anvil-agent/gateway";
 
 const MODEL = "mock-anthropic";
 

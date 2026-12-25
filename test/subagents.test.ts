@@ -6,10 +6,10 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, GatewayState, type GatewayAccount } from "@anvil/gateway";
-import { createOrchestrationTools, runPrompt, type SubRunInput } from "@anvil/server";
-import { loadSubagents, parseSubagent, subagentsDir, type SubagentProfile } from "@anvil/subagents";
-import { listWorktrees } from "@anvil/worktrees";
+import { createGatewayHandler, GatewayState, type GatewayAccount } from "@anvil-agent/gateway";
+import { createOrchestrationTools, runPrompt, type SubRunInput } from "@anvil-agent/server";
+import { loadSubagents, parseSubagent, subagentsDir, type SubagentProfile } from "@anvil-agent/subagents";
+import { listWorktrees } from "@anvil-agent/worktrees";
 
 const IDENTITY = ["-c", "user.name=Anvil Test", "-c", "user.email=test@anvil.invalid", "-c", "commit.gpgsign=false"];
 

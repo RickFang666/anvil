@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, GatewayState } from "@anvil/gateway";
+import { createGatewayHandler, GatewayState } from "@anvil-agent/gateway";
 import {
 	createStreamFn,
 	isRetryableError,
@@ -18,9 +18,9 @@ import {
 	type Model,
 	type RetryInfo,
 	type SimpleStreamOptions,
-} from "@anvil/llm";
-import type { DomainEvent } from "@anvil/protocol";
-import { runPrompt } from "@anvil/server";
+} from "@anvil-agent/llm";
+import type { DomainEvent } from "@anvil-agent/protocol";
+import { runPrompt } from "@anvil-agent/server";
 
 const servers: Server[] = [];
 

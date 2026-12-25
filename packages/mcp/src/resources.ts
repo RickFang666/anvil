@@ -3,8 +3,8 @@
  * that does not declare the capability gets no tools, so a run never sees a tool that cannot work.
  */
 
-import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
-import { obj, str } from "@anvil/schema";
+import type { AgentTool, AgentToolResult } from "@anvil-agent/agent-core";
+import { obj, str } from "@anvil-agent/schema";
 import type { McpClient } from "./client.ts";
 import type { McpResourceContents, McpResourceInfo, McpResourceTemplateInfo } from "./protocol.ts";
 import type { McpToolEffect } from "./tools.ts";

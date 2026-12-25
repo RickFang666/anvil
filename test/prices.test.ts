@@ -4,10 +4,10 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ConfigError, parseConfig } from "@anvil/config";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { parsePriceCatalog, type PriceCatalog } from "@anvil/llm";
-import { runPrompt, type RunModelCost } from "@anvil/server";
+import { ConfigError, parseConfig } from "@anvil-agent/config";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { parsePriceCatalog, type PriceCatalog } from "@anvil-agent/llm";
+import { runPrompt, type RunModelCost } from "@anvil-agent/server";
 
 const servers: Server[] = [];
 

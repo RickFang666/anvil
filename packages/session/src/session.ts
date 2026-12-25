@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import type { Message, ToolResultMessage } from "@anvil/llm";
+import type { Message, ToolResultMessage } from "@anvil-agent/llm";
 import type {
 	DomainEvent,
 	ModelRef,
@@ -15,7 +15,7 @@ import type {
 	SessionEntryKind,
 	SessionMetaPayload,
 	SummaryPayload,
-} from "@anvil/protocol";
+} from "@anvil-agent/protocol";
 
 export class SessionError extends Error {
 	constructor(message: string) {

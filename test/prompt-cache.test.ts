@@ -9,7 +9,7 @@ import {
 	type AnthropicRequest,
 	type CanonicalRequest,
 	type Model,
-} from "@anvil/llm";
+} from "@anvil-agent/llm";
 
 function request(overrides: Partial<CanonicalRequest> = {}): CanonicalRequest {
 	return {

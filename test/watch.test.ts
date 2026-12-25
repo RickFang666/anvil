@@ -3,8 +3,8 @@ import { appendFile, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { AssistantMessage, JsonObject, Message, Usage } from "@anvil/llm";
-import { delegationCalls, pendingDelegations, Session, watchDelegations, type DelegationRecord, type PendingDelegation } from "@anvil/session";
+import type { AssistantMessage, JsonObject, Message, Usage } from "@anvil-agent/llm";
+import { delegationCalls, pendingDelegations, Session, watchDelegations, type DelegationRecord, type PendingDelegation } from "@anvil-agent/session";
 
 const root = process.cwd();
 

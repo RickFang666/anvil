@@ -5,10 +5,10 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import type { Message, StopReason } from "@anvil/llm";
-import { runPrompt } from "@anvil/server";
-import { eventFileFor, listSessions, readEvents, resolveSessionFile, Session } from "@anvil/session";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import type { Message, StopReason } from "@anvil-agent/llm";
+import { runPrompt } from "@anvil-agent/server";
+import { eventFileFor, listSessions, readEvents, resolveSessionFile, Session } from "@anvil-agent/session";
 
 const USAGE = {
 	input: 0,

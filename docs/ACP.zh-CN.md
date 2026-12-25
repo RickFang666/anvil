@@ -189,7 +189,7 @@ agent 停止原因（失败时还带着原因）的 `run.finished`。agent 从�
 
 ### 预设与握手检查
 
-条目不必手写。`@anvil/acp-client` 里的 `OUTSIDE_AGENT_PRESETS` 为每个已对照官方文档核对过 ACP 命令的
+条目不必手写。`@anvil-agent/acp-client` 里的 `OUTSIDE_AGENT_PRESETS` 为每个已对照官方文档核对过 ACP 命令的
 agent 记下了命令与参数、安装方式、登录方式以及文档地址：`claude`（`claude-agent-acp`）、`codex`
 （`codex-acp`）、`copilot`（`copilot --acp`）、`gemini`（`gemini --acp`）、`goose`（`goose acp`）与
 `opencode`（`opencode acp`）。`anvil agents add <preset> [--as <name>]` 会把其中一个写进项目的

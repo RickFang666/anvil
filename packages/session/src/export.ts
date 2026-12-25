@@ -3,8 +3,8 @@
  * the branch's entries and its event log as JSON.
  */
 
-import type { ImageContent, Message, TextContent } from "@anvil/llm";
-import type { DomainEvent, ModelRef, SessionEntry, SessionMetaPayload } from "@anvil/protocol";
+import type { ImageContent, Message, TextContent } from "@anvil-agent/llm";
+import type { DomainEvent, ModelRef, SessionEntry, SessionMetaPayload } from "@anvil-agent/protocol";
 import { readEvents } from "./events.ts";
 import { eventFileFor, Session, SessionError } from "./session.ts";
 

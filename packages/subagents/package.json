@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/subagents",
+	"name": "@anvil-agent/subagents",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",

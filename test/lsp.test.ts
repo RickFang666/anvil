@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AgentTool } from "@anvil/agent-core";
-import { parseConfig } from "@anvil/config";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { parseConfig } from "@anvil-agent/config";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
 import {
 	createLspTool,
 	handles,
@@ -20,8 +20,8 @@ import {
 	probeLspServer,
 	withDiagnostics,
 	type LspServerConfig,
-} from "@anvil/lsp";
-import { runPrompt } from "@anvil/server";
+} from "@anvil-agent/lsp";
+import { runPrompt } from "@anvil-agent/server";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const SERVER = fileURLToPath(new URL("../fixtures/fake-lsp-server.mjs", import.meta.url));

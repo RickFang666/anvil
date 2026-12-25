@@ -11,7 +11,7 @@ import {
 	listWorktrees,
 	mergeWorktree,
 	removeWorktree,
-} from "@anvil/worktrees";
+} from "@anvil-agent/worktrees";
 
 const IDENTITY = ["-c", "user.name=Anvil Test", "-c", "user.email=test@anvil.invalid", "-c", "commit.gpgsign=false"];
 

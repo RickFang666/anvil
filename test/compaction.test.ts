@@ -11,11 +11,11 @@ import {
 	renderMessage,
 	renderSummaryRequest,
 	type TranscriptEntry,
-} from "@anvil/compaction";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import type { Message, StopReason } from "@anvil/llm";
-import { runPrompt } from "@anvil/server";
-import { readEvents, Session } from "@anvil/session";
+} from "@anvil-agent/compaction";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import type { Message, StopReason } from "@anvil-agent/llm";
+import { runPrompt } from "@anvil-agent/server";
+import { readEvents, Session } from "@anvil-agent/session";
 
 const USAGE = {
 	input: 0,

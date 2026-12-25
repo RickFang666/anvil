@@ -8,18 +8,18 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
-import type { AgentEvent } from "@anvil/agent-core";
-import type { Message } from "@anvil/llm";
+import type { AgentEvent } from "@anvil-agent/agent-core";
+import type { Message } from "@anvil-agent/llm";
 import {
 	type ApprovalDecision,
 	type ApprovalRequest,
 	isPermissionMode,
 	PERMISSION_MODES,
 	type PermissionMode,
-} from "@anvil/policy";
-import type { DomainEvent } from "@anvil/protocol";
-import { runPrompt, type RunOptions } from "@anvil/server";
-import { eventFileFor, listSessions, readEvents, resolveSessionFile, Session, SessionError } from "@anvil/session";
+} from "@anvil-agent/policy";
+import type { DomainEvent } from "@anvil-agent/protocol";
+import { runPrompt, type RunOptions } from "@anvil-agent/server";
+import { eventFileFor, listSessions, readEvents, resolveSessionFile, Session, SessionError } from "@anvil-agent/session";
 import { APP_CSS, APP_JS, PAGE_HTML } from "./page.ts";
 
 /** Everything a run needs except the prompt; a request may still name a model and a permission mode. */

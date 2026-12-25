@@ -14,7 +14,7 @@ export {
 	RESOURCE_NOT_FOUND,
 	serveAcp,
 	TURN_IN_FLIGHT,
-} from "@anvil/acp-client";
+} from "@anvil-agent/acp-client";
 export * from "./agent.ts";
 export * from "./host.ts";
 export * from "./protocol.ts";

@@ -26,7 +26,7 @@ import {
 	type GatewayAccount,
 	type LoginRecord,
 	type PoolView,
-} from "@anvil/gateway";
+} from "@anvil-agent/gateway";
 
 const MODEL = "mock-anthropic";
 

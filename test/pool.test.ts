@@ -11,7 +11,7 @@ import {
 	type GatewayAccount,
 	type PoolSnapshot,
 	type RouteStrategy,
-} from "@anvil/gateway";
+} from "@anvil-agent/gateway";
 
 const MODEL = "mock-anthropic";
 

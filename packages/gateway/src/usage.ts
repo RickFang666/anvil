@@ -4,8 +4,8 @@
  * replay them.
  */
 
-import type { CanonicalUsage } from "@anvil/llm";
-import type { UpstreamProtocol } from "@anvil/protocol";
+import type { CanonicalUsage } from "@anvil-agent/llm";
+import type { UpstreamProtocol } from "@anvil-agent/protocol";
 import type { GatewayAccount } from "./accounts.ts";
 
 export interface UsageTotals {

@@ -3,7 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Message } from "@anvil/llm";
+import type { Message } from "@anvil-agent/llm";
 import {
 	eventFileFor,
 	importSession,
@@ -13,7 +13,7 @@ import {
 	renderJson,
 	Session,
 	type SessionImport,
-} from "@anvil/session";
+} from "@anvil-agent/session";
 
 function user(text: string, timestamp: number): Message {
 	return { role: "user", content: text, timestamp };

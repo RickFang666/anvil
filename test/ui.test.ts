@@ -5,8 +5,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { startUi, type UiRunOptions, type UiServer } from "@anvil/ui";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { startUi, type UiRunOptions, type UiServer } from "@anvil-agent/ui";
 
 const servers: Server[] = [];
 const uis: UiServer[] = [];

@@ -4,9 +4,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { chat, CHAT_COMMANDS } from "@anvil/cli";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import type { PermissionMode } from "@anvil/policy";
+import { chat, CHAT_COMMANDS } from "@anvil-agent/cli";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import type { PermissionMode } from "@anvil-agent/policy";
 
 const servers: Server[] = [];
 

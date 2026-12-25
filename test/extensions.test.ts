@@ -7,8 +7,8 @@ import {
 	loadExtensions,
 	renderExtensionPrompts,
 	resolveExtensionTools,
-} from "@anvil/extensions";
-import { createWorkspace } from "@anvil/tools";
+} from "@anvil-agent/extensions";
+import { createWorkspace } from "@anvil-agent/tools";
 
 interface Tree {
 	home: string;

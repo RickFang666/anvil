@@ -6,8 +6,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { runPrompt } from "@anvil/server";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { runPrompt } from "@anvil-agent/server";
 import {
 	createReadTool,
 	createWorkspace,
@@ -15,7 +15,7 @@ import {
 	MAX_IMAGE_BYTES,
 	readImageFile,
 	type WorkspaceHost,
-} from "@anvil/tools";
+} from "@anvil-agent/tools";
 
 const servers: Server[] = [];
 

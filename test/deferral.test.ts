@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
+import type { AgentTool, AgentToolResult } from "@anvil-agent/agent-core";
 import {
 	createDeferralTools,
 	MAX_TOOL_NAME_LENGTH,
@@ -15,10 +15,10 @@ import {
 	TOOL_SEARCH_NAME,
 	type ToolCallDetails,
 	type ToolSearchDetails,
-} from "@anvil/deferral";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { applyPolicy, createPolicy } from "@anvil/policy";
-import { runPrompt } from "@anvil/server";
+} from "@anvil-agent/deferral";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { applyPolicy, createPolicy } from "@anvil-agent/policy";
+import { runPrompt } from "@anvil-agent/server";
 
 const FIXTURE = join(process.cwd(), "fixtures", "mcp-echo-server.mjs");
 

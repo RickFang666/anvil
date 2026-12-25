@@ -14,7 +14,7 @@ import {
 	type ToolCall,
 	ToolCallArgumentsStream,
 	type TranscriptContext,
-} from "@anvil/llm";
+} from "@anvil-agent/llm";
 
 /**
  * Proxy event types - server sends these with partial field stripped to reduce bandwidth.

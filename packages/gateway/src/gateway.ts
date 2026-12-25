@@ -16,8 +16,8 @@ import {
 	type CanonicalResponse,
 	type CanonicalStreamEvent,
 	type CanonicalUsage,
-} from "@anvil/llm";
-import type { ModelSwitchGate, RouteDecision, UpstreamProtocol, WireProtocol } from "@anvil/protocol";
+} from "@anvil-agent/llm";
+import type { ModelSwitchGate, RouteDecision, UpstreamProtocol, WireProtocol } from "@anvil-agent/protocol";
 import { upstreamModel, type GatewayAccount } from "./accounts.ts";
 import { AccountPool, type PoolSnapshot, type RouteStrategy } from "./pool.ts";
 import { QuotaLedger, type QuotaState } from "./quota.ts";

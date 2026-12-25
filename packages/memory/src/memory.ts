@@ -7,9 +7,9 @@
 import { appendFile, mkdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import type { AgentTool } from "@anvil/agent-core";
-import { obj, str } from "@anvil/schema";
-import { errorResult, textResult, type Workspace } from "@anvil/tools";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { obj, str } from "@anvil-agent/schema";
+import { errorResult, textResult, type Workspace } from "@anvil-agent/tools";
 
 const DEFAULT_FILENAMES = ["AGENTS.override.md", "AGENTS.md"];
 const DEFAULT_ROOT_MARKERS = [".git"];

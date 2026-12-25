@@ -14,7 +14,7 @@ import {
 	startGateway,
 	UsageLedger,
 	type UsageSnapshot,
-} from "@anvil/gateway";
+} from "@anvil-agent/gateway";
 
 const ANTHROPIC_JSON = {
 	id: "msg_up",

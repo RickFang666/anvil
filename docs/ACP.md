@@ -210,7 +210,7 @@ delegation like any other run, and the record is what the delegate tool names in
 
 ### Presets and the handshake check
 
-An entry does not have to be written by hand. `OUTSIDE_AGENT_PRESETS` in `@anvil/acp-client` records,
+An entry does not have to be written by hand. `OUTSIDE_AGENT_PRESETS` in `@anvil-agent/acp-client` records,
 for each agent whose ACP command was checked against its documentation, the command and arguments,
 how to install it, how to sign in to it and where its docs are: `claude` (`claude-agent-acp`),
 `codex` (`codex-acp`), `copilot` (`copilot --acp`), `gemini` (`gemini --acp`), `goose` (`goose acp`)

@@ -4,8 +4,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import type { AgentTool } from "@anvil/agent-core";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
 import {
 	connectHttp,
 	connectStdio,
@@ -17,9 +17,9 @@ import {
 	mcpTools,
 	serveHttp,
 	serveStdio,
-} from "@anvil/mcp";
-import { applyPolicy, createPolicy } from "@anvil/policy";
-import { runPrompt } from "@anvil/server";
+} from "@anvil-agent/mcp";
+import { applyPolicy, createPolicy } from "@anvil-agent/policy";
+import { runPrompt } from "@anvil-agent/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 const FIXTURE = join(process.cwd(), "fixtures", "mcp-echo-server.mjs");

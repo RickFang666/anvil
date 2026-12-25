@@ -7,8 +7,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { parseOutsideAgents, type OutsideAgentConfig } from "@anvil/acp-client";
-import { parseHookConfigs, type HookConfig } from "@anvil/hooks";
+import { parseOutsideAgents, type OutsideAgentConfig } from "@anvil-agent/acp-client";
+import { parseHookConfigs, type HookConfig } from "@anvil-agent/hooks";
 import {
 	isUpstreamProtocol,
 	parsePriceCatalog,
@@ -18,11 +18,11 @@ import {
 	type CanonicalProviderOptions,
 	type PriceCatalog,
 	type UpstreamProtocolId,
-} from "@anvil/llm";
-import { parseLspServers, type LspServerConfig } from "@anvil/lsp";
-import { isPermissionMode, parsePolicyRules, type PermissionMode, type PolicyRule } from "@anvil/policy";
-import type { SandboxMode } from "@anvil/sandbox";
-import { parseWebConfig, type WebConfig } from "@anvil/web";
+} from "@anvil-agent/llm";
+import { parseLspServers, type LspServerConfig } from "@anvil-agent/lsp";
+import { isPermissionMode, parsePolicyRules, type PermissionMode, type PolicyRule } from "@anvil-agent/policy";
+import type { SandboxMode } from "@anvil-agent/sandbox";
+import { parseWebConfig, type WebConfig } from "@anvil-agent/web";
 
 export interface AnvilConfig {
 	model?: string;

@@ -1,8 +1,8 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { MAX_GATE_DIFF_BYTES, MAX_GATE_TEST_OUTPUT_BYTES } from "@anvil/protocol";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { MAX_GATE_DIFF_BYTES, MAX_GATE_TEST_OUTPUT_BYTES } from "@anvil-agent/protocol";
 
 const ANTHROPIC_STREAM = [
 	'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_up","type":"message","role":"assistant","model":"mock-anthropic","content":[],"usage":{"input_tokens":4,"output_tokens":0}}}\n\n',

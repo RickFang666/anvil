@@ -270,7 +270,7 @@ export type ConstrainedSamplingConfig =
 	| { type: "grammar"; variants: GrammarVariants };
 
 /**
- * A tool the model may call. `parameters` is the JSON Schema of its arguments: @anvil/schema's
+ * A tool the model may call. `parameters` is the JSON Schema of its arguments: @anvil-agent/schema's
  * builders (which also type the arguments, see `Static`), TypeBox schemas, or any JSON Schema object.
  */
 export interface Tool<TParameters extends object = object> {

@@ -7,9 +7,9 @@
 
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join } from "node:path";
-import type { AgentEvent } from "@anvil/agent-core";
-import type { UserMessage } from "@anvil/llm";
-import { loadMcpConfig, type McpServerConfig } from "@anvil/mcp";
+import type { AgentEvent } from "@anvil-agent/agent-core";
+import type { UserMessage } from "@anvil-agent/llm";
+import { loadMcpConfig, type McpServerConfig } from "@anvil-agent/mcp";
 import {
 	type ApprovalDecision,
 	type ApprovalRequest,
@@ -17,9 +17,9 @@ import {
 	isPermissionMode,
 	PERMISSION_MODES,
 	type PermissionMode,
-} from "@anvil/policy";
-import { runPrompt, type RunOptions, type RunResult } from "@anvil/server";
-import { listSessions, resolveSessionFile, Session } from "@anvil/session";
+} from "@anvil-agent/policy";
+import { runPrompt, type RunOptions, type RunResult } from "@anvil-agent/server";
+import { listSessions, resolveSessionFile, Session } from "@anvil-agent/session";
 import {
 	type AcpConnection,
 	AcpError,
@@ -31,7 +31,7 @@ import {
 	METHOD_NOT_FOUND,
 	RESOURCE_NOT_FOUND,
 	TURN_IN_FLIGHT,
-} from "@anvil/acp-client";
+} from "@anvil-agent/acp-client";
 import { createClientHost } from "./host.ts";
 import {
 	ACP_PROTOCOL_VERSION,

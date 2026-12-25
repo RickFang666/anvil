@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/hooks",
+	"name": "@anvil-agent/hooks",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",

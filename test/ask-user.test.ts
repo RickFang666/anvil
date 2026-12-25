@@ -4,12 +4,12 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createAskTool, parseAnswer, renderQuestion, type AskEvent, type AskRequest } from "@anvil/ask";
-import { chat } from "@anvil/cli";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { createPolicy } from "@anvil/policy";
-import type { DomainEvent } from "@anvil/protocol";
-import { runPrompt } from "@anvil/server";
+import { createAskTool, parseAnswer, renderQuestion, type AskEvent, type AskRequest } from "@anvil-agent/ask";
+import { chat } from "@anvil-agent/cli";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { createPolicy } from "@anvil-agent/policy";
+import type { DomainEvent } from "@anvil-agent/protocol";
+import { runPrompt } from "@anvil-agent/server";
 
 const servers: Server[] = [];
 

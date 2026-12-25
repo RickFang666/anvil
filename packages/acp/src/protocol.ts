@@ -4,10 +4,10 @@
  * the v1 schema; see docs/ACP.md for the sources.
  */
 
-import { PERMISSION_MODES, type PermissionMode } from "@anvil/policy";
-import { AcpError, INVALID_PARAMS } from "@anvil/acp-client";
+import { PERMISSION_MODES, type PermissionMode } from "@anvil-agent/policy";
+import { AcpError, INVALID_PARAMS } from "@anvil-agent/acp-client";
 
-export { ACP_PROTOCOL_VERSION } from "@anvil/acp-client";
+export { ACP_PROTOCOL_VERSION } from "@anvil-agent/acp-client";
 
 export type AcpStopReason = "end_turn" | "max_tokens" | "max_turn_requests" | "refusal" | "cancelled";
 

@@ -3,8 +3,8 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { AssistantMessage, JsonObject, Message, Usage } from "@anvil/llm";
-import { listDelegations, loadExport, Session } from "@anvil/session";
+import type { AssistantMessage, JsonObject, Message, Usage } from "@anvil-agent/llm";
+import { listDelegations, loadExport, Session } from "@anvil-agent/session";
 
 const root = process.cwd();
 

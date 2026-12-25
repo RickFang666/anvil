@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/lsp",
+	"name": "@anvil-agent/lsp",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,8 +10,8 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/agent-core": "workspace:*",
-		"@anvil/schema": "workspace:*"
+		"@anvil-agent/agent-core": "workspace:*",
+		"@anvil-agent/schema": "workspace:*"
 	},
 	"files": [
 		"dist"

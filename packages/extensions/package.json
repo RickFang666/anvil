@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/extensions",
+	"name": "@anvil-agent/extensions",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,9 +10,9 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/agent-core": "workspace:*",
-		"@anvil/memory": "workspace:*",
-		"@anvil/tools": "workspace:*"
+		"@anvil-agent/agent-core": "workspace:*",
+		"@anvil-agent/memory": "workspace:*",
+		"@anvil-agent/tools": "workspace:*"
 	},
 	"files": [
 		"dist"

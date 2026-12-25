@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/agent-core",
+	"name": "@anvil-agent/agent-core",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,8 +10,8 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/llm": "workspace:*",
-		"@anvil/schema": "workspace:*"
+		"@anvil-agent/llm": "workspace:*",
+		"@anvil-agent/schema": "workspace:*"
 	},
 	"files": [
 		"dist"

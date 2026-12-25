@@ -2,8 +2,8 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createCodemodeTool } from "@anvil/codemode";
-import { createWorkspace, createWorkspaceTools } from "@anvil/tools";
+import { createCodemodeTool } from "@anvil-agent/codemode";
+import { createWorkspace, createWorkspaceTools } from "@anvil-agent/tools";
 
 async function setup(): Promise<{ root: string; tool: ReturnType<typeof createCodemodeTool> }> {
 	const root = await mkdtemp(join(tmpdir(), "anvil-codemode-"));

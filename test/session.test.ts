@@ -2,9 +2,9 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Message } from "@anvil/llm";
-import type { DomainEvent } from "@anvil/protocol";
-import { Session } from "@anvil/session";
+import type { Message } from "@anvil-agent/llm";
+import type { DomainEvent } from "@anvil-agent/protocol";
+import { Session } from "@anvil-agent/session";
 
 const USAGE = {
 	input: 0,

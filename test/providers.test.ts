@@ -2,8 +2,8 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { endpointUrl, isWireProtocol, providerPreset, wireAdapter } from "@anvil/llm";
-import { runPrompt } from "@anvil/server";
+import { endpointUrl, isWireProtocol, providerPreset, wireAdapter } from "@anvil-agent/llm";
+import { runPrompt } from "@anvil-agent/server";
 
 const originalFetch = globalThis.fetch;
 const originalKey = process.env.OPENAI_API_KEY;

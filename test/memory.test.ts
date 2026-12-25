@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createRememberTool, findProjectRoot, loadMemory } from "@anvil/memory";
-import { createWorkspace } from "@anvil/tools";
+import { createRememberTool, findProjectRoot, loadMemory } from "@anvil-agent/memory";
+import { createWorkspace } from "@anvil-agent/tools";
 
 interface Tree {
 	home: string;

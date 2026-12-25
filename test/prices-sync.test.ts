@@ -13,8 +13,8 @@ import {
 	readPriceTable,
 	writePriceTable,
 	type PriceTable,
-} from "@anvil/config";
-import { mergePriceCatalogs, pricesFromSource } from "@anvil/llm";
+} from "@anvil-agent/config";
+import { mergePriceCatalogs, pricesFromSource } from "@anvil-agent/llm";
 
 const root = process.cwd();
 const servers: Server[] = [];

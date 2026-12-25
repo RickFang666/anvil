@@ -3,7 +3,7 @@
  * report of its own; read side by side they say what was asked of whom, and how each one ended.
  */
 
-import type { Message } from "@anvil/llm";
+import type { Message } from "@anvil-agent/llm";
 
 export interface DelegationRecord {
 	toolCallId: string;

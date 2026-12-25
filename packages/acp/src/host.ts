@@ -4,8 +4,8 @@
  * filesystem and shell, so a read sees the editor's unsaved buffer and a write lands in its history.
  */
 
-import type { WorkspaceHost } from "@anvil/tools";
-import type { AcpConnection } from "@anvil/acp-client";
+import type { WorkspaceHost } from "@anvil-agent/tools";
+import type { AcpConnection } from "@anvil-agent/acp-client";
 import type { AcpClientCapabilities } from "./protocol.ts";
 
 /** ACP takes a program and its arguments, so a shell command line goes through the platform shell. */

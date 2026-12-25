@@ -23,7 +23,7 @@ Vendored from pi 1.10.0 (https://github.com/earendil-works/pi), MIT:
   packages/coding-agent/src/utils/paths.ts (subset)           -> packages/tools/src/paths.ts
   packages/coding-agent/src/utils/text.ts (splitBom)          -> packages/tools/src/text.ts
 
-Modifications: import specifiers rewritten to `@anvil/*`; pi request attribution
+Modifications: import specifiers rewritten to `@anvil-agent/*`; pi request attribution
 (`PI_ATTRIBUTION`, client `pi-agent-core`) replaced with Anvil equivalents, see
 `packages/llm/src/identity.ts`.
 

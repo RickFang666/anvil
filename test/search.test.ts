@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createPolicy } from "@anvil/policy";
-import { createGlobTool, createGrepTool, createWorkspace, createWorkspaceTools } from "@anvil/tools";
+import { createPolicy } from "@anvil-agent/policy";
+import { createGlobTool, createGrepTool, createWorkspace, createWorkspaceTools } from "@anvil-agent/tools";
 
 async function fixture(): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), "anvil-search-"));

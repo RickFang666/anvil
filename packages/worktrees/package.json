@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/worktrees",
+	"name": "@anvil-agent/worktrees",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",

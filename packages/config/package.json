@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/config",
+	"name": "@anvil-agent/config",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,14 +10,14 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/acp-client": "workspace:*",
-		"@anvil/hooks": "workspace:*",
-		"@anvil/llm": "workspace:*",
-		"@anvil/lsp": "workspace:*",
-		"@anvil/mcp": "workspace:*",
-		"@anvil/policy": "workspace:*",
-		"@anvil/sandbox": "workspace:*",
-		"@anvil/web": "workspace:*"
+		"@anvil-agent/acp-client": "workspace:*",
+		"@anvil-agent/hooks": "workspace:*",
+		"@anvil-agent/llm": "workspace:*",
+		"@anvil-agent/lsp": "workspace:*",
+		"@anvil-agent/mcp": "workspace:*",
+		"@anvil-agent/policy": "workspace:*",
+		"@anvil-agent/sandbox": "workspace:*",
+		"@anvil-agent/web": "workspace:*"
 	},
 	"files": [
 		"dist"

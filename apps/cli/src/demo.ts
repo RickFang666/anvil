@@ -7,8 +7,8 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GatewayState, startGateway, type GatewayAccount } from "@anvil/gateway";
-import { runPrompt } from "@anvil/server";
+import { GatewayState, startGateway, type GatewayAccount } from "@anvil-agent/gateway";
+import { runPrompt } from "@anvil-agent/server";
 
 const WRITE_ARGS = { path: "hello.ts", content: 'export const hello = "world";\n' };
 const READ_ARGS = { path: "hello.ts" };

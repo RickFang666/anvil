@@ -397,7 +397,7 @@ export default {
 };
 ```
 
-用 `@anvil/extensions` 的 `defineExtension` 可以把同样的对象固定到带类型的结构上。
+用 `@anvil-agent/extensions` 的 `defineExtension` 可以把同样的对象固定到带类型的结构上。
 
 ## 配一个钩子
 
@@ -847,38 +847,38 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 
 | 包 | 职责 |
 | --- | --- |
-| `@anvil/protocol` | 共享领域类型：会话条目、领域事件、路由决策、闸门。 |
-| `@anvil/schema` | JSON Schema 构造与校验。 |
-| `@anvil/llm` | 规范化的请求/响应/流结构、四种客户端协议（Anthropic Messages、OpenAI Chat Completions、OpenAI Responses、Gemini `generateContent`）、Bedrock Converse、Cohere Chat v2 与 Mistral 对话方言的线格式互转、适配层注册表、provider 预设、SSE、AWS 事件流读取、有界重试，以及内核调用的流函数。 |
-| `@anvil/agent-core` | agent 循环、工具执行、事件流。 |
-| `@anvil/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`，每一个都可以改走接管文件与 shell 的宿主，外加 `read` 返回的图片与 `--image` 发出的图片。 |
-| `@anvil/session` | 会话树、它的 JSONL 文件、事件日志、会话列表、会话搜索、Markdown 与 JSON 导出、会话导入，以及只读的会话工具。 |
-| `@anvil/checkpoints` | 每次 write 或 edit 即将改动的文件的副本，以及把它恢复原样的撤销。 |
-| `@anvil/compaction` | 会话何时必须收缩、从哪里切，以及交给摘要模型的手记请求。 |
-| `@anvil/deferral` | `tool_search` 与 `tool_call`：把庞大的工具目录挡在请求之外；以及 provider 合法的工具名。 |
-| `@anvil/memory` | 项目与用户指令，以及 `remember` 工具和它的笔记文件。 |
-| `@anvil/skills` | skill 发现、system prompt 目录、`skill` 工具。 |
-| `@anvil/subagents` | 项目定义的子代理档案：front matter、指令正文，以及它们所在的目录。 |
-| `@anvil/todo` | `todo_write` 工具、清单如何渲染，以及续跑的会话如何把清单接回来。 |
-| `@anvil/ask` | `ask_user` 工具、问题如何渲染，以及答案如何读回。 |
-| `@anvil/schedule` | 项目定时的运行：清单文件、条目何时到期，以及它已经启动过什么。 |
-| `@anvil/jobs` | 工作区留在后台的运行：每个作业一份记录与一个日志、脱离终端的启动，以及连同子进程一起停掉作业。 |
-| `@anvil/codemode` | `code` 工具：在 worker 线程里调用本次运行工具的程序。 |
-| `@anvil/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |
-| `@anvil/worktrees` | `anvil/*` 分支上的 git worktree：创建、列出、合并、移除。 |
-| `@anvil/policy` | 权限模式、工具效果归类、审批闸门，以及叠在模式之上的规则。 |
-| `@anvil/sandbox` | 可选的操作系统边界：Seatbelt 与 bubblewrap 计划、说明什么可写的策略，以及证明沙箱真能启动的探测。 |
-| `@anvil/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
-| `@anvil/web` | `web_fetch` 与 `web_search`：抓取要遵守的主机规则、把 HTML 读成文字的转换，以及项目可以指名的搜索后端。 |
-| `@anvil/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项，以及项目自己的斜杠命令。 |
-| `@anvil/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、工具、资源与提示词，以及服务器配置。 |
-| `@anvil/lsp` | stdio 上的语言服务器：`lsp` 配置、打开一个文档并等待服务器发布诊断的客户端、有文件需要时才启动服务器的池、`lsp_diagnostics` 工具，以及 `anvil lsp` 打印的握手探测。 |
-| `@anvil/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端、带握手检查的预设注册表、`agents` 配置，以及在 Windows 上同样能跑 `.cmd` 垫片的统一启动函数。 |
-| `@anvil/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
-| `@anvil/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
-| `@anvil/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
-| `@anvil/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
-| `@anvil/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil demo`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil todos`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil lsp`、`anvil acp`、`anvil agents`、`anvil route`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
+| `@anvil-agent/protocol` | 共享领域类型：会话条目、领域事件、路由决策、闸门。 |
+| `@anvil-agent/schema` | JSON Schema 构造与校验。 |
+| `@anvil-agent/llm` | 规范化的请求/响应/流结构、四种客户端协议（Anthropic Messages、OpenAI Chat Completions、OpenAI Responses、Gemini `generateContent`）、Bedrock Converse、Cohere Chat v2 与 Mistral 对话方言的线格式互转、适配层注册表、provider 预设、SSE、AWS 事件流读取、有界重试，以及内核调用的流函数。 |
+| `@anvil-agent/agent-core` | agent 循环、工具执行、事件流。 |
+| `@anvil-agent/tools` | 工作区工具：`read`、`write`、`edit`、`bash`、`glob`、`grep`，每一个都可以改走接管文件与 shell 的宿主，外加 `read` 返回的图片与 `--image` 发出的图片。 |
+| `@anvil-agent/session` | 会话树、它的 JSONL 文件、事件日志、会话列表、会话搜索、Markdown 与 JSON 导出、会话导入，以及只读的会话工具。 |
+| `@anvil-agent/checkpoints` | 每次 write 或 edit 即将改动的文件的副本，以及把它恢复原样的撤销。 |
+| `@anvil-agent/compaction` | 会话何时必须收缩、从哪里切，以及交给摘要模型的手记请求。 |
+| `@anvil-agent/deferral` | `tool_search` 与 `tool_call`：把庞大的工具目录挡在请求之外；以及 provider 合法的工具名。 |
+| `@anvil-agent/memory` | 项目与用户指令，以及 `remember` 工具和它的笔记文件。 |
+| `@anvil-agent/skills` | skill 发现、system prompt 目录、`skill` 工具。 |
+| `@anvil-agent/subagents` | 项目定义的子代理档案：front matter、指令正文，以及它们所在的目录。 |
+| `@anvil-agent/todo` | `todo_write` 工具、清单如何渲染，以及续跑的会话如何把清单接回来。 |
+| `@anvil-agent/ask` | `ask_user` 工具、问题如何渲染，以及答案如何读回。 |
+| `@anvil-agent/schedule` | 项目定时的运行：清单文件、条目何时到期，以及它已经启动过什么。 |
+| `@anvil-agent/jobs` | 工作区留在后台的运行：每个作业一份记录与一个日志、脱离终端的启动，以及连同子进程一起停掉作业。 |
+| `@anvil-agent/codemode` | `code` 工具：在 worker 线程里调用本次运行工具的程序。 |
+| `@anvil-agent/extensions` | 扩展发现、工具与提示词组装、`onEvent` 钩子。 |
+| `@anvil-agent/worktrees` | `anvil/*` 分支上的 git worktree：创建、列出、合并、移除。 |
+| `@anvil-agent/policy` | 权限模式、工具效果归类、审批闸门，以及叠在模式之上的规则。 |
+| `@anvil-agent/sandbox` | 可选的操作系统边界：Seatbelt 与 bubblewrap 计划、说明什么可写的策略，以及证明沙箱真能启动的探测。 |
+| `@anvil-agent/hooks` | 生命周期钩子：哪个事件跑哪些钩子、钩子如何启动，以及它汇报什么。 |
+| `@anvil-agent/web` | `web_fetch` 与 `web_search`：抓取要遵守的主机规则、把 HTML 读成文字的转换，以及项目可以指名的搜索后端。 |
+| `@anvil-agent/config` | `.anvil/config.json` 的读取与校验、项目脚手架、doctor 检查项，以及项目自己的斜杠命令。 |
+| `@anvil-agent/mcp` | MCP 客户端与服务端：stdio 与 Streamable HTTP、JSON-RPC、工具、资源与提示词，以及服务器配置。 |
+| `@anvil-agent/lsp` | stdio 上的语言服务器：`lsp` 配置、打开一个文档并等待服务器发布诊断的客户端、有文件需要时才启动服务器的池、`lsp_diagnostics` 工具，以及 `anvil lsp` 打印的握手探测。 |
+| `@anvil-agent/acp-client` | ACP 两端共用的换行分隔 JSON-RPC 传输、驱动外部 agent 的客户端、带握手检查的预设注册表、`agents` 配置，以及在 Windows 上同样能跑 `.cmd` 垫片的统一启动函数。 |
+| `@anvil-agent/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
+| `@anvil-agent/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
+| `@anvil-agent/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
+| `@anvil-agent/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
+| `@anvil-agent/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil demo`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil todos`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil lsp`、`anvil acp`、`anvil agents`、`anvil route`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |
 
 ## 构建与发布
 

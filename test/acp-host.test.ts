@@ -2,8 +2,8 @@ import { mkdtemp, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type AcpConnection, createAcpAgent } from "@anvil/acp";
-import type { RunOptions, RunResult } from "@anvil/server";
+import { type AcpConnection, createAcpAgent } from "@anvil-agent/acp";
+import type { RunOptions, RunResult } from "@anvil-agent/server";
 import {
 	createBashTool,
 	createEditTool,
@@ -12,7 +12,7 @@ import {
 	createWriteTool,
 	type HostCommand,
 	type WorkspaceHost,
-} from "@anvil/tools";
+} from "@anvil-agent/tools";
 
 describe("workspace host", () => {
 	it("reads, writes and edits through the host instead of the disk", async () => {

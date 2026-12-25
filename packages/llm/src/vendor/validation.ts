@@ -1,5 +1,5 @@
-import { type CoercingValidator, compile } from "@anvil/schema";
-import { formats } from "@anvil/schema/formats";
+import { type CoercingValidator, compile } from "@anvil-agent/schema";
+import { formats } from "@anvil-agent/schema/formats";
 import type { Tool, ToolCall } from "../types.ts";
 
 // One compiled validator per schema object: tool schemas are long-lived, so the WeakMap drops entries with their tools.

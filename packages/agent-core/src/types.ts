@@ -13,8 +13,8 @@ import type {
 	ToolResultMessage,
 	TranscriptContext,
 	Usage,
-} from "@anvil/llm";
-import type { Static } from "@anvil/schema";
+} from "@anvil-agent/llm";
+import type { Static } from "@anvil-agent/schema";
 
 /**
  * Stream function used by the agent loop. `Models.streamSimple` satisfies
@@ -351,7 +351,7 @@ export interface AgentLoopConfig extends SimpleStreamOptions {
 /**
  * Thinking/reasoning level for models that support it.
  * Note: "xhigh" and "max" are only supported by selected model families. Use model
- * thinking-level metadata from @anvil/llm to detect support for a concrete model.
+ * thinking-level metadata from @anvil-agent/llm to detect support for a concrete model.
  */
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 

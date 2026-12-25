@@ -2,8 +2,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkpointDir, createCheckpointStore, diffCheckpoints, withCheckpoints } from "@anvil/checkpoints";
-import { createWorkspace, createWriteTool } from "@anvil/tools";
+import { checkpointDir, createCheckpointStore, diffCheckpoints, withCheckpoints } from "@anvil-agent/checkpoints";
+import { createWorkspace, createWriteTool } from "@anvil-agent/tools";
 
 async function scratch(): Promise<{
 	cwd: string;

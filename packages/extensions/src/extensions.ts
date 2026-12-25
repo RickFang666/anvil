@@ -8,9 +8,9 @@ import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { AgentEvent, AgentTool } from "@anvil/agent-core";
-import { findProjectRoot } from "@anvil/memory";
-import { errorMessage, type Workspace } from "@anvil/tools";
+import type { AgentEvent, AgentTool } from "@anvil-agent/agent-core";
+import { findProjectRoot } from "@anvil-agent/memory";
+import { errorMessage, type Workspace } from "@anvil-agent/tools";
 
 const MODULE_EXTENSIONS = [".ts", ".mts", ".js", ".mjs"];
 

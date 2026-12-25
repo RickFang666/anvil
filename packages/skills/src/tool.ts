@@ -1,6 +1,6 @@
-import type { AgentTool } from "@anvil/agent-core";
-import { obj, str } from "@anvil/schema";
-import { errorResult, textResult } from "@anvil/tools";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { obj, str } from "@anvil-agent/schema";
+import { errorResult, textResult } from "@anvil-agent/tools";
 import type { Skill } from "./skills.ts";
 
 const parameters = obj({

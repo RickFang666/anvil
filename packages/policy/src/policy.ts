@@ -5,8 +5,8 @@
  * Rules narrow a mode further, or ask about a call the mode would allow on its own.
  */
 
-import type { AgentTool } from "@anvil/agent-core";
-import { errorResult } from "@anvil/tools";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { errorResult } from "@anvil-agent/tools";
 import { describeRule, matchRule, type PolicyRule } from "./rules.ts";
 
 export const PERMISSION_MODES = ["read-only", "approval-required", "auto-edit", "full-access"] as const;

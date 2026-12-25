@@ -515,7 +515,7 @@ export default {
 };
 ```
 
-`defineExtension` from `@anvil/extensions` pins the same object to the typed shape.
+`defineExtension` from `@anvil-agent/extensions` pins the same object to the typed shape.
 
 ## Run a hook
 
@@ -994,38 +994,38 @@ curl.exe -N -s -X POST http://127.0.0.1:8787/v1/responses \
 
 | Package | Role |
 | --- | --- |
-| `@anvil/protocol` | Shared domain types: session entries, domain events, routing decisions, the gate. |
-| `@anvil/schema` | JSON Schema builders and validation. |
-| `@anvil/llm` | Canonical request/response/stream shapes, wire translators for the four client protocols (Anthropic Messages, OpenAI Chat Completions, OpenAI Responses, Gemini `generateContent`), Bedrock Converse, Cohere Chat v2 and Mistral's chat dialect, the adapter registry, provider presets, the price catalog, SSE, the AWS event stream reader, bounded retries, and the stream functions the kernel calls. |
-| `@anvil/agent-core` | The agent loop, tool execution, and event stream. |
-| `@anvil/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`, each of them able to go through a host that owns the files and the shell, plus the pictures `read` returns and `--image` sends. |
-| `@anvil/session` | The session tree, its JSONL file, the event log, session listing, session search, the Markdown and JSON exports, session import, and the read-only session tools. |
-| `@anvil/checkpoints` | A copy of every file a write or an edit is about to change, and the undo that puts it back. |
-| `@anvil/compaction` | When a transcript has to shrink, where to cut it, and the handoff note the summarizer is asked for. |
-| `@anvil/deferral` | `tool_search` and `tool_call`, which keep a large tool catalog out of the request, plus provider-legal tool names. |
-| `@anvil/memory` | Project and user instructions, plus the `remember` tool and its notes file. |
-| `@anvil/skills` | Skill discovery, the system-prompt catalog, and the `skill` tool. |
-| `@anvil/subagents` | The subagent profiles a project defines: their front matter, their instructions, and the directory they live in. |
-| `@anvil/todo` | The `todo_write` tool, how a checklist is rendered, and the list a resumed session picks back up. |
-| `@anvil/ask` | The `ask_user` tool, how a question is rendered, and how an answer is read back. |
-| `@anvil/schedule` | The runs a project schedules: the schedule file, when an entry is due, and what it already started. |
-| `@anvil/jobs` | The runs a workspace left to work on their own: one record and one log per job, the detached start, and the stop that takes a job's children with it. |
-| `@anvil/codemode` | The `code` tool: a program that calls the run's tools from a worker thread. |
-| `@anvil/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |
-| `@anvil/worktrees` | Git worktrees on `anvil/*` branches: create, list, merge, remove. |
-| `@anvil/policy` | Permission modes, tool-effect classification, the approval gate, and the rules that sit on top of a mode. |
-| `@anvil/sandbox` | The opt-in OS boundary for a shell command: Seatbelt and bubblewrap plans, the policy that says what may be written, and the probe that proves a sandbox starts. |
-| `@anvil/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
-| `@anvil/web` | `web_fetch` and `web_search`: the host rules a fetch obeys, the reader that turns HTML into text, and the search backends a project may name. |
-| `@anvil/config` | `.anvil/config.json` loading and validation, project scaffolding, the doctor checks, and the workspace's own slash commands. |
-| `@anvil/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, tools, resources and prompts, and server configuration. |
-| `@anvil/lsp` | Language servers on stdio: the `lsp` configuration, the client that opens one document and waits for what the server publishes, the pool that starts a server when a file needs it, the `lsp_diagnostics` tool, and the handshake probe `anvil lsp` prints. |
-| `@anvil/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, the registry of presets with the handshake check, the `agents` configuration, and the one program starter that also runs `.cmd` shims on Windows. |
-| `@anvil/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
-| `@anvil/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
-| `@anvil/server` | Composition root for one run: model, tools, session, persistence. |
-| `@anvil/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
-| `@anvil/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil demo`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil todos`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil lsp`, `anvil acp`, `anvil agents`, `anvil route`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
+| `@anvil-agent/protocol` | Shared domain types: session entries, domain events, routing decisions, the gate. |
+| `@anvil-agent/schema` | JSON Schema builders and validation. |
+| `@anvil-agent/llm` | Canonical request/response/stream shapes, wire translators for the four client protocols (Anthropic Messages, OpenAI Chat Completions, OpenAI Responses, Gemini `generateContent`), Bedrock Converse, Cohere Chat v2 and Mistral's chat dialect, the adapter registry, provider presets, the price catalog, SSE, the AWS event stream reader, bounded retries, and the stream functions the kernel calls. |
+| `@anvil-agent/agent-core` | The agent loop, tool execution, and event stream. |
+| `@anvil-agent/tools` | Workspace tools: `read`, `write`, `edit`, `bash`, `glob`, `grep`, each of them able to go through a host that owns the files and the shell, plus the pictures `read` returns and `--image` sends. |
+| `@anvil-agent/session` | The session tree, its JSONL file, the event log, session listing, session search, the Markdown and JSON exports, session import, and the read-only session tools. |
+| `@anvil-agent/checkpoints` | A copy of every file a write or an edit is about to change, and the undo that puts it back. |
+| `@anvil-agent/compaction` | When a transcript has to shrink, where to cut it, and the handoff note the summarizer is asked for. |
+| `@anvil-agent/deferral` | `tool_search` and `tool_call`, which keep a large tool catalog out of the request, plus provider-legal tool names. |
+| `@anvil-agent/memory` | Project and user instructions, plus the `remember` tool and its notes file. |
+| `@anvil-agent/skills` | Skill discovery, the system-prompt catalog, and the `skill` tool. |
+| `@anvil-agent/subagents` | The subagent profiles a project defines: their front matter, their instructions, and the directory they live in. |
+| `@anvil-agent/todo` | The `todo_write` tool, how a checklist is rendered, and the list a resumed session picks back up. |
+| `@anvil-agent/ask` | The `ask_user` tool, how a question is rendered, and how an answer is read back. |
+| `@anvil-agent/schedule` | The runs a project schedules: the schedule file, when an entry is due, and what it already started. |
+| `@anvil-agent/jobs` | The runs a workspace left to work on their own: one record and one log per job, the detached start, and the stop that takes a job's children with it. |
+| `@anvil-agent/codemode` | The `code` tool: a program that calls the run's tools from a worker thread. |
+| `@anvil-agent/extensions` | Extension discovery, tool and prompt assembly, and the `onEvent` hook. |
+| `@anvil-agent/worktrees` | Git worktrees on `anvil/*` branches: create, list, merge, remove. |
+| `@anvil-agent/policy` | Permission modes, tool-effect classification, the approval gate, and the rules that sit on top of a mode. |
+| `@anvil-agent/sandbox` | The opt-in OS boundary for a shell command: Seatbelt and bubblewrap plans, the policy that says what may be written, and the probe that proves a sandbox starts. |
+| `@anvil-agent/hooks` | Lifecycle hooks: which of them run for an event, how one is spawned, and what it reports. |
+| `@anvil-agent/web` | `web_fetch` and `web_search`: the host rules a fetch obeys, the reader that turns HTML into text, and the search backends a project may name. |
+| `@anvil-agent/config` | `.anvil/config.json` loading and validation, project scaffolding, the doctor checks, and the workspace's own slash commands. |
+| `@anvil-agent/mcp` | MCP client and server: stdio and Streamable HTTP, JSON-RPC, tools, resources and prompts, and server configuration. |
+| `@anvil-agent/lsp` | Language servers on stdio: the `lsp` configuration, the client that opens one document and waits for what the server publishes, the pool that starts a server when a file needs it, the `lsp_diagnostics` tool, and the handshake probe `anvil lsp` prints. |
+| `@anvil-agent/acp-client` | The newline-delimited JSON-RPC transport both sides of ACP share, the client that drives an outside agent, the registry of presets with the handshake check, the `agents` configuration, and the one program starter that also runs `.cmd` shims on Windows. |
+| `@anvil-agent/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
+| `@anvil-agent/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
+| `@anvil-agent/server` | Composition root for one run: model, tools, session, persistence. |
+| `@anvil-agent/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
+| `@anvil-agent/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil demo`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil todos`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil lsp`, `anvil acp`, `anvil agents`, `anvil route`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |
 
 ## Build and publish
 

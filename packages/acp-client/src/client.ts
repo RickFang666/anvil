@@ -7,7 +7,7 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
-import type { Approver, PermissionMode, PolicyRule, ToolEffect } from "@anvil/policy";
+import type { Approver, PermissionMode, PolicyRule, ToolEffect } from "@anvil-agent/policy";
 import type { OutsideAgentConfig } from "./agents.ts";
 import {
 	ACP_PROTOCOL_VERSION,

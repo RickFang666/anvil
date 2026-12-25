@@ -6,9 +6,9 @@
  */
 
 import { Worker } from "node:worker_threads";
-import type { AgentTool } from "@anvil/agent-core";
-import { int, obj, opt, str } from "@anvil/schema";
-import { errorMessage, errorResult, textResult, truncateTail } from "@anvil/tools";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { int, obj, opt, str } from "@anvil-agent/schema";
+import { errorMessage, errorResult, textResult, truncateTail } from "@anvil-agent/tools";
 
 const WORKER_URL = new URL("./worker.mjs", import.meta.url);
 const DEFAULT_TIMEOUT_MS = 30_000;

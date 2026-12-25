@@ -2,11 +2,11 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { AgentTool } from "@anvil/agent-core";
-import type { AssistantMessage, Message, Usage } from "@anvil/llm";
-import { createMcpServer } from "@anvil/mcp";
-import { applyPolicy, createPolicy } from "@anvil/policy";
-import { createSessionTools, Session } from "@anvil/session";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import type { AssistantMessage, Message, Usage } from "@anvil-agent/llm";
+import { createMcpServer } from "@anvil-agent/mcp";
+import { applyPolicy, createPolicy } from "@anvil-agent/policy";
+import { createSessionTools, Session } from "@anvil-agent/session";
 
 function usage(): Usage {
 	return {

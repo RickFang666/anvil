@@ -6,8 +6,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, GatewayState, type GatewayAccount } from "@anvil/gateway";
-import { cancelJob, listJobs, startJob } from "@anvil/jobs";
+import { createGatewayHandler, GatewayState, type GatewayAccount } from "@anvil-agent/gateway";
+import { cancelJob, listJobs, startJob } from "@anvil-agent/jobs";
 import {
 	addScheduleEntry,
 	isDue,
@@ -22,7 +22,7 @@ import {
 	scheduleStateFile,
 	writeSchedule,
 	type ScheduleEntry,
-} from "@anvil/schedule";
+} from "@anvil-agent/schedule";
 
 const root = process.cwd();
 const servers: Server[] = [];

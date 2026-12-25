@@ -5,10 +5,10 @@
  * `anvil search` and `anvil export` can read like any other run.
  */
 
-import type { OutsidePermission, OutsidePromptResult, OutsideToolCall } from "@anvil/acp-client";
-import type { AssistantMessage, StopReason } from "@anvil/llm";
-import type { PermissionMode } from "@anvil/policy";
-import { Session } from "@anvil/session";
+import type { OutsidePermission, OutsidePromptResult, OutsideToolCall } from "@anvil-agent/acp-client";
+import type { AssistantMessage, StopReason } from "@anvil-agent/llm";
+import type { PermissionMode } from "@anvil-agent/policy";
+import { Session } from "@anvil-agent/session";
 
 /** The ACP stop reasons Anvil's transcripts know; anything else is recorded as a finished turn. */
 const STOP_REASONS: Record<string, StopReason> = {

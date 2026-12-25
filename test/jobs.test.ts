@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, GatewayState, type GatewayAccount } from "@anvil/gateway";
+import { createGatewayHandler, GatewayState, type GatewayAccount } from "@anvil-agent/gateway";
 import {
 	cancelJob,
 	finishJob,
@@ -20,7 +20,7 @@ import {
 	startJob,
 	viewOf,
 	type JobRecord,
-} from "@anvil/jobs";
+} from "@anvil-agent/jobs";
 
 const root = process.cwd();
 

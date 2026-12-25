@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/todo",
+	"name": "@anvil-agent/todo",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,10 +10,10 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/agent-core": "workspace:*",
-		"@anvil/llm": "workspace:*",
-		"@anvil/schema": "workspace:*",
-		"@anvil/tools": "workspace:*"
+		"@anvil-agent/agent-core": "workspace:*",
+		"@anvil-agent/llm": "workspace:*",
+		"@anvil-agent/schema": "workspace:*",
+		"@anvil-agent/tools": "workspace:*"
 	},
 	"files": [
 		"dist"

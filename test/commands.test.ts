@@ -6,9 +6,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { chat } from "@anvil/cli";
-import { commandsDir, loadCommands, parseCommand, renderCommand, type PromptCommand } from "@anvil/config";
-import { createGatewayHandler, GatewayState, type GatewayAccount } from "@anvil/gateway";
+import { chat } from "@anvil-agent/cli";
+import { commandsDir, loadCommands, parseCommand, renderCommand, type PromptCommand } from "@anvil-agent/config";
+import { createGatewayHandler, GatewayState, type GatewayAccount } from "@anvil-agent/gateway";
 
 async function workspace(files: Record<string, string>): Promise<string> {
 	const cwd = await mkdtemp(join(tmpdir(), "anvil-commands-"));

@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/ui",
+	"name": "@anvil-agent/ui",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,12 +10,12 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/agent-core": "workspace:*",
-		"@anvil/llm": "workspace:*",
-		"@anvil/policy": "workspace:*",
-		"@anvil/protocol": "workspace:*",
-		"@anvil/server": "workspace:*",
-		"@anvil/session": "workspace:*"
+		"@anvil-agent/agent-core": "workspace:*",
+		"@anvil-agent/llm": "workspace:*",
+		"@anvil-agent/policy": "workspace:*",
+		"@anvil-agent/protocol": "workspace:*",
+		"@anvil-agent/server": "workspace:*",
+		"@anvil-agent/session": "workspace:*"
 	},
 	"files": [
 		"dist"

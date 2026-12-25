@@ -1,7 +1,7 @@
-import type { AgentTool } from "@anvil/agent-core";
-import type { Message } from "@anvil/llm";
-import { arr, obj, oneOf, str } from "@anvil/schema";
-import { errorResult, textResult } from "@anvil/tools";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import type { Message } from "@anvil-agent/llm";
+import { arr, obj, oneOf, str } from "@anvil-agent/schema";
+import { errorResult, textResult } from "@anvil-agent/tools";
 
 export const TODO_TOOL = "todo_write";
 

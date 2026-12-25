@@ -1,6 +1,6 @@
 /** A server's tools as kernel tools. */
 
-import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
+import type { AgentTool, AgentToolResult } from "@anvil-agent/agent-core";
 import type { McpClient } from "./client.ts";
 import type { McpContentBlock } from "./protocol.ts";
 

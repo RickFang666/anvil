@@ -4,8 +4,8 @@
  * server's memory and closed again.
  */
 
-import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
-import { obj, opt, str } from "@anvil/schema";
+import type { AgentTool, AgentToolResult } from "@anvil-agent/agent-core";
+import { obj, opt, str } from "@anvil-agent/schema";
 import type { LspDiagnosticsResult, LspPool } from "./pool.ts";
 import type { LspDiagnostic } from "./protocol.ts";
 import { diagnosticLine, tally } from "./render.ts";

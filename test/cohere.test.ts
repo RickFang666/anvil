@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, GatewayState } from "@anvil/gateway";
+import { createGatewayHandler, GatewayState } from "@anvil-agent/gateway";
 import {
 	cohereUrl,
 	collectCanonicalResponse,
@@ -12,7 +12,7 @@ import {
 	type CanonicalProviderOptions,
 	type CanonicalRequest,
 	type CanonicalStreamEvent,
-} from "@anvil/llm";
+} from "@anvil-agent/llm";
 
 const MODEL = "command-a-plus-05-2026";
 

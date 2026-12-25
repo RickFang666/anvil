@@ -1,7 +1,7 @@
 /** The event log that sits next to a session file: one domain event per line, in emission order. */
 
 import { readFile } from "node:fs/promises";
-import type { DomainEvent } from "@anvil/protocol";
+import type { DomainEvent } from "@anvil-agent/protocol";
 import { SessionError, eventFileFor } from "./session.ts";
 
 export { eventFileFor };

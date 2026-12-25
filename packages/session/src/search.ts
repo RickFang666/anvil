@@ -3,8 +3,8 @@
  * included, and each hit comes back with the entry it is in and a one-line snippet around it.
  */
 
-import type { ImageContent, Message, TextContent } from "@anvil/llm";
-import type { SessionEntry, SessionMetaPayload, SummaryPayload } from "@anvil/protocol";
+import type { ImageContent, Message, TextContent } from "@anvil-agent/llm";
+import type { SessionEntry, SessionMetaPayload, SummaryPayload } from "@anvil-agent/protocol";
 import { listSessions } from "./listing.ts";
 import { Session } from "./session.ts";
 

@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
-import type { AgentTool } from "@anvil/agent-core";
-import { bool, int, obj, opt, str } from "@anvil/schema";
+import type { AgentTool } from "@anvil-agent/agent-core";
+import { bool, int, obj, opt, str } from "@anvil-agent/schema";
 import { createGlobMatcher } from "./glob.ts";
 import { errorMessage, errorResult, textResult } from "./result.ts";
 import { truncateLine } from "./vendor/truncate.ts";

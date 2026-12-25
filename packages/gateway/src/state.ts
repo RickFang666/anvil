@@ -10,7 +10,7 @@ import {
 	MAX_GATE_TEST_OUTPUT_BYTES,
 	type ModelRef,
 	type ModelSwitchGate,
-} from "@anvil/protocol";
+} from "@anvil-agent/protocol";
 import { UsageLedger } from "./usage.ts";
 
 /** Cut text to a byte budget without splitting a UTF-8 sequence. */

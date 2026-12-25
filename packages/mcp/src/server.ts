@@ -1,12 +1,12 @@
 /**
  * Anvil as an MCP server: the run's own tools, exposed over JSON-RPC so another agent can call
  * them. Tools are executed as they are, so the caller decides what the server may do — gate the
- * tools with `@anvil/policy` before handing them over.
+ * tools with `@anvil-agent/policy` before handing them over.
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Readable, Writable } from "node:stream";
-import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
+import type { AgentTool, AgentToolResult } from "@anvil-agent/agent-core";
 import {
 	errorText,
 	failure,

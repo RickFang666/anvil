@@ -6,7 +6,7 @@
 
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { isUpstreamProtocol } from "@anvil/llm";
+import { isUpstreamProtocol } from "@anvil-agent/llm";
 import { UsageLedger, type UsageRecord } from "./usage.ts";
 
 export interface UsageFileOptions {

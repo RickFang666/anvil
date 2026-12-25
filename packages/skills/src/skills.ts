@@ -6,7 +6,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { findProjectRoot } from "@anvil/memory";
+import { findProjectRoot } from "@anvil-agent/memory";
 
 const DEFAULT_MAX_BODY_BYTES = 64 * 1024;
 

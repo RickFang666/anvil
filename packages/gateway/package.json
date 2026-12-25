@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/gateway",
+	"name": "@anvil-agent/gateway",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,8 +10,8 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/llm": "workspace:*",
-		"@anvil/protocol": "workspace:*"
+		"@anvil-agent/llm": "workspace:*",
+		"@anvil-agent/protocol": "workspace:*"
 	},
 	"files": [
 		"dist"

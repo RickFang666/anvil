@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { DomainEvent, SessionEntry, SessionMetaPayload } from "@anvil/protocol";
+import type { DomainEvent, SessionEntry, SessionMetaPayload } from "@anvil-agent/protocol";
 import { eventFileFor, parseEntry, Session, SessionError } from "./session.ts";
 
 /** What `anvil export --format json` writes; any object with these fields imports as well. */

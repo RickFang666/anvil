@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/tools",
+	"name": "@anvil-agent/tools",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,10 +10,10 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/agent-core": "workspace:*",
-		"@anvil/llm": "workspace:*",
-		"@anvil/sandbox": "workspace:*",
-		"@anvil/schema": "workspace:*",
+		"@anvil-agent/agent-core": "workspace:*",
+		"@anvil-agent/llm": "workspace:*",
+		"@anvil-agent/sandbox": "workspace:*",
+		"@anvil-agent/schema": "workspace:*",
 		"diff": "8.0.4"
 	},
 	"devDependencies": {

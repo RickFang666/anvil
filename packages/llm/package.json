@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/llm",
+	"name": "@anvil-agent/llm",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,7 +10,7 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/schema": "workspace:*",
+		"@anvil-agent/schema": "workspace:*",
 		"partial-json": "0.1.7"
 	},
 	"files": [

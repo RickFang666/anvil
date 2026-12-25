@@ -5,7 +5,7 @@
  */
 
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { spawnProgram } from "@anvil/acp-client";
+import { spawnProgram } from "@anvil-agent/acp-client";
 import {
 	errorText,
 	isResponse,

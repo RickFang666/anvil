@@ -6,9 +6,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { createOrchestrationTools, runPrompt } from "@anvil/server";
-import { branchExists, listWorktrees } from "@anvil/worktrees";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { createOrchestrationTools, runPrompt } from "@anvil-agent/server";
+import { branchExists, listWorktrees } from "@anvil-agent/worktrees";
 
 const servers: Server[] = [];
 

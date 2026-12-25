@@ -13,8 +13,8 @@ import {
 	probeOutsideAgent,
 	signInToOutsideAgent,
 	spawnProgram,
-} from "@anvil/acp-client";
-import { loadConfig, setOutsideAgent } from "@anvil/config";
+} from "@anvil-agent/acp-client";
+import { loadConfig, setOutsideAgent } from "@anvil-agent/config";
 
 const AGENT = fileURLToPath(new URL("../fixtures/fake-acp-agent.mjs", import.meta.url));
 

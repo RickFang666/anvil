@@ -3,8 +3,8 @@
  * what one of them said, and where something was discussed. Every tool here only reads.
  */
 
-import type { AgentTool, AgentToolResult } from "@anvil/agent-core";
-import { bool, int, obj, opt, str } from "@anvil/schema";
+import type { AgentTool, AgentToolResult } from "@anvil-agent/agent-core";
+import { bool, int, obj, opt, str } from "@anvil-agent/schema";
 import { loadExport, renderJson, renderMarkdown } from "./export.ts";
 import { listSessions, resolveSessionFile, type SessionSummary } from "./listing.ts";
 import { searchSessions, type SessionMatch } from "./search.ts";

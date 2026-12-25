@@ -7,7 +7,7 @@
 
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { isAbsolute, resolve } from "node:path";
-import type { Approver, PermissionMode, PolicyRule } from "@anvil/policy";
+import type { Approver, PermissionMode, PolicyRule } from "@anvil-agent/policy";
 import type { OutsidePermission } from "./client.ts";
 import { AcpError, errorText, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND } from "./connection.ts";
 import { decide } from "./permissions.ts";

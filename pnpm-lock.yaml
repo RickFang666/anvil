@@ -175,97 +175,97 @@ importers:
 
   .:
     devDependencies:
-      '@anvil/acp':
+      '@anvil-agent/acp':
         specifier: workspace:*
         version: link:packages/acp
-      '@anvil/acp-client':
+      '@anvil-agent/acp-client':
         specifier: workspace:*
         version: link:packages/acp-client
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:packages/agent-core
-      '@anvil/ask':
+      '@anvil-agent/ask':
         specifier: workspace:*
         version: link:packages/ask
-      '@anvil/checkpoints':
+      '@anvil-agent/checkpoints':
         specifier: workspace:*
         version: link:packages/checkpoints
-      '@anvil/cli':
+      '@anvil-agent/cli':
         specifier: workspace:*
         version: link:apps/cli
-      '@anvil/codemode':
+      '@anvil-agent/codemode':
         specifier: workspace:*
         version: link:packages/codemode
-      '@anvil/compaction':
+      '@anvil-agent/compaction':
         specifier: workspace:*
         version: link:packages/compaction
-      '@anvil/config':
+      '@anvil-agent/config':
         specifier: workspace:*
         version: link:packages/config
-      '@anvil/deferral':
+      '@anvil-agent/deferral':
         specifier: workspace:*
         version: link:packages/deferral
-      '@anvil/extensions':
+      '@anvil-agent/extensions':
         specifier: workspace:*
         version: link:packages/extensions
-      '@anvil/gateway':
+      '@anvil-agent/gateway':
         specifier: workspace:*
         version: link:packages/gateway
-      '@anvil/hooks':
+      '@anvil-agent/hooks':
         specifier: workspace:*
         version: link:packages/hooks
-      '@anvil/jobs':
+      '@anvil-agent/jobs':
         specifier: workspace:*
         version: link:packages/jobs
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:packages/llm
-      '@anvil/lsp':
+      '@anvil-agent/lsp':
         specifier: workspace:*
         version: link:packages/lsp
-      '@anvil/mcp':
+      '@anvil-agent/mcp':
         specifier: workspace:*
         version: link:packages/mcp
-      '@anvil/memory':
+      '@anvil-agent/memory':
         specifier: workspace:*
         version: link:packages/memory
-      '@anvil/policy':
+      '@anvil-agent/policy':
         specifier: workspace:*
         version: link:packages/policy
-      '@anvil/protocol':
+      '@anvil-agent/protocol':
         specifier: workspace:*
         version: link:packages/protocol
-      '@anvil/sandbox':
+      '@anvil-agent/sandbox':
         specifier: workspace:*
         version: link:packages/sandbox
-      '@anvil/schedule':
+      '@anvil-agent/schedule':
         specifier: workspace:*
         version: link:packages/schedule
-      '@anvil/server':
+      '@anvil-agent/server':
         specifier: workspace:*
         version: link:packages/server
-      '@anvil/session':
+      '@anvil-agent/session':
         specifier: workspace:*
         version: link:packages/session
-      '@anvil/skills':
+      '@anvil-agent/skills':
         specifier: workspace:*
         version: link:packages/skills
-      '@anvil/subagents':
+      '@anvil-agent/subagents':
         specifier: workspace:*
         version: link:packages/subagents
-      '@anvil/todo':
+      '@anvil-agent/todo':
         specifier: workspace:*
         version: link:packages/todo
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:packages/tools
-      '@anvil/ui':
+      '@anvil-agent/ui':
         specifier: workspace:*
         version: link:apps/ui
-      '@anvil/web':
+      '@anvil-agent/web':
         specifier: workspace:*
         version: link:packages/web
-      '@anvil/worktrees':
+      '@anvil-agent/worktrees':
         specifier: workspace:*
         version: link:packages/worktrees
       '@types/node':
@@ -283,148 +283,148 @@ importers:
 
   apps/cli:
     dependencies:
-      '@anvil/acp':
+      '@anvil-agent/acp':
         specifier: workspace:*
         version: link:../../packages/acp
-      '@anvil/acp-client':
+      '@anvil-agent/acp-client':
         specifier: workspace:*
         version: link:../../packages/acp-client
-      '@anvil/ask':
+      '@anvil-agent/ask':
         specifier: workspace:*
         version: link:../../packages/ask
-      '@anvil/checkpoints':
+      '@anvil-agent/checkpoints':
         specifier: workspace:*
         version: link:../../packages/checkpoints
-      '@anvil/config':
+      '@anvil-agent/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@anvil/gateway':
+      '@anvil-agent/gateway':
         specifier: workspace:*
         version: link:../../packages/gateway
-      '@anvil/jobs':
+      '@anvil-agent/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../../packages/llm
-      '@anvil/lsp':
+      '@anvil-agent/lsp':
         specifier: workspace:*
         version: link:../../packages/lsp
-      '@anvil/mcp':
+      '@anvil-agent/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
-      '@anvil/policy':
+      '@anvil-agent/policy':
         specifier: workspace:*
         version: link:../../packages/policy
-      '@anvil/protocol':
+      '@anvil-agent/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@anvil/sandbox':
+      '@anvil-agent/sandbox':
         specifier: workspace:*
         version: link:../../packages/sandbox
-      '@anvil/schedule':
+      '@anvil-agent/schedule':
         specifier: workspace:*
         version: link:../../packages/schedule
-      '@anvil/server':
+      '@anvil-agent/server':
         specifier: workspace:*
         version: link:../../packages/server
-      '@anvil/session':
+      '@anvil-agent/session':
         specifier: workspace:*
         version: link:../../packages/session
-      '@anvil/subagents':
+      '@anvil-agent/subagents':
         specifier: workspace:*
         version: link:../../packages/subagents
-      '@anvil/todo':
+      '@anvil-agent/todo':
         specifier: workspace:*
         version: link:../../packages/todo
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../../packages/tools
-      '@anvil/ui':
+      '@anvil-agent/ui':
         specifier: workspace:*
         version: link:../ui
 
   apps/ui:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../../packages/agent-core
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../../packages/llm
-      '@anvil/policy':
+      '@anvil-agent/policy':
         specifier: workspace:*
         version: link:../../packages/policy
-      '@anvil/protocol':
+      '@anvil-agent/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@anvil/server':
+      '@anvil-agent/server':
         specifier: workspace:*
         version: link:../../packages/server
-      '@anvil/session':
+      '@anvil-agent/session':
         specifier: workspace:*
         version: link:../../packages/session
 
   packages/acp:
     dependencies:
-      '@anvil/acp-client':
+      '@anvil-agent/acp-client':
         specifier: workspace:*
         version: link:../acp-client
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../llm
-      '@anvil/mcp':
+      '@anvil-agent/mcp':
         specifier: workspace:*
         version: link:../mcp
-      '@anvil/policy':
+      '@anvil-agent/policy':
         specifier: workspace:*
         version: link:../policy
-      '@anvil/server':
+      '@anvil-agent/server':
         specifier: workspace:*
         version: link:../server
-      '@anvil/session':
+      '@anvil-agent/session':
         specifier: workspace:*
         version: link:../session
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../tools
 
   packages/acp-client:
     dependencies:
-      '@anvil/policy':
+      '@anvil-agent/policy':
         specifier: workspace:*
         version: link:../policy
 
   packages/agent-core:
     dependencies:
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../llm
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
 
   packages/ask:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../tools
 
   packages/checkpoints:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../tools
       diff:
@@ -437,82 +437,82 @@ importers:
 
   packages/codemode:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../tools
 
   packages/compaction:
     dependencies:
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../llm
 
   packages/config:
     dependencies:
-      '@anvil/acp-client':
+      '@anvil-agent/acp-client':
         specifier: workspace:*
         version: link:../acp-client
-      '@anvil/hooks':
+      '@anvil-agent/hooks':
         specifier: workspace:*
         version: link:../hooks
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../llm
-      '@anvil/lsp':
+      '@anvil-agent/lsp':
         specifier: workspace:*
         version: link:../lsp
-      '@anvil/mcp':
+      '@anvil-agent/mcp':
         specifier: workspace:*
         version: link:../mcp
-      '@anvil/policy':
+      '@anvil-agent/policy':
         specifier: workspace:*
         version: link:../policy
-      '@anvil/sandbox':
+      '@anvil-agent/sandbox':
         specifier: workspace:*
         version: link:../sandbox
-      '@anvil/web':
+      '@anvil-agent/web':
         specifier: workspace:*
         version: link:../web
 
   packages/deferral:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../llm
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../tools
 
   packages/extensions:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/memory':
+      '@anvil-agent/memory':
         specifier: workspace:*
         version: link:../memory
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../tools
 
   packages/gateway:
     dependencies:
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../llm
-      '@anvil/protocol':
+      '@anvil-agent/protocol':
         specifier: workspace:*
         version: link:../protocol
 
@@ -522,7 +522,7 @@ importers:
 
   packages/llm:
     dependencies:
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
       partial-json:
@@ -531,43 +531,43 @@ importers:
 
   packages/lsp:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
 
   packages/mcp:
     dependencies:
-      '@anvil/acp-client':
+      '@anvil-agent/acp-client':
         specifier: workspace:*
         version: link:../acp-client
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
 
   packages/memory:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../tools
 
   packages/policy:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../tools
 
@@ -577,7 +577,7 @@ importers:
 
   packages/schedule:
     dependencies:
-      '@anvil/policy':
+      '@anvil-agent/policy':
         specifier: workspace:*
         version: link:../policy
 
@@ -585,109 +585,109 @@ importers:
 
   packages/server:
     dependencies:
-      '@anvil/acp-client':
+      '@anvil-agent/acp-client':
         specifier: workspace:*
         version: link:../acp-client
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/ask':
+      '@anvil-agent/ask':
         specifier: workspace:*
         version: link:../ask
-      '@anvil/checkpoints':
+      '@anvil-agent/checkpoints':
         specifier: workspace:*
         version: link:../checkpoints
-      '@anvil/codemode':
+      '@anvil-agent/codemode':
         specifier: workspace:*
         version: link:../codemode
-      '@anvil/compaction':
+      '@anvil-agent/compaction':
         specifier: workspace:*
         version: link:../compaction
-      '@anvil/deferral':
+      '@anvil-agent/deferral':
         specifier: workspace:*
         version: link:../deferral
-      '@anvil/extensions':
+      '@anvil-agent/extensions':
         specifier: workspace:*
         version: link:../extensions
-      '@anvil/gateway':
+      '@anvil-agent/gateway':
         specifier: workspace:*
         version: link:../gateway
-      '@anvil/hooks':
+      '@anvil-agent/hooks':
         specifier: workspace:*
         version: link:../hooks
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../llm
-      '@anvil/lsp':
+      '@anvil-agent/lsp':
         specifier: workspace:*
         version: link:../lsp
-      '@anvil/mcp':
+      '@anvil-agent/mcp':
         specifier: workspace:*
         version: link:../mcp
-      '@anvil/memory':
+      '@anvil-agent/memory':
         specifier: workspace:*
         version: link:../memory
-      '@anvil/policy':
+      '@anvil-agent/policy':
         specifier: workspace:*
         version: link:../policy
-      '@anvil/protocol':
+      '@anvil-agent/protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@anvil/sandbox':
+      '@anvil-agent/sandbox':
         specifier: workspace:*
         version: link:../sandbox
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
-      '@anvil/session':
+      '@anvil-agent/session':
         specifier: workspace:*
         version: link:../session
-      '@anvil/skills':
+      '@anvil-agent/skills':
         specifier: workspace:*
         version: link:../skills
-      '@anvil/subagents':
+      '@anvil-agent/subagents':
         specifier: workspace:*
         version: link:../subagents
-      '@anvil/todo':
+      '@anvil-agent/todo':
         specifier: workspace:*
         version: link:../todo
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../tools
-      '@anvil/web':
+      '@anvil-agent/web':
         specifier: workspace:*
         version: link:../web
-      '@anvil/worktrees':
+      '@anvil-agent/worktrees':
         specifier: workspace:*
         version: link:../worktrees
 
   packages/session:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../llm
-      '@anvil/protocol':
+      '@anvil-agent/protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
 
   packages/skills:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/memory':
+      '@anvil-agent/memory':
         specifier: workspace:*
         version: link:../memory
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../tools
 
@@ -695,31 +695,31 @@ importers:
 
   packages/todo:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../llm
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
-      '@anvil/tools':
+      '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../tools
 
   packages/tools:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/llm':
+      '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../llm
-      '@anvil/sandbox':
+      '@anvil-agent/sandbox':
         specifier: workspace:*
         version: link:../sandbox
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
       diff:
@@ -732,10 +732,10 @@ importers:
 
   packages/web:
     dependencies:
-      '@anvil/agent-core':
+      '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../agent-core
-      '@anvil/schema':
+      '@anvil-agent/schema':
         specifier: workspace:*
         version: link:../schema
 

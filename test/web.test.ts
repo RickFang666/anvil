@@ -4,11 +4,11 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AgentToolResult } from "@anvil/agent-core";
-import { parseConfig } from "@anvil/config";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { createPolicy } from "@anvil/policy";
-import { runPrompt } from "@anvil/server";
+import type { AgentToolResult } from "@anvil-agent/agent-core";
+import { parseConfig } from "@anvil-agent/config";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { createPolicy } from "@anvil-agent/policy";
+import { runPrompt } from "@anvil-agent/server";
 import {
 	createWebTools,
 	fetchPage,
@@ -18,7 +18,7 @@ import {
 	parseWebConfig,
 	searchWeb,
 	WebError,
-} from "@anvil/web";
+} from "@anvil-agent/web";
 
 const servers: Server[] = [];
 

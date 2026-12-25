@@ -4,11 +4,11 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseConfig } from "@anvil/config";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { firstDenial, parseHookConfigs, runHooks, selectHooks, type HookConfig } from "@anvil/hooks";
-import type { DomainEvent } from "@anvil/protocol";
-import { runPrompt } from "@anvil/server";
+import { parseConfig } from "@anvil-agent/config";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { firstDenial, parseHookConfigs, runHooks, selectHooks, type HookConfig } from "@anvil-agent/hooks";
+import type { DomainEvent } from "@anvil-agent/protocol";
+import { runPrompt } from "@anvil-agent/server";
 
 const servers: Server[] = [];
 

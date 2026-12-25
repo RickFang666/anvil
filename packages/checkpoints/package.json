@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/checkpoints",
+	"name": "@anvil-agent/checkpoints",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,8 +10,8 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/agent-core": "workspace:*",
-		"@anvil/tools": "workspace:*",
+		"@anvil-agent/agent-core": "workspace:*",
+		"@anvil-agent/tools": "workspace:*",
 		"diff": "8.0.4"
 	},
 	"devDependencies": {

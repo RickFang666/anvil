@@ -4,11 +4,11 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CHECKPOINTED_TOOLS, checkpointDir, createCheckpointStore, withCheckpoints } from "@anvil/checkpoints";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil/gateway";
-import { applyPolicy, createPolicy } from "@anvil/policy";
-import { runPrompt } from "@anvil/server";
-import { createReadTool, createWorkspace, createWriteTool } from "@anvil/tools";
+import { CHECKPOINTED_TOOLS, checkpointDir, createCheckpointStore, withCheckpoints } from "@anvil-agent/checkpoints";
+import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { applyPolicy, createPolicy } from "@anvil-agent/policy";
+import { runPrompt } from "@anvil-agent/server";
+import { createReadTool, createWorkspace, createWriteTool } from "@anvil-agent/tools";
 
 const servers: Server[] = [];
 

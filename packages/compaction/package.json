@@ -1,5 +1,5 @@
 {
-	"name": "@anvil/compaction",
+	"name": "@anvil-agent/compaction",
 	"version": "0.1.0",
 	"type": "module",
 	"license": "MIT",
@@ -10,7 +10,7 @@
 		}
 	},
 	"dependencies": {
-		"@anvil/llm": "workspace:*"
+		"@anvil-agent/llm": "workspace:*"
 	},
 	"files": [
 		"dist"

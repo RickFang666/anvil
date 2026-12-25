@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig } from "@anvil/config";
+import { ConfigError, parseConfig } from "@anvil-agent/config";
 import {
 	collectCanonicalResponse,
 	createStreamFn,
@@ -11,7 +11,7 @@ import {
 	type CanonicalRequest,
 	type CanonicalStreamEvent,
 	type Model,
-} from "@anvil/llm";
+} from "@anvil-agent/llm";
 
 const request: CanonicalRequest = { model: "m", messages: [], stream: false };
 
