@@ -57,7 +57,8 @@ A new capability is a new package under `packages/`, wired into `packages/server
 - No new runtime dependency without an issue first; the kernel stays small.
 - Tests are offline and deterministic: local HTTP servers and temporary directories, never a real
   provider and never the network.
-- Every behaviour change updates `README.md` and `README.zh-CN.md` together.
+- Every behaviour change updates `README.md` and `README.zh-CN.md` together, and the page under
+  `docs/` that describes it.
 
 ## Commits and pull requests
 
@@ -65,6 +66,23 @@ A new capability is a new package under `packages/`, wired into `packages/server
 - Do not add generated-by or co-author trailers to commits.
 - Run `pnpm typecheck` and `pnpm test` before you push; CI runs both on Linux and Windows.
 - A pull request says what changed and why, and checks the boxes in the template.
+
+## Build and publish
+
+Every package develops against its TypeScript sources and publishes the JavaScript and the type
+declarations that `pnpm build` emits into its own `dist`:
+
+```bash
+pnpm build                                  # dist/src/*.js and *.d.ts per package, plus the files a package ships beside its code
+pnpm -r pack --pack-destination .tmp-pack   # one tarball per package, each with its dist and its manifest
+pnpm -r publish                             # the maintainer's step, with an npm account
+```
+
+The `publishConfig` of each manifest points `exports` and `bin` at `dist` and marks the package
+public, so a tarball carries the build and not the sources while the workspace keeps importing
+`src`. Each package is built against the declarations of the packages it depends on, so the build
+order follows the workspace dependencies. `test/packaging.test.ts` fails when a package is added
+without that manifest.
 
 ## Reporting bugs
 

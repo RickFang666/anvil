@@ -54,7 +54,7 @@ pnpm anvil run --cwd .tmp-dev --prompt "create hello.ts then read it back"   # �
 - 注释写“为什么”，不写“是什么”；重复代码的注释会在评审里被删掉。
 - 没有先开 issue 就不要新增运行时依赖，内核要保持小。
 - 测试必须离线且确定：用本地 HTTP 服务器与临时目录，绝不连真实 provider，绝不走网络。
-- 任何行为变化都要同时更新 `README.md` 与 `README.zh-CN.md`。
+- 任何行为变化都要同时更新 `README.md` 与 `README.zh-CN.md`，以及 `docs/` 下描述它的那一页。
 
 ## 提交与 PR
 
@@ -62,6 +62,21 @@ pnpm anvil run --cwd .tmp-dev --prompt "create hello.ts then read it back"   # �
 - 不要给 commit 加“由 AI 生成”或 co-author 之类的尾注。
 - 推送前跑 `pnpm typecheck` 与 `pnpm test`；CI 会在 Linux 与 Windows 上各跑一遍。
 - PR 说明改了什么、为什么改，并勾选模板里的检查项。
+
+## 构建与发布
+
+每个包在开发时都直接用 TypeScript 源码，发布时则用 `pnpm build` 输出的 JavaScript 与类型声明，
+它们落在各自的 `dist` 里：
+
+```bash
+pnpm build                                  # 每个包生成 dist/src/*.js 与 *.d.ts，以及随代码一起发布的文件
+pnpm -r pack --pack-destination .tmp-pack   # 每个包一个 tarball，里面是它的 dist 与清单
+pnpm -r publish                             # 维护者的步骤，需要 npm 账号
+```
+
+每个清单里的 `publishConfig` 把 `exports` 与 `bin` 指向 `dist` 并把包标成公开，所以 tarball 里装的是
+构建产物而不是源码，而工作区内部仍然导入 `src`。每个包都会对照它依赖的包的声明来做类型检查，所以
+构建顺序跟随工作区依赖。漏掉这份清单的新包会让 `test/packaging.test.ts` 失败。
 
 ## 反馈问题
 

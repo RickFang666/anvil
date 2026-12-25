@@ -215,7 +215,7 @@ The packages are on npm: all 32 build to `dist` and ship under `@anvil-agent/*`,
 `npm install -g @anvil-agent/cli` puts the `anvil` command on the path and the libraries can be
 depended on outside this repository. The scope is `anvil-agent` because the plain `anvil` name on
 npm belongs to someone else.
-[README.md](README.md) describes each of them.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes each of them.
 
 ## Next
 

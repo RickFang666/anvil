@@ -165,7 +165,7 @@ Gemini 客户端现在也可以直接对话网关：`POST /v1beta/models/<model>
 `npm install -g @anvil-agent/cli` 就能把 `anvil` 命令装到 PATH 上，各个库也可以脱离本仓库被依赖。
 scope 用 `anvil-agent`，是因为 npm 上不带 scope 的 `anvil` 已经是别人的。
 每一项的说明见
-[README.zh-CN.md](README.zh-CN.md)。
+[docs/ARCHITECTURE.zh-CN.md](docs/ARCHITECTURE.zh-CN.md)。
 
 ## 下一步
 
