@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question / 使用问题
+    url: https://github.com/RickFang666/anvil/discussions
+    about: Ask how to do something with Anvil. / 问一个使用上的问题。
+  - name: Security report / 安全问题
+    url: https://github.com/RickFang666/anvil/security/policy
+    about: Report a vulnerability privately, never in a public issue. / 私下报告安全漏洞，不要发公开 issue。

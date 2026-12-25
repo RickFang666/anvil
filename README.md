@@ -30,6 +30,8 @@ pnpm install
 pnpm anvil demo
 ```
 
+![anvil demo](docs/demo.svg)
+
 When you want a real provider: `anvil gateway --upstream <a provider's base url>` in one terminal,
 then `anvil chat` or `anvil ui` in another.
 
@@ -1040,7 +1042,9 @@ without that manifest.
 runs on every push and pull request; [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md) is the same page
 in Chinese. [ROADMAP.md](ROADMAP.md) lists what comes next, and
 [ROADMAP.zh-CN.md](ROADMAP.zh-CN.md) is the same page in Chinese. Issues and pull requests have
-templates under `.github`.
+templates under `.github`. [SECURITY.md](SECURITY.md) says how to report a vulnerability without
+making it public, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) is the short set of rules everyone
+who takes part agrees to; both have a Chinese version beside them.
 
 ## Attribution
 

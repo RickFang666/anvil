@@ -26,6 +26,8 @@ pnpm install
 pnpm anvil demo
 ```
 
+![anvil demo](docs/demo.svg)
+
 想接真实的服务商时：一个终端里 `anvil gateway --upstream <服务商的基础 URL>`，另一个终端里
 `anvil chat` 或 `anvil ui`。
 
@@ -891,6 +893,8 @@ pnpm -r publish                             # 维护者的步骤，需要 npm �
 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md) 覆盖环境搭建、包结构、代码约定，以及每次 push 与 PR 上
 CI 会跑什么；[CONTRIBUTING.md](CONTRIBUTING.md) 是同一页的英文版。[ROADMAP.zh-CN.md](ROADMAP.zh-CN.md)
 列出接下来要做什么，[ROADMAP.md](ROADMAP.md) 是同一页的英文版。issue 与 PR 模板在 `.github` 下。
+[SECURITY.zh-CN.md](SECURITY.zh-CN.md) 说明怎样私下报告安全漏洞，[CODE_OF_CONDUCT.zh-CN.md](CODE_OF_CONDUCT.zh-CN.md)
+是每位参与者都认同的几条简短规则，两份都有英文版。
 
 ## 署名
 
