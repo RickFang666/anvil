@@ -1,6 +1,6 @@
 /** Finding and summarising session files. */
 
-import { access, readdir } from "node:fs/promises";
+import { access, readdir, stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import type { ModelRef, SessionMetaPayload } from "@anvil/protocol";
 import { Session, SessionError } from "./session.ts";
@@ -18,7 +18,11 @@ export interface SessionSummary {
 	forkedFrom?: { sessionId: string; entryId: string | null };
 }
 
-/** Newest first. A file that does not parse is skipped: a broken session must not hide the rest. */
+/**
+ * Newest first. A file that does not parse is skipped: a broken session must not hide the rest.
+ * Two sessions written in the same millisecond tie on their newest entry, so the order falls back
+ * to when each file was last written and then to the id, which keeps it the same on every machine.
+ */
 export async function listSessions(dir: string): Promise<SessionSummary[]> {
 	let names: string[];
 	try {
@@ -28,7 +32,7 @@ export async function listSessions(dir: string): Promise<SessionSummary[]> {
 		throw error;
 	}
 
-	const summaries: SessionSummary[] = [];
+	const found: { summary: SessionSummary; writtenAt: number }[] = [];
 	for (const name of names) {
 		if (!name.endsWith(".jsonl") || name.endsWith(".events.jsonl")) continue;
 		const file = join(dir, name);
@@ -37,22 +41,32 @@ export async function listSessions(dir: string): Promise<SessionSummary[]> {
 			const meta = session.meta();
 			const root = session.entries[0]?.payload as SessionMetaPayload | undefined;
 			const last = session.entries.at(-1);
-			summaries.push({
-				id: session.id,
-				file,
-				...(meta.title === undefined ? {} : { title: meta.title }),
-				cwd: meta.cwd,
-				model: meta.model,
-				entries: session.entries.length,
-				messages: session.entries.filter((entry) => entry.kind === "message").length,
-				updatedAt: last?.timestamp ?? 0,
-				...(root?.forkedFrom === undefined ? {} : { forkedFrom: root.forkedFrom }),
+			found.push({
+				summary: {
+					id: session.id,
+					file,
+					...(meta.title === undefined ? {} : { title: meta.title }),
+					cwd: meta.cwd,
+					model: meta.model,
+					entries: session.entries.length,
+					messages: session.entries.filter((entry) => entry.kind === "message").length,
+					updatedAt: last?.timestamp ?? 0,
+					...(root?.forkedFrom === undefined ? {} : { forkedFrom: root.forkedFrom }),
+				},
+				writtenAt: (await stat(file)).mtimeMs,
 			});
 		} catch {
 			continue;
 		}
 	}
-	return summaries.sort((left, right) => right.updatedAt - left.updatedAt);
+	return found
+		.sort(
+			(left, right) =>
+				right.summary.updatedAt - left.summary.updatedAt ||
+				right.writtenAt - left.writtenAt ||
+				(left.summary.id < right.summary.id ? 1 : left.summary.id > right.summary.id ? -1 : 0),
+		)
+		.map((entry) => entry.summary);
 }
 
 /** Accepts a path to a session file or an id inside `dir`. */

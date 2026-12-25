@@ -127,6 +127,8 @@ describe("session search", () => {
 	it("searches a directory newest session first and stops at the limit", async () => {
 		const dir = await scratch();
 		const older = await sessionIn(dir, [user("shared phrase", 1)]);
+		// Written in the same millisecond, the two files tie and the order falls back to the file system's.
+		await new Promise((resolve) => setTimeout(resolve, 5));
 		const newer = await sessionIn(dir, [user("shared phrase", 2)]);
 
 		const matches = await searchSessions(dir, "shared phrase");
