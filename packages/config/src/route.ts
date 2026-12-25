@@ -19,6 +19,8 @@ export interface RoutePlan {
 	writes: RouteWrite[];
 	/** What the writes set, in the agent's own words. */
 	settings: string[];
+	/** What the agent reads from somewhere a route cannot write, and what the user has to know about it. */
+	notes?: string[];
 }
 
 export interface RoutableAgent {
@@ -45,6 +47,8 @@ export interface RouteResult {
 	files: { file: string; backup?: string; created: boolean }[];
 	/** What the writes set, in the agent's own words. */
 	settings: string[];
+	/** What the agent reads from somewhere a route cannot write, and what the user has to know about it. */
+	notes: string[];
 }
 
 export interface RestoreResult {
@@ -183,6 +187,70 @@ const codex: RoutableAgent = {
 	},
 };
 
+/** The variables Gemini CLI reads its endpoint and its key from; its settings file names neither. */
+const GEMINI_ENV_KEYS = ["GOOGLE_GEMINI_BASE_URL", "GEMINI_API_KEY"] as const;
+
+/** The lines of a .env file that assign none of the keys, so what was put there for other tools stays. */
+function withoutEnvKeys(text: string, keys: readonly string[]): string[] {
+	const assigned = new RegExp(`^\\s*(?:export\\s+)?(?:${keys.join("|")})\\s*=`);
+	return text.split(/\r?\n/).filter((line) => !assigned.test(line));
+}
+
+const gemini: RoutableAgent = {
+	name: "gemini",
+	title: "Gemini CLI",
+	files: (home) => [join(home, ".gemini", "settings.json"), join(home, ".gemini", ".env")],
+	async plan(home, url, model) {
+		const dir = join(home, ".gemini");
+		const settingsFile = join(dir, "settings.json");
+		const previous = await readIfThere(settingsFile);
+		let settings: Record<string, unknown> = {};
+		if (previous !== undefined && previous.trim() !== "") {
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(previous);
+			} catch (error) {
+				throw new ConfigError(`cannot route Gemini CLI: its settings are not JSON (${message(error)})`);
+			}
+			if (!isRecord(parsed)) throw new ConfigError("cannot route Gemini CLI: its settings are not a JSON object");
+			settings = parsed;
+		}
+		// Without an auth type Gemini CLI signs in with Google, or refuses with "Invalid auth method selected".
+		const security = isRecord(settings.security) ? { ...settings.security } : {};
+		const auth = isRecord(security.auth) ? { ...security.auth } : {};
+		auth.selectedType = "gemini-api-key";
+		security.auth = auth;
+		const modelSettings = isRecord(settings.model) ? { ...settings.model } : {};
+		modelSettings.name = model;
+
+		const envFile = join(dir, ".env");
+		const envBefore = await readIfThere(envFile);
+		const kept = envBefore === undefined ? [] : withoutEnvKeys(envBefore, GEMINI_ENV_KEYS);
+		while (kept.length > 0 && kept[kept.length - 1].trim() === "") kept.pop();
+		const env = [...kept, `GOOGLE_GEMINI_BASE_URL=${url}`, "GEMINI_API_KEY=anvil"].join("\n");
+
+		return {
+			writes: [
+				{
+					file: settingsFile,
+					text: `${JSON.stringify({ ...settings, security, model: modelSettings }, null, 2)}\n`,
+				},
+				{ file: envFile, text: `${env}\n` },
+			],
+			settings: [
+				"security.auth.selectedType = gemini-api-key",
+				`model.name = ${model}`,
+				`~/.gemini/.env: GOOGLE_GEMINI_BASE_URL = ${url}, GEMINI_API_KEY = anvil`,
+			],
+			notes: [
+				"Gemini CLI loads the first .env it finds from the folder it runs in upwards and only then ~/.gemini/.env, so a .env in your project is read instead of the one Anvil wrote",
+				"a variable already set in the shell is never overridden, and GOOGLE_API_KEY wins over GEMINI_API_KEY",
+				`if Gemini CLI still reaches Google, export GOOGLE_GEMINI_BASE_URL=${url} and GEMINI_API_KEY=anvil in the shell you start it from`,
+			],
+		};
+	},
+};
+
 /** The folder OpenCode reads its own configuration from: OPENCODE_CONFIG_DIR, else XDG_CONFIG_HOME, else ~/.config. */
 function openCodeDir(home: string): string {
 	const explicit = process.env.OPENCODE_CONFIG_DIR;
@@ -239,7 +307,7 @@ const opencode: RoutableAgent = {
 	},
 };
 
-export const ROUTABLE_AGENTS: readonly RoutableAgent[] = [claude, codex, opencode];
+export const ROUTABLE_AGENTS: readonly RoutableAgent[] = [claude, codex, gemini, opencode];
 
 export function routableAgent(name: string): RoutableAgent | undefined {
 	return ROUTABLE_AGENTS.find((agent) => agent.name === name);
@@ -278,7 +346,7 @@ export async function routeAgent(name: string, options: RouteOptions): Promise<R
 		}
 		await writeFile(write.file, write.text, "utf8");
 	}
-	return { files, settings: plan.settings };
+	return { files, settings: plan.settings, notes: plan.notes ?? [] };
 }
 
 /** Put back what a route wrote over, and take away the files it created. */

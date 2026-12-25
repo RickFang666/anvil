@@ -139,14 +139,20 @@ accounts, an installed agent pointed at it, and the ledger of what it spent.
   and gates a cross-provider switch under the model the target serves. A name no account serves is a
   `404`.
 - **An installed agent on Anvil's gateway** (`packages/config/src/route.ts`) — `anvil route
-  <claude|codex|opencode>` writes the settings that make an agent which is already installed talk to
-  Anvil's gateway instead of its own provider: Claude Code's `~/.claude/settings.json` gets
+  <claude|codex|gemini|opencode>` writes the settings that make an agent which is already installed talk
+  to Anvil's gateway instead of its own provider: Claude Code's `~/.claude/settings.json` gets
   `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and the model for every tier (Opus, Sonnet, Haiku and
   the subagent model), Codex's `~/.codex/config.toml` gets `model`, `model_provider = "anvil"` and
-  a `[model_providers.anvil]` table with `base_url` and `wire_api = "responses"`, and OpenCode's
+  a `[model_providers.anvil]` table with `base_url` and `wire_api = "responses"`, OpenCode's
   `opencode.json` — in `OPENCODE_CONFIG_DIR`, `XDG_CONFIG_HOME` or `~/.config` — gets
   `model = "anvil/<model>"` beside a `provider.anvil` entry whose `@ai-sdk/openai-compatible`
-  provider points at the gateway. Every other setting in the file is left as it was, the file it
+  provider points at the gateway, and Gemini CLI's `~/.gemini/settings.json` gets
+  `security.auth.selectedType = "gemini-api-key"` and `model.name`. Gemini CLI names its endpoint
+  nowhere in that file, so the route writes `~/.gemini/.env` as well — `GOOGLE_GEMINI_BASE_URL` and
+  `GEMINI_API_KEY`, beside whatever else the file holds — and prints what can still get in the way:
+  Gemini CLI loads the first `.env` it finds from the folder it runs in upwards before the one in the
+  home directory, and a variable already set in the shell, `GOOGLE_API_KEY` above all, is never
+  overridden. Every other setting in the file is left as it was, the file it
   replaced stays next to it as `<file>.anvil-backup`, and `anvil route <name> --restore` puts it
   back, or deletes the file again when the route had created it. Nothing is written unless a
   gateway answers `/health` and `/v1/models` at `--gateway <url>` (the project's `gatewayUrl`, else

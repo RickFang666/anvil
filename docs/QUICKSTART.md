@@ -107,15 +107,23 @@ output, never the transcript.
 ## 4. Let an installed agent run on the gateway
 
 ```bash
-pnpm anvil route claude --model <one of the models above>    # or codex, or opencode
+pnpm anvil route claude --model <one of the models above>    # or codex, gemini, or opencode
 pnpm anvil route claude --restore                             # put the settings back
 ```
 
 The command writes the settings that point Claude Code's `~/.claude/settings.json`, Codex's
-`~/.codex/config.toml` or OpenCode's `opencode.json` at the gateway, leaves every other setting in
+`~/.codex/config.toml`, OpenCode's `opencode.json` or Gemini CLI's `~/.gemini/settings.json` at the
+gateway, leaves every other setting in
 the file alone and keeps what it replaced as `<file>.anvil-backup`. Nothing is written unless a
 gateway answers `/health` and `/v1/models`, and a gateway that serves several models makes it
 refuse until `--model` names one.
+
+Gemini CLI reads its endpoint from the environment, so `route gemini` writes `~/.gemini/.env` as
+well and prints what can still get in the way: Gemini CLI loads the first `.env` it finds from the
+folder it runs in upwards before the one in your home directory, and a variable already set in the
+shell is never overridden — `GOOGLE_API_KEY` wins over `GEMINI_API_KEY`. If Gemini CLI still reaches
+Google, export `GOOGLE_GEMINI_BASE_URL=<the gateway>` and `GEMINI_API_KEY=anvil` in the shell you
+start it from.
 
 ## 5. See what it spent
 

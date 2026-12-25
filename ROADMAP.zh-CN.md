@@ -113,8 +113,9 @@ prompt；运行的 `result.todos` 带着最终清单，`todo.updated` 事件会�
 的会话；某个命令文件解析不了只会在 stderr 报告，服务端照常服务；`--no-sessions` 或 `--no-commands`
 可以不带那一侧——没有东西可提供的服务端不会声明对应的能力。客户端一侧会把服务器的模板和资源一起列出，
 这样一次运行可以自己把 `{占位符}` 填上。
-已经装好的 agent 现在可以走 Anvil 的网关：`anvil route <claude|codex|opencode>` 会写入让 Claude Code 的
-`~/.claude/settings.json`、Codex 的 `~/.codex/config.toml` 或 OpenCode 的 `opencode.json` 指向网关的
+已经装好的 agent 现在可以走 Anvil 的网关：`anvil route <claude|codex|gemini|opencode>` 会写入让 Claude Code 的
+`~/.claude/settings.json`、Codex 的 `~/.codex/config.toml`、OpenCode 的 `opencode.json` 或 Gemini CLI 的
+`~/.gemini/settings.json` 指向网关的
 设置，文件里其余设置原样保留，被替换掉的旧文件留作 `<file>.anvil-backup`，`anvil route <name>
 --restore` 再把它放回去——如果那个文件是路由新建的，就删掉它。网关没有应答 `/health` 与
 `/v1/models` 时什么都不写；网关提供多个模型时命令会拒绝，直到 `--model` 指明其中一个；
@@ -126,6 +127,13 @@ OpenCode 也加入了路由已经能指向网关的那两个 agent 之列：它�
 路由会直接拒绝——OpenCode 会把两者合并，而 Anvil 只改写其中一个。路由不得不新建的文件会记在
 `<file>.anvil-absent` 里，`--restore` 因此能再把它删掉；第二次路由会保留第一次做的备份，而不是用
 Anvil 自己写的内容覆盖它。
+Gemini CLI 也加入其中：它的 `~/.gemini/settings.json` 会拿到 `security.auth.selectedType =
+"gemini-api-key"`——没有这一项，Gemini CLI 会走 Google 登录，或者报 `Invalid auth method selected`——
+以及 `model.name`；`~/.gemini/.env` 则会在原有各行旁边拿到 `GOOGLE_GEMINI_BASE_URL` 与
+`GEMINI_API_KEY`，因为 Gemini CLI 的入口地址读的是环境变量，而不是它的设置文件。命令还会打印路由没法
+替它写下的部分：Gemini CLI 会从它运行的目录往上找 `.env`，加载找到的第一个，主目录里那份排在后面；
+shell 里已经设好的变量永远不会被覆盖，而 `GOOGLE_API_KEY` 优先于 `GEMINI_API_KEY`。两个文件都和其他
+文件一样备份、还原。
 钩子现在可以拒绝一次工具调用：`.anvil/config.json` 里带 `"gate": true` 的 `beforeTool` 钩子，只要以非零
 退出、起不来或超时，就否决这次调用。工具根本不会执行，模型会收到 `refused by a hook:` 加上钩子打印的
 内容（没打印就写它为什么没能正常退出），同时记一条 `hook.denied` 事件，运行继续；回答不了的闸门也算

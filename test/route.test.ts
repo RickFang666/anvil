@@ -230,6 +230,90 @@ describe("routing Codex", () => {
 	});
 });
 
+describe("routing Gemini CLI", () => {
+	it("points the settings and the .env at the gateway and keeps the rest of both files", async () => {
+		const dir = await home();
+		const file = await fileIn(
+			dir,
+			join(".gemini", "settings.json"),
+			JSON.stringify({
+				theme: "GitHub",
+				security: { auth: { selectedType: "oauth-personal" }, folderTrust: { enabled: true } },
+				model: { name: "gemini-2.5-pro", chatCompression: "0.5" },
+			}),
+		);
+		const env = await fileIn(
+			dir,
+			join(".gemini", ".env"),
+			["# mine", "OTHER=keep", "GOOGLE_GEMINI_BASE_URL=https://before.test", "GOOGLE_API_KEY=mine", ""].join("\n"),
+		);
+
+		const routed = await routeAgent("gemini", { url: "http://127.0.0.1:8787/", model: "mock-gemini", home: dir });
+
+		expect(routed.files).toEqual([
+			{ file, backup: routeBackupFile(file), created: false },
+			{ file: env, backup: routeBackupFile(env), created: false },
+		]);
+		const settings = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+		expect(settings.theme).toBe("GitHub");
+		expect(settings.security).toEqual({
+			auth: { selectedType: "gemini-api-key" },
+			folderTrust: { enabled: true },
+		});
+		expect(settings.model).toEqual({ name: "mock-gemini", chatCompression: "0.5" });
+		expect(await readFile(env, "utf8")).toBe(
+			[
+				"# mine",
+				"OTHER=keep",
+				"GOOGLE_API_KEY=mine",
+				"GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8787",
+				"GEMINI_API_KEY=anvil",
+				"",
+			].join("\n"),
+		);
+		expect(routed.settings[0]).toBe("security.auth.selectedType = gemini-api-key");
+		expect(routed.notes.join("\n")).toContain("GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8787");
+		expect(await readFile(routeBackupFile(env), "utf8")).toContain("https://before.test");
+	});
+
+	it("writes both files when there were none, and takes them away again", async () => {
+		const dir = await home();
+		const settingsFile = join(dir, ".gemini", "settings.json");
+		const envFile = join(dir, ".gemini", ".env");
+
+		const routed = await routeAgent("gemini", { url: "http://gw.test", model: "m", home: dir });
+
+		expect(routed.files).toEqual([
+			{ file: settingsFile, created: true },
+			{ file: envFile, created: true },
+		]);
+		expect(JSON.parse(await readFile(settingsFile, "utf8"))).toEqual({
+			security: { auth: { selectedType: "gemini-api-key" } },
+			model: { name: "m" },
+		});
+		expect(await readFile(envFile, "utf8")).toBe(
+			"GOOGLE_GEMINI_BASE_URL=http://gw.test\nGEMINI_API_KEY=anvil\n",
+		);
+
+		const restored = await restoreAgent("gemini", { home: dir });
+
+		expect(restored).toEqual({ restored: [], removed: [settingsFile, envFile] });
+		await expect(readFile(settingsFile, "utf8")).rejects.toThrow();
+		await expect(readFile(envFile, "utf8")).rejects.toThrow();
+	});
+
+	it("refuses settings that are not JSON and writes nothing", async () => {
+		const dir = await home();
+		const file = await fileIn(dir, join(".gemini", "settings.json"), "{ not json");
+
+		await expect(routeAgent("gemini", { url: "http://gw.test", model: "m", home: dir })).rejects.toThrow(/not JSON/);
+
+		expect(await readFile(file, "utf8")).toBe("{ not json");
+		await expect(readFile(join(dir, ".gemini", ".env"), "utf8")).rejects.toThrow();
+		await expect(readFile(routeBackupFile(file), "utf8")).rejects.toThrow();
+	});
+});
+
 describe("routing OpenCode", () => {
 	it("adds an Anvil provider beside the ones already there and keeps the rest of the file", async () => {
 		const dir = await home();
@@ -324,10 +408,10 @@ describe("routing OpenCode", () => {
 
 describe("routing an agent Anvil does not know", () => {
 	it("names the agents it can route", async () => {
-		expect(ROUTABLE_AGENTS.map((agent) => agent.name)).toEqual(["claude", "codex", "opencode"]);
+		expect(ROUTABLE_AGENTS.map((agent) => agent.name)).toEqual(["claude", "codex", "gemini", "opencode"]);
 		expect(routableAgent("ghost")).toBeUndefined();
 		await expect(routeAgent("ghost", { url: "http://gw.test", model: "m", home: await home() })).rejects.toThrow(
-			'cannot route "ghost"; agents: claude, codex, opencode',
+			'cannot route "ghost"; agents: claude, codex, gemini, opencode',
 		);
 	});
 });
@@ -383,6 +467,30 @@ describe("anvil route", () => {
 			expect(restored.status).toBe(0);
 			expect(restored.stdout).toContain(`removed ${file}`);
 			await expect(readFile(file, "utf8")).rejects.toThrow();
+		},
+		120_000,
+	);
+
+	it(
+		"routes Gemini CLI through a running gateway and says what it could not write for it",
+		async () => {
+			const url = await gateway();
+			const dir = await home();
+			const settingsFile = join(dir, ".gemini", "settings.json");
+			const envFile = join(dir, ".gemini", ".env");
+
+			const routed = await anvil(["route", "gemini", "--gateway", url, "--home", dir, "--model", "mock-anthropic"]);
+
+			expect(routed.status).toBe(0);
+			expect(routed.stdout).toContain(`routed Gemini CLI through ${url}`);
+			expect(routed.stdout).toContain("note: Gemini CLI loads the first .env it finds");
+			expect(await readFile(envFile, "utf8")).toContain(`GOOGLE_GEMINI_BASE_URL=${url}`);
+
+			const restored = await anvil(["route", "gemini", "--home", dir, "--restore"]);
+
+			expect(restored.status).toBe(0);
+			expect(restored.stdout).toContain(`removed ${settingsFile}`);
+			await expect(readFile(envFile, "utf8")).rejects.toThrow();
 		},
 		120_000,
 	);
@@ -465,9 +573,9 @@ describe("anvil route", () => {
 			const unnamed = await anvil(["route", "--home", dir]);
 
 			expect(refused.status).toBe(1);
-			expect(refused.stderr).toContain('[anvil] cannot route "ghost"; agents: claude, codex, opencode');
+			expect(refused.stderr).toContain('[anvil] cannot route "ghost"; agents: claude, codex, gemini, opencode');
 			expect(unnamed.status).toBe(1);
-			expect(unnamed.stderr).toContain("[anvil] name the agent to route; agents: claude, codex, opencode");
+			expect(unnamed.stderr).toContain("[anvil] name the agent to route; agents: claude, codex, gemini, opencode");
 		},
 		120_000,
 	);

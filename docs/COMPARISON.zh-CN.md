@@ -219,7 +219,7 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
 | 运行自己维护的待办清单 | Claude Code 与 Codex 的 todo 工具、T3 Code 的任务列表 | `todo_write` 一次调用替换整张清单，同时最多一项在进行中，写清单算“读”所以只读运行也可以列计划；续跑时会话里最后一次写的清单会从它的消息里读回来并再次放进 system prompt，模型每改一次运行就打一行，`result.todos` 带着最终清单，`anvil todos` 则把一个会话的清单读回来 |
 | 定时的运行 | Hermes 的定时任务、T3 Code 的工作流 | `.anvil/schedule.json` 是项目可以手写、也可以用 `anvil schedule add` 改的文件；`anvil schedule run` 是系统级调度器能调用的一遍，`--loop` 则留在前台；到期的条目就是一个普通的后台作业，有记录也有日志；上一个作业还没结束的条目会被放过，`--now <iso>` 让一遍运行可复现 |
 | 运行向人提问 | Claude Code 与 Codex 的审批提示、Hermes 的后台子代理审批浮到父会话 | `ask_user` 是模型主动调用的工具，所以问一句只花一次工具调用而不是结束这一轮：可以带两到五个选项，人输入编号或自己的话即可回答；提问算“读”所以只读运行也可以问；审批提示与提问排在同一条队列里；没有宿主可问的运行根本不会拿到这个工具；没人回答时会如实说明，运行带着自己的假设继续 |
-| 让已安装的 agent 指向网关 | Magpie 改写每个已安装 agent 的配置 | `anvil route <claude|codex|opencode>` 只写指明网关与模型的那几项设置，文件其余部分原样保留，被替换掉的旧文件留作 `<file>.anvil-backup` 供 `anvil route <name> --restore` 放回（路由新建的文件会被删掉），网关没有应答 `/health` 与 `/v1/models` 时什么都不写——但目前只覆盖 Claude Code、Codex 与 OpenCode |
+| 让已安装的 agent 指向网关 | Magpie 改写每个已安装 agent 的配置 | `anvil route <claude\|codex\|gemini\|opencode>` 只写指明网关与模型的那几项设置，文件其余部分原样保留，被替换掉的旧文件留作 `<file>.anvil-backup` 供 `anvil route <name> --restore` 放回（路由新建的文件会被删掉），网关没有应答 `/health` 与 `/v1/models` 时什么都不写；Gemini CLI 的入口地址读的是环境变量，所以路由还会写 `~/.gemini/.env` 并打印仍然可能碍事的地方——而且 Magpie 改写的是它支持的每一个 agent，这里只覆盖四个 |
 | 项目自己的语言服务器给出的诊断 | Language Server Protocol 本身，编辑器已经用了多年 | `.anvil/config.json` 的 `lsp` 写明项目已有的服务器以及怎么启动它们；`lsp_diagnostics` 把一个文件在 `extensions` 覆盖到它的那些服务器里打开并汇报它们发布的诊断，算“读”，所以只读运行也可以检查自己刚做的修改；`write` 与 `edit` 的结果后面会附上同一份诊断，模型在造成类型错误的那一轮就读到它，而文件干净、没有服务器管、或者服务器问不了时什么都不加；服务器只在有文件需要它时才启动、运行结束就停掉，起不来或一直不发布的服务器会作为一条模型能读懂的失败写进结果，`anvil lsp` 则证明哪些服务器能应答握手 |
 
 ## Anvil 还落后在哪里
@@ -241,10 +241,10 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
   会为写了 `tokenCommand` 的账户重新签发一把，也能走服务商自己的设备码流程给账户登录
   （`anvil login <account>`，令牌存进 `.anvil/gateway-tokens.json` 并用刷新令牌续期），也会跟踪套餐在一个
   时间窗口里允许花多少（每个账户一个 `quota`，从用量账本统计，花光的账户排到最后去试），`anvil pool`
-  能看到整个池，但它不持有厂商订阅的会话；`anvil route <claude|codex|opencode>` 也能改写一个已安装
+  能看到整个池，但它不持有厂商订阅的会话；`anvil route <claude|codex|gemini|opencode>` 也能改写一个已安装
   agent 自己的配置让它指向网关，`anvil route <name> --restore` 再把它放回去，但只覆盖 Claude Code、
-  Codex 与 OpenCode；Magpie 把 Claude、ChatGPT、Copilot、Gemini 与 Grok 的订阅池化，并改写它支持的
-  每个 agent 的配置。
+  Codex、Gemini CLI 与 OpenCode；Magpie 把 Claude、ChatGPT、Copilot、Gemini 与 Grok 的订阅池化，并改写
+  它支持的每个 agent 的配置。
 - **没有插件市场、没有签名插件、没有遥测。** 扩展就是本地模块。
 - **还没发到 npm。** 每个包都会构建到 `dist` 并带上发布清单，但目前一个都还没发布，见
   [ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md)。

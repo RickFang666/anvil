@@ -112,13 +112,18 @@ agent 指向它，以及它花掉多少的账本。
   账户真正提供的模型发给上游；`GET /v1/models` 会列出这些名字，用量记在上游模型名下，跨 provider 的
   切换按目标账户提供的模型过闸门。没有任何账户提供的名字会得到 `404`。
 - **让已安装的 agent 走 Anvil 网关**（`packages/config/src/route.ts`）—— `anvil route
-  <claude|codex|opencode>` 写入让一个已经装好的 agent 改走 Anvil 网关、而不是它自己服务商的设置：
+  <claude|codex|gemini|opencode>` 写入让一个已经装好的 agent 改走 Anvil 网关、而不是它自己服务商的设置：
   Claude Code 的 `~/.claude/settings.json` 会拿到 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN` 以及
   每一档模型（Opus、Sonnet、Haiku 与子代理模型）；Codex 的 `~/.codex/config.toml` 会拿到 `model`、
   `model_provider = "anvil"` 和一张带 `base_url` 与 `wire_api = "responses"` 的
   `[model_providers.anvil]` 表；OpenCode 的 `opencode.json`（在 `OPENCODE_CONFIG_DIR`、
   `XDG_CONFIG_HOME` 或 `~/.config` 下）会拿到 `model = "anvil/<model>"`，以及一个指向网关的
-  `provider.anvil` 条目，它的 provider 是 `@ai-sdk/openai-compatible`。文件里其余设置原样保留，被
+  `provider.anvil` 条目，它的 provider 是 `@ai-sdk/openai-compatible`；Gemini CLI 的
+  `~/.gemini/settings.json` 会拿到 `security.auth.selectedType = "gemini-api-key"` 与 `model.name`。
+  Gemini CLI 的入口地址不写在这个文件里，所以路由还会写 `~/.gemini/.env`——`GOOGLE_GEMINI_BASE_URL`
+  与 `GEMINI_API_KEY`，文件里原有的其他行原样保留——并打印仍然可能碍事的地方：Gemini CLI 会从它运行的
+  目录往上找 `.env`，找到的第一个才会被加载，主目录里那份排在后面；shell 里已经设好的变量永远不会被
+  覆盖，`GOOGLE_API_KEY` 尤其优先。文件里其余设置原样保留，被
   替换掉的旧文件留在旁边，名为 `<file>.anvil-backup`，`anvil route <name> --restore` 把它放回去
   ——如果那个文件是路由新建的，就再删掉。除非 `--gateway <url>`（项目的 `gatewayUrl`，否则
   `http://127.0.0.1:8787`）上真有网关应答 `/health` 与 `/v1/models`，否则什么都不写；网关提供多个

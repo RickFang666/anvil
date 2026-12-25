@@ -103,14 +103,21 @@ pnpm anvil chat --cwd <你的项目> --model <上面某个模型>               
 ## 4. 让已安装的 agent 走这个网关
 
 ```bash
-pnpm anvil route claude --model <上面某个模型>    # 或 codex，或 opencode
+pnpm anvil route claude --model <上面某个模型>    # 或 codex、gemini、opencode
 pnpm anvil route claude --restore                  # 把设置放回去
 ```
 
-这条命令写入让 Claude Code 的 `~/.claude/settings.json`、Codex 的 `~/.codex/config.toml` 或
-OpenCode 的 `opencode.json` 指向网关的设置，文件里其他设置一律不动，被替换的文件留成
+这条命令写入让 Claude Code 的 `~/.claude/settings.json`、Codex 的 `~/.codex/config.toml`、
+OpenCode 的 `opencode.json` 或 Gemini CLI 的 `~/.gemini/settings.json` 指向网关的设置，文件里其他
+设置一律不动，被替换的文件留成
 `<文件>.anvil-backup`。只有网关真的应答 `/health` 与 `/v1/models` 时它才写；网关提供多个模型时，
 它会拒绝，直到 `--model` 指明其中一个。
+
+Gemini CLI 的入口地址读的是环境变量，所以 `route gemini` 还会写 `~/.gemini/.env`，并打印仍然可能
+碍事的地方：Gemini CLI 会从它运行的目录往上找 `.env`，加载找到的第一个，主目录里那份排在后面；
+shell 里已经设好的变量永远不会被覆盖——`GOOGLE_API_KEY` 优先于 `GEMINI_API_KEY`。如果 Gemini CLI
+仍然连到了 Google，就在启动它的那个 shell 里 export `GOOGLE_GEMINI_BASE_URL=<网关地址>` 与
+`GEMINI_API_KEY=anvil`。
 
 ## 5. 看看花了多少
 

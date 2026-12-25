@@ -137,7 +137,7 @@ Usage:
   anvil agents login <preset>
   anvil agents check [name] [--cwd <dir>] [--json]
   anvil lsp [--cwd <dir>] [--json]
-  anvil route <claude|codex|opencode> [--gateway http://127.0.0.1:8787] [--model <id>] [--home <dir>] [--restore]
+  anvil route <claude|codex|gemini|opencode> [--gateway http://127.0.0.1:8787] [--model <id>] [--home <dir>] [--restore]
   anvil config [--cwd <dir>] [--json]
   anvil init [--cwd <dir>]
   anvil doctor [--cwd <dir>] [--json]
@@ -1711,6 +1711,7 @@ async function routeCommand(positionals: readonly string[], flags: Record<string
 		console.log(`wrote ${entry.file}${entry.backup === undefined ? " (new)" : ` (was backed up to ${entry.backup})`}`);
 	}
 	for (const setting of routed.settings) console.log(`  ${setting}`);
+	for (const note of routed.notes) console.log(`note: ${note}`);
 	console.log(`put it back with: anvil route ${wanted} --restore`);
 }
 
