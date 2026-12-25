@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/worktrees",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "Git worktrees on anvil/* branches as the unit of isolation for parallel agent work: create, list, merge and remove a checkout.",

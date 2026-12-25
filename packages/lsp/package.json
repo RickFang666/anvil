@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/lsp",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "Language servers on stdio: the lsp configuration, a pool that starts a server when a file needs it, and the lsp_diagnostics tool.",

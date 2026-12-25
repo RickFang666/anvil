@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/memory",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "Project and user instructions for an Anvil run: loads the AGENTS.md documents from the project root down to the working directory under a byte budget, and the remember tool that appends durable notes to .anvil/memory.md.",

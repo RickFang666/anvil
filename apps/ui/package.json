@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/ui",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "The local web UI that anvil ui serves: one page with the session list, the transcript, the event timeline and inline approvals, a JSON API, and a run streamed as server-sent events on 127.0.0.1:8788.",

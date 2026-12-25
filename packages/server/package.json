@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/server",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "Composition root for one Anvil run: a model pointed at the gateway, the workspace tools, memory, skills, MCP servers, policy and hooks, and a session that records every message.",

@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/acp-client",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "The Agent Client Protocol transport both sides share, plus the client that drives another vendor's agent under the permissions of the run that delegated.",

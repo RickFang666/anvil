@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/gateway",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "An HTTP model gateway that translates Anthropic, OpenAI and Gemini client requests into each upstream account's own protocol, fails over between accounts and counts what each one spends.",

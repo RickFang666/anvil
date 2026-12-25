@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/compaction",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "Plans an automatic compaction of an agent transcript: where to cut, which turns to drop, and the request that asks a model for the summary.",

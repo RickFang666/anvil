@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/sandbox",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "An OS-level boundary for the shell commands a run executes: Seatbelt and bubblewrap plans, the policy that says what may be written, and a probe that proves a sandbox starts.",

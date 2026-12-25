@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/config",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "Project and user configuration for an Anvil run: validated .anvil/config.json files, slash commands, environment checks, price tables and routing an installed agent to the gateway.",

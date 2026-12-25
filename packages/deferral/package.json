@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/deferral",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "Deferred tool exposure for an agent run: the model sees a small tool set plus tool_search and tool_call, so hidden tools stay callable without their schemas crowding the context.",

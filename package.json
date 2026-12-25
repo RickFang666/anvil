@@ -1,6 +1,6 @@
 {
 	"name": "anvil",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"private": true,
 	"type": "module",
 	"description": "Anvil - an agent tool that combines a model gateway, a minimal agent kernel, self-improving memory and worktree orchestration.",
