@@ -87,6 +87,15 @@ async function gone(pid: number): Promise<boolean> {
 	}
 }
 
+/** A pid whose process has ended, so a record that names it reads as lost on every platform. */
+async function aPidThatIsGone(): Promise<number> {
+	const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore", windowsHide: true });
+	const pid = child.pid ?? 0;
+	await new Promise<void>((resolve) => child.once("close", () => resolve()));
+	await until(() => gone(pid), "the process to be gone");
+	return pid;
+}
+
 describe("a job record", () => {
 	it("mints ids that sort by the time they were minted", () => {
 		const first = newJobId(new Date("2026-12-24T08:35:12.000Z"));
@@ -104,7 +113,7 @@ describe("a job record", () => {
 
 	it("reads a job whose process is gone as lost, and one that is still there as running", async () => {
 		const cwd = await workspace();
-		await writeRecord(cwd, record("job-20261224-083512-9f3a", { pid: 1 }));
+		await writeRecord(cwd, record("job-20261224-083512-9f3a", { pid: await aPidThatIsGone() }));
 		await writeRecord(cwd, record("job-20261224-083513-9f3b", { pid: process.pid }));
 		await writeRecord(cwd, record("job-20261224-083514-9f3c", { pid: 1, status: "done", endedAt: "2026-12-24T08:40:00.000Z" }));
 
