@@ -33,6 +33,26 @@ pnpm anvil demo
 When you want a real provider: `anvil gateway --upstream <a provider's base url>` in one terminal,
 then `anvil chat` or `anvil ui` in another.
 
+## Why it's different
+
+- **The gateway is part of the product, not a setting.** One HTTP surface accepts Anthropic
+  Messages, OpenAI Chat Completions and OpenAI Responses, translates each request into the
+  upstream's own protocol — also Gemini `generateContent`, Bedrock Converse, Cohere Chat v2 and
+  Mistral's dialect — and streams the answer back in the client's. Accounts read from a file form a
+  pool: they fail over, cool down, respect a concurrency limit and a quota, and every request lands
+  in a usage ledger that `anvil usage` prices per model.
+- **Other agents can run on it, and it can run them.** An installed Claude Code or OpenCode can point
+  at the gateway, and Anvil can hand a worktree to an outside agent over ACP while its own permission
+  rules still decide what that agent may write or run.
+- **Keys stay yours.** A key lives in an environment variable, or is minted by a command when it
+  expires, or comes from a provider's own device sign-in; nothing has to be pasted into a file.
+- **A run leaves a trail you can replay.** The session is an append-only tree you can resume, fork,
+  search, export and import, and every write is checkpointed, so `anvil diff` shows what changed and
+  `anvil undo` puts it back.
+- **Small and local.** MIT, TypeScript, two runtime dependencies (`diff` and `partial-json`), no
+  native modules, no account, no telemetry — a CLI, a local web UI, MCP in both directions and an
+  ACP agent for editors.
+
 ## What works today
 
 - **Chat** (`apps/cli`) — `anvil chat` keeps one session open and runs one turn per submitted line,

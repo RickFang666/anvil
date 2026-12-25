@@ -29,6 +29,22 @@ pnpm anvil demo
 想接真实的服务商时：一个终端里 `anvil gateway --upstream <服务商的基础 URL>`，另一个终端里
 `anvil chat` 或 `anvil ui`。
 
+## 它不一样在哪
+
+- **网关是产品的一部分，而不是一个设置项。** 单一 HTTP 入口同时接受 Anthropic Messages、OpenAI Chat
+  Completions 与 OpenAI Responses，把每个请求翻译成上游自己的协议（也包括 Gemini `generateContent`、
+  Bedrock Converse、Cohere Chat v2 与 Mistral 的方言），再按客户端协议把回答流式送回。从文件读来的账户
+  组成一个池：故障转移、冷却、并发上限与配额都管得住，每一次请求都记进用量账本，`anvil usage` 按模型定价。
+- **别的 agent 可以跑在它上面，它也可以驱动别的 agent。** 已安装的 Claude Code 或 OpenCode 可以把入口
+  指向这个网关；Anvil 也可以经 ACP 把一个 worktree 交给外部 agent，同时仍由自己的权限规则决定它能写什么、
+  能跑什么。
+- **密钥一直在你手里。** 密钥放在环境变量里，或者过期时由一条命令签发，或者来自服务商自己的设备码登录；
+  不需要把任何密钥贴进文件。
+- **一次运行留下的轨迹可以回放。** 会话是一棵只追加的树，可续跑、可分叉、可检索、可导出、可导入；每次
+  写入都有检查点，所以 `anvil diff` 能看出改了什么，`anvil undo` 能把它放回去。
+- **小，而且本地。** MIT、TypeScript、只有两个运行时依赖（`diff` 与 `partial-json`），没有原生模块，
+  不需要账号，没有遥测——一个 CLI、一个本地 Web UI、双向 MCP，以及给编辑器用的 ACP agent。
+
 ## 目前可用的能力
 
 - **交互式会话**（`apps/cli`）—— `anvil chat` 让一个会话保持打开，每提交一行就跑一轮，工具、记忆、Skills、
