@@ -105,7 +105,8 @@ describe("a language server over LSP", () => {
 	it("says what went wrong when a server never publishes", async () => {
 		const cwd = await workspace();
 		await writeFile(join(cwd, "a.ts"), "boom\n", "utf-8");
-		const lsp = pool(cwd, { fake: fakeServer({ FAKE_LSP_HANG: "1" }) }, 300);
+		// The budget also covers spawning the server and the handshake; what never comes is the publish.
+		const lsp = pool(cwd, { fake: fakeServer({ FAKE_LSP_HANG: "1" }) }, 3_000);
 
 		const result = await lsp.diagnostics("a.ts");
 		expect(result.servers).toEqual([]);
