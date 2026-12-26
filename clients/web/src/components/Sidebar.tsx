@@ -1,11 +1,15 @@
-import { useMemo, useState } from "react";
-import { FolderGit2, LoaderCircle, MessageSquare, MessagesSquare, Network, Plus, Search, SearchX, X } from "lucide-react";
-import type { SessionSummary } from "@anvil-agent/client-api";
+import { useEffect, useMemo, useState } from "react";
+import { Clock, FolderGit2, LoaderCircle, MessageSquare, MessagesSquare, Network, Plus, Search, SearchX, X } from "lucide-react";
+import type { SessionMatch, SessionSummary } from "@anvil-agent/client-api";
+import { client } from "../client.ts";
 import { useStore } from "../store.ts";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
-import { Button, EmptyState, IconButton, Input, cn } from "./ui.tsx";
+import { Button, EmptyState, IconButton, Input, Spinner, cn } from "./ui.tsx";
 
 const DAY = 86_400_000;
+
+/** How long the search box waits after the last keystroke before asking the server. */
+const SEARCH_DEBOUNCE_MS = 250;
 
 function relativeTime(at: number): string {
 	const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
@@ -27,8 +31,9 @@ function groupOf(at: number): string {
 }
 
 /**
- * The sessions of the workspace, grouped by day, with a search over their titles, the working and
- * needs-you glyphs of each session, and the gateway console entry at the bottom.
+ * The sessions of the workspace, grouped by day, with a search over their titles (instant, local)
+ * merged with the messages the server found (debounced `GET /api/sessions?q=`), the working and
+ * needs-you glyphs of each session, and the Gateway and Automations entries at the bottom.
  */
 export function Sidebar() {
 	const open = useStore((state) => state.sidebar);
@@ -38,6 +43,7 @@ export function Sidebar() {
 	const openSession = useStore((state) => state.openSession);
 	const newSession = useStore((state) => state.newSession);
 	const setPage = useStore((state) => state.setPage);
+	const setPaletteOpen = useStore((state) => state.setPaletteOpen);
 	const page = useStore((state) => state.page);
 	const runs = useStore((state) => state.runs);
 	const runId = useStore((state) => state.runId);
@@ -45,8 +51,10 @@ export function Sidebar() {
 	const gatewayRunning = useStore((state) => state.gatewayRunning);
 	const close = useStore((state) => state.toggleSidebar);
 	const [query, setQuery] = useState("");
+	const [matches, setMatches] = useState<SessionMatch[]>([]);
+	const [searching, setSearching] = useState(false);
 
-	// Picking a session is asking for the conversation, even from the gateway console.
+	// Picking a session is asking for the conversation, even from another page.
 	const pickSession = (id: string) => {
 		setPage("chat");
 		void openSession(id);
@@ -71,21 +79,84 @@ export function Sidebar() {
 		return ids;
 	}, [needsYou]);
 
-	const needle = query.trim().toLowerCase();
-	const groups = useMemo(() => {
-		const matching = sessions
-			.filter((session) => needle === "" || (session.title ?? session.id).toLowerCase().includes(needle))
-			.sort((left, right) => right.updatedAt - left.updatedAt)
-			.slice(0, 60);
+	const needle = query.trim();
+	const lower = needle.toLowerCase();
+
+	// The server searches message text: ask it once typing pauses, and drop the answer if the query moved on.
+	useEffect(() => {
+		if (needle === "") {
+			setMatches([]);
+			setSearching(false);
+			return;
+		}
+		const controller = new AbortController();
+		// Results of the last query are dropped at once: they matched a different text.
+		setMatches([]);
+		setSearching(true);
+		const timer = window.setTimeout(() => {
+			client.searchSessions(needle, controller.signal).then(
+				(found) => {
+					if (controller.signal.aborted) return;
+					setMatches(Array.isArray(found) ? found : []);
+					setSearching(false);
+				},
+				() => {
+					if (controller.signal.aborted) return;
+					setMatches([]);
+					setSearching(false);
+				},
+			);
+		}, SEARCH_DEBOUNCE_MS);
+		return () => {
+			window.clearTimeout(timer);
+			controller.abort();
+		};
+	}, [needle]);
+
+	const { groups, snippets } = useMemo(() => {
+		const byId = new Map(sessions.map((session) => [session.id, session] as const));
+		const matchBySession = new Map<string, SessionMatch>();
+		if (lower !== "") {
+			for (const match of matches) {
+				if (!matchBySession.has(match.sessionId)) matchBySession.set(match.sessionId, match);
+			}
+		}
+		// Local title matches are instant; sessions the server found in their messages join them.
+		const matched: SessionSummary[] = [];
+		const seen = new Set<string>();
+		for (const session of sessions) {
+			if (lower === "" || (session.title ?? session.id).toLowerCase().includes(lower)) {
+				matched.push(session);
+				seen.add(session.id);
+			}
+		}
+		if (lower !== "") {
+			for (const id of matchBySession.keys()) {
+				const session = byId.get(id);
+				if (session !== undefined && !seen.has(id)) {
+					matched.push(session);
+					seen.add(id);
+				}
+			}
+		}
+		matched.sort((left, right) => right.updatedAt - left.updatedAt);
+		const limited = matched.slice(0, 60);
 		const grouped = new Map<string, SessionSummary[]>();
-		for (const session of matching) {
+		for (const session of limited) {
 			const label = groupOf(session.updatedAt);
 			const bucket = grouped.get(label);
 			if (bucket === undefined) grouped.set(label, [session]);
 			else bucket.push(session);
 		}
-		return [...grouped.entries()];
-	}, [sessions, needle]);
+		const found = new Map<string, string>();
+		if (lower !== "") {
+			for (const session of limited) {
+				const match = matchBySession.get(session.id);
+				if (match !== undefined && match.snippet.trim() !== "") found.set(session.id, match.snippet.trim());
+			}
+		}
+		return { groups: [...grouped.entries()], snippets: found };
+	}, [sessions, matches, lower]);
 
 	if (!open) return null;
 
@@ -98,7 +169,14 @@ export function Sidebar() {
 						{sessions.length}
 					</span>
 				)}
-				<Button size="sm" variant="secondary" icon={Plus} onClick={create} className="ml-auto">
+				<IconButton
+					label="Open command palette"
+					tooltip="Search and jump (Ctrl+K)"
+					icon={Search}
+					onClick={() => setPaletteOpen(true)}
+					className="ml-auto"
+				/>
+				<Button size="sm" variant="secondary" icon={Plus} onClick={create} title="New thread (Ctrl+N)">
 					New
 				</Button>
 				<IconButton label="Close sessions sidebar" icon={X} onClick={close} className="lg:hidden" />
@@ -122,7 +200,8 @@ export function Sidebar() {
 						}}
 						placeholder="Search sessions"
 						aria-label="Search sessions"
-						className="pr-8 pl-8"
+						aria-busy={searching}
+						className={cn("pl-8", query === "" ? "pr-2.5" : "pr-8")}
 					/>
 					{query === "" ? null : (
 						<button
@@ -136,6 +215,12 @@ export function Sidebar() {
 						</button>
 					)}
 				</div>
+				{searching && needle !== "" ? (
+					<p className="mt-1.5 flex items-center gap-1.5 px-1 text-[11px] text-fg-subtle" role="status">
+						<Spinner className="size-3" />
+						Searching messages…
+					</p>
+				) : null}
 			</div>
 
 			<nav aria-label="Sessions" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
@@ -157,7 +242,7 @@ export function Sidebar() {
 							size="sm"
 							icon={SearchX}
 							title="No matching sessions"
-							description={`Nothing matches “${query.trim()}”.`}
+							description={`Nothing matches “${needle}”.`}
 							action={
 								<Button variant="ghost" size="sm" onClick={() => setQuery("")}>
 									Clear search
@@ -178,6 +263,7 @@ export function Sidebar() {
 									const active = session.id === sessionId;
 									const working = workingIds.has(session.id);
 									const waiting = !working && waitingIds.has(session.id);
+									const snippet = snippets.get(session.id);
 									return (
 										<button
 											key={session.id}
@@ -205,6 +291,14 @@ export function Sidebar() {
 											)}
 											<span className="min-w-0 flex-1">
 												<span className="block truncate text-[13px] leading-5 font-medium">{session.title ?? session.id}</span>
+												{snippet === undefined ? null : (
+													<span
+														className="mt-0.5 block truncate text-[11px] leading-4 text-fg-muted"
+														title={snippet}
+													>
+														{snippet}
+													</span>
+												)}
 												<span
 													className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-4 text-fg-subtle"
 													title={new Date(session.updatedAt).toLocaleString()}
@@ -243,6 +337,23 @@ export function Sidebar() {
 						<span className="min-w-0 truncate font-mono text-[11px] text-fg-subtle">{cwd}</span>
 					</div>
 				)}
+				<button
+					type="button"
+					onClick={() => setPage("automations")}
+					aria-current={page === "automations" ? "page" : undefined}
+					title="Automations — scheduled runs in .anvil/schedule.json"
+					className={cn(
+						"flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors duration-150 ease-snappy outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60",
+						page === "automations" ? "bg-surface-3/80 text-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg",
+					)}
+				>
+					<Clock
+						className={cn("size-3.5 shrink-0", page === "automations" ? "text-accent-fg" : "text-fg-subtle")}
+						aria-hidden
+					/>
+					<span className="text-xs font-medium">Automations</span>
+					<span className="ml-auto text-[11px] text-fg-subtle">Scheduled</span>
+				</button>
 				<button
 					type="button"
 					onClick={() => setPage("gateway")}

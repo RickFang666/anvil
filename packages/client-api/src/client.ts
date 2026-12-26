@@ -16,6 +16,11 @@ import type {
 	DirListing,
 	FileText,
 	GatewayAgentsView,
+	GitCommitResult,
+	GitPrInput,
+	GitPrResult,
+	GitPushResult,
+	GitStatus,
 	GatewayConfigInput,
 	GatewayConfigSaveResult,
 	GatewayConfigView,
@@ -39,11 +44,14 @@ import type {
 	RunStarted,
 	RunSummary,
 	Schedule,
+	ScheduleInput,
 	ServerState,
 	SessionMatch,
 	SessionSummary,
 	SessionTranscript,
 	StartRun,
+	TerminalRunInput,
+	TerminalRunResult,
 	TodoItem,
 	TranscriptUsage,
 	Undone,
@@ -127,6 +135,22 @@ export interface ControlClient {
 	cancelJob(id: string, signal?: AbortSignal): Promise<JobRecord>;
 	/** The schedule of the workspace, with what runs and when it runs next. */
 	schedule(signal?: AbortSignal): Promise<Schedule>;
+	/** Adds an entry to the schedule and answers with the whole schedule. */
+	scheduleAdd(entry: ScheduleInput, signal?: AbortSignal): Promise<Schedule>;
+	/** Removes an entry of the schedule and answers with the whole schedule. */
+	scheduleRemove(id: string, signal?: AbortSignal): Promise<Schedule>;
+	/** Switches an entry of the schedule on or off and answers with the whole schedule. */
+	scheduleSetEnabled(id: string, enabled: boolean, signal?: AbortSignal): Promise<Schedule>;
+	/** The git status of the workspace, or of the session's directory (its worktree) when named. */
+	gitStatus(session?: string, signal?: AbortSignal): Promise<GitStatus>;
+	/** Stages everything in the session's directory and commits it with `message`. */
+	gitCommit(message: string, session?: string, signal?: AbortSignal): Promise<GitCommitResult>;
+	/** Pushes the session's branch to origin. */
+	gitPush(session?: string, signal?: AbortSignal): Promise<GitPushResult>;
+	/** Opens a pull request for the session's branch with `gh`, or answers with the command to run by hand. */
+	gitPr(input: GitPrInput, signal?: AbortSignal): Promise<GitPrResult>;
+	/** Runs one command in the session's directory (its worktree), or the workspace's when no session is named. */
+	runTerminal(input: TerminalRunInput, signal?: AbortSignal): Promise<TerminalRunResult>;
 	/** The models a run may name: what the gateway serves, or the one the server was started with. */
 	models(signal?: AbortSignal): Promise<ModelList>;
 	gatewayHealth(signal?: AbortSignal): Promise<unknown>;
@@ -219,6 +243,35 @@ export function createClient(transport: Transport): ControlClient {
 		jobLog: (id, signal) => get(`/api/jobs/${segment(id)}/log`, signal),
 		cancelJob: (id, signal) => post(`/api/jobs/${segment(id)}/cancel`, undefined, signal),
 		schedule: (signal) => get("/api/schedule", signal),
+		scheduleAdd: (entry, signal) => post("/api/schedule", entry, signal),
+		scheduleRemove: (id, signal) =>
+			transport.json("DELETE", `/api/schedule/${segment(id)}`, undefined, signal) as Promise<Schedule>,
+		scheduleSetEnabled: (id, enabled, signal) => post(`/api/schedule/${segment(id)}/enabled`, { enabled }, signal),
+		gitStatus: (session, signal) =>
+			get(session === undefined ? "/api/git/status" : `/api/git/status?session=${segment(session)}`, signal),
+		gitCommit: (message, session, signal) =>
+			post("/api/git/commit", session === undefined ? { message } : { message, session }, signal),
+		gitPush: (session, signal) => post("/api/git/push", session === undefined ? {} : { session }, signal),
+		gitPr: (input, signal) =>
+			post(
+				"/api/git/pr",
+				{
+					...(input.title === undefined ? {} : { title: input.title }),
+					...(input.body === undefined ? {} : { body: input.body }),
+					...(input.session === undefined ? {} : { session: input.session }),
+				},
+				signal,
+			),
+		runTerminal: (input, signal) =>
+			post(
+				"/api/terminal/run",
+				{
+					command: input.command,
+					...(input.session === undefined ? {} : { session: input.session }),
+					...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }),
+				},
+				signal,
+			),
 		models: (signal) => get("/api/models", signal),
 		gatewayHealth: (signal) => get("/api/gateway/health", signal),
 		gatewayModels: (signal) => get("/api/gateway/models", signal),

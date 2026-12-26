@@ -11,6 +11,13 @@ import type { ApprovalDecision } from "@anvil-agent/policy";
 
 export type RunStatus = "running" | "done" | "error" | "cancelled";
 
+/** The session worktree a run works in, when the run asked for one: `worktree: true` on `POST /api/runs`. */
+export interface RunWorktree {
+	name: string;
+	path: string;
+	branch: string;
+}
+
 export interface RunFrame {
 	seq: number;
 	event: string;
@@ -27,6 +34,8 @@ export interface RunSummary {
 	model?: string;
 	permissionMode?: string;
 	error?: string;
+	/** The worktree the run worked in, when it was started with `worktree: true`. */
+	worktree?: RunWorktree;
 	/** The oldest sequence still buffered, and the newest one the run produced. */
 	firstSeq: number;
 	lastSeq: number;
@@ -54,6 +63,7 @@ export interface RunRecord {
 	endedAt?: number;
 	sessionId?: string;
 	error?: string;
+	worktree?: RunWorktree;
 	frames: RunFrame[];
 	bytes: number;
 	nextSeq: number;
@@ -74,6 +84,8 @@ export interface NewRun {
 	permissionMode?: string;
 	/** The session the run continues, when the request named one. */
 	sessionId?: string;
+	/** The worktree the run works in, when the request asked for one. */
+	worktree?: RunWorktree;
 }
 
 /** A client that attaches to a run keeps at most this much of what it missed. */
@@ -98,6 +110,7 @@ export class RunRegistry {
 			prompt: input.prompt,
 			...(input.model === undefined ? {} : { model: input.model }),
 			...(input.permissionMode === undefined ? {} : { permissionMode: input.permissionMode }),
+			...(input.worktree === undefined ? {} : { worktree: input.worktree }),
 			status: "running",
 			startedAt: Date.now(),
 			frames: [],
@@ -153,6 +166,7 @@ export class RunRegistry {
 			...(record.model === undefined ? {} : { model: record.model }),
 			...(record.permissionMode === undefined ? {} : { permissionMode: record.permissionMode }),
 			...(record.error === undefined ? {} : { error: record.error }),
+			...(record.worktree === undefined ? {} : { worktree: record.worktree }),
 			firstSeq: record.frames[0]?.seq ?? record.nextSeq,
 			lastSeq: record.nextSeq - 1,
 			droppedThrough: record.droppedThrough,

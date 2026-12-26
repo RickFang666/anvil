@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 80" width="250" height="80" role="img" aria-labelledby="anvil-logo-light-title">
+	<title id="anvil-logo-light-title">Anvil</title>
+	<defs>
+		<linearGradient id="anvil-tile" x1="14%" y1="4%" x2="86%" y2="98%">
+			<stop offset="0" stop-color="#fcd34d"/>
+			<stop offset="1" stop-color="#d97706"/>
+		</linearGradient>
+	</defs>
+	<rect x="11.925" y="4" width="72" height="72" rx="16" fill="url(#anvil-tile)"/>
+	<g transform="translate(47.925 40) scale(0.893) translate(-31.25 -29.5)" fill="#09090b">
+		<path d="M49.5 2.5 Q51.1 9.4 58 11 Q51.1 12.6 49.5 19.5 Q47.9 12.6 41 11 Q47.9 9.4 49.5 2.5 Z"/>
+		<path d="M17.5 20.5 H56 Q58.5 20.5 58.5 23 V29 Q58.5 31.5 56 31.5 H45.5 C43 32.9 41.8 35.3 41.8 38.2 C41.8 41.1 43.1 43.6 45.4 45.1 C46.2 45.5 46.9 46.1 47.5 46.8 L56.6 52.4 C57.9 53.2 58.5 54.3 58.5 55.3 Q58.5 56.5 57.2 56.5 H12.8 Q11.5 56.5 11.5 55.3 C11.5 54.3 12.1 53.2 13.4 52.4 L22.5 46.8 C23.1 46.1 23.8 45.5 24.6 45.1 C26.9 43.6 28.2 41.1 28.2 38.2 C28.2 35.3 27 32.9 24.5 31.5 H17.5 C13.5 31.4 9 30.9 5.8 29.5 Q4 28.8 4 27.5 Q4 26.2 5.8 25.5 C9 24.1 13.5 21.6 17.5 20.5 Z"/>
+	</g>
+	<g transform="translate(103.175 2) scale(0.95)" fill="none" stroke="#09090b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M10 63 L27 19 L44 63 M15.5 49 H38.5"/>
+		<path d="M56 63 V33 M56 45 C56 38 60.5 33 67 33 C73.5 33 78 38 78 45 V63"/>
+		<path d="M89 33 L101 63 L113 33"/>
+		<path d="M125 33 V63"/>
+		<path d="M137 17 V63"/>
+		<circle cx="125" cy="18" r="5.3" fill="#09090b" stroke="none"/>
+	</g>
+</svg>

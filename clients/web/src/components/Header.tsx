@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { Bell, FolderGit2, Hammer, PanelLeft, PanelRight, Plus, RefreshCw, Square } from "lucide-react";
+import { Bell, FolderGit2, GitBranch, GitFork, Hammer, PanelLeft, PanelRight, Plus, RefreshCw, Square } from "lucide-react";
 import type { ConversationStatus } from "@anvil-agent/client-api";
-import { useStore, visibleNeedsYou } from "../store.ts";
+import { samePath, useGitStatus } from "../hooks.ts";
+import { useStore, actionableNeedsYou } from "../store.ts";
 import { NeedsYou } from "./NeedsYou.tsx";
 import { Badge, Button, IconButton, type BadgeTone } from "./ui.tsx";
 
@@ -11,6 +11,11 @@ const STATUS: Record<ConversationStatus, { label: string; tone: BadgeTone; pulse
 	done: { label: "Done", tone: "success" },
 	error: { label: "Error", tone: "danger" },
 	cancelled: { label: "Cancelled", tone: "neutral" },
+};
+
+const PAGE_TITLES: Record<string, string> = {
+	gateway: "Gateway console",
+	automations: "Automations",
 };
 
 /** The project the workspace belongs to, between the brand and the session title. */
@@ -28,9 +33,9 @@ function ProjectLabel({ name, path }: { name?: string; path?: string }) {
 }
 
 /**
- * The bar above the workspace: which session is open and how it stands, what needs the person, and
- * what can be done to the session. The gateway console is not a view switch here: it opens from the
- * sidebar, and this bar only names it while it is open.
+ * The bar above the workspace: which session is open and how it stands, its git branch (and whether it
+ * works in a worktree), what needs the person, and what can be done to the session. The gateway console
+ * and the automations page open from the sidebar; this bar only names them while they are open.
  */
 export function Header() {
 	const sessions = useStore((state) => state.sessions);
@@ -52,18 +57,31 @@ export function Header() {
 	const stop = useStore((state) => state.stop);
 	const needsYou = useStore((state) => state.needsYou);
 	const needsYouDismissed = useStore((state) => state.needsYouDismissed);
+	const needsYouOpen = useStore((state) => state.needsYouOpen);
+	const setNeedsYouOpen = useStore((state) => state.setNeedsYouOpen);
 	const agents = useStore((state) => state.agents);
 	const agent = useStore((state) => state.agent);
 	const recordedExecutor = useStore((state) => state.recordedExecutor);
-	const [needsYouOpen, setNeedsYouOpen] = useState(false);
+	const forkFrom = useStore((state) => state.forkFrom);
+	const setForkFrom = useStore((state) => state.setForkFrom);
 
-	const gateway = page === "gateway";
+	const chat = page === "chat";
 	const title = sessions.find((session) => session.id === sessionId)?.title ?? sessionId ?? "New session";
 	// Following a run, or a run working elsewhere: both read as Working.
 	const active = runId !== undefined || status === "running";
 	const workingElsewhere = !active && runs.some((run) => run.status === "running");
 	const badge = STATUS[status];
-	const needsYouCount = visibleNeedsYou(needsYou, needsYouDismissed).length;
+	// Only approvals and questions count: finished and failed runs are news in the drawer, not a to-do.
+	const needsYouCount = actionableNeedsYou(needsYou, needsYouDismissed).length;
+	// The branch chip follows the active session and reads again whenever a run starts or ends.
+	const git = useGitStatus(sessionId, `${runId ?? ""}:${status}`);
+	const branch = git.status?.repo === true ? (git.status.branch ?? "") : "";
+	const sessionCwd = sessions.find((session) => session.id === sessionId)?.cwd ?? cwd;
+	const worktree =
+		git.status?.repo === true &&
+		(git.status.worktree === true ||
+			(projectPath !== undefined && projectPath !== "" && sessionCwd !== undefined && !samePath(sessionCwd, projectPath)));
+	const forking = forkFrom !== undefined && forkFrom.sessionId === sessionId && forkFrom.entryId === undefined;
 	// The executor a thread's transcript recorded, shown as information when it is not the one picked now.
 	const recordedLabel =
 		recordedExecutor === undefined
@@ -74,6 +92,13 @@ export function Header() {
 	const showRecorded =
 		recordedExecutor !== undefined &&
 		(recordedExecutor.kind === "agent" ? recordedExecutor.name !== agent : agent !== undefined);
+	const forkTitle = active
+		? "Stop the run before forking the thread"
+		: sessionId === undefined
+			? "Open a thread to fork it"
+			: forking
+				? "Stop forking — send normally again"
+				: "Continue in a new thread from here";
 
 	return (
 		<>
@@ -89,17 +114,26 @@ export function Header() {
 
 				<span aria-hidden className="hidden h-5 w-px bg-line lg:block" />
 
-				{gateway ? (
-					<div className="flex min-w-0 flex-1 items-center gap-2">
-						<ProjectLabel name={projectName} path={projectPath} />
-						<span className="min-w-0 truncate text-[13px] text-fg-muted">Gateway console</span>
-					</div>
-				) : (
+				{chat ? (
 					<div className="flex min-w-0 flex-1 items-center gap-2">
 						<ProjectLabel name={projectName} path={projectPath} />
 						<span className="min-w-0 truncate text-[13px] font-medium text-fg" title={title}>
 							{title}
 						</span>
+						{branch === "" ? null : (
+							<span
+								className="hidden min-w-0 shrink-0 items-center gap-1 rounded-full border border-line bg-surface-2/70 px-2 py-0.5 font-mono text-[11px] leading-4 text-fg-muted sm:inline-flex"
+								title={`Git branch ${branch}`}
+							>
+								<GitBranch className="size-3 shrink-0 text-fg-subtle" aria-hidden />
+								<span className="max-w-[9rem] truncate">{branch}</span>
+							</span>
+						)}
+						{worktree ? (
+							<Badge tone="info" size="xs" className="hidden shrink-0 sm:inline-flex" title="This thread works in its own git worktree">
+								worktree
+							</Badge>
+						) : null}
 						{active ? (
 							<Badge tone="accent" dot pulse className="shrink-0">
 								Working
@@ -123,9 +157,14 @@ export function Header() {
 							</span>
 						) : null}
 					</div>
+				) : (
+					<div className="flex min-w-0 flex-1 items-center gap-2">
+						<ProjectLabel name={projectName} path={projectPath} />
+						<span className="min-w-0 truncate text-[13px] text-fg-muted">{PAGE_TITLES[page] ?? page}</span>
+					</div>
 				)}
 
-				{cwd === undefined ? null : (
+				{cwd === undefined || !chat ? null : (
 					<span
 						title={cwd}
 						className="hidden max-w-[280px] min-w-0 items-center gap-1.5 truncate font-mono text-[11px] text-fg-subtle 2xl:flex"
@@ -157,9 +196,22 @@ export function Header() {
 							onClick={() => void stop()}
 						/>
 					)}
-					{gateway ? null : (
+					{chat ? (
 						<>
-							<IconButton label="Start a new session" icon={Plus} onClick={newSession} />
+							<IconButton
+								label="Fork thread"
+								tooltip={forkTitle}
+								icon={GitFork}
+								variant={forking ? "active" : "ghost"}
+								aria-pressed={forking}
+								disabled={sessionId === undefined || active}
+								onClick={() => {
+									if (sessionId === undefined) return;
+									if (forking) setForkFrom(undefined);
+									else setForkFrom({ sessionId, title });
+								}}
+							/>
+							<IconButton label="Start a new session" tooltip="New thread (Ctrl+N)" icon={Plus} onClick={newSession} />
 							<IconButton label="Reload the session" icon={RefreshCw} onClick={() => void reload()} />
 							<IconButton
 								label="Toggle side panel"
@@ -170,7 +222,7 @@ export function Header() {
 								onClick={togglePanel}
 							/>
 						</>
-					)}
+					) : null}
 				</div>
 			</header>
 			<NeedsYou open={needsYouOpen} onClose={() => setNeedsYouOpen(false)} />

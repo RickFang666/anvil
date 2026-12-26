@@ -18,6 +18,7 @@ import {
 	CircleCheck,
 	CircleX,
 	Clock,
+	GitBranch,
 	Hammer,
 	Image as ImageIcon,
 	Info,
@@ -70,10 +71,48 @@ function DetailSection({ label, children }: { label: string; children: ReactNode
 const CODE_BLOCK =
 	"max-h-64 overflow-auto rounded-control border border-line bg-surface-0 p-2.5 font-mono text-[11px] leading-5 whitespace-pre-wrap break-words text-fg-muted";
 
+/** The transcript entry a conversation row came from: `e<entryId>` or `e<entryId>:<part>`. Live frames (`f<seq>`) have none. */
+function entryIdOf(rowId: string): string | undefined {
+	if (!rowId.startsWith("e")) return undefined;
+	const entry = rowId.slice(1).split(":")[0];
+	return entry === undefined || entry === "" ? undefined : entry;
+}
+
+/** Starts the next message as a new thread branched from the message this row shows. */
+function BranchButton({ rowId }: { rowId: string }) {
+	const sessionId = useStore((state) => state.conversation.sessionId);
+	const forkFrom = useStore((state) => state.forkFrom);
+	const setForkFrom = useStore((state) => state.setForkFrom);
+	const entryId = entryIdOf(rowId);
+	if (sessionId === undefined || entryId === undefined) return null;
+	const active = forkFrom !== undefined && forkFrom.sessionId === sessionId && forkFrom.entryId === entryId;
+	return (
+		<button
+			type="button"
+			onClick={() => setForkFrom(active ? undefined : { sessionId, entryId })}
+			aria-pressed={active}
+			aria-label="Branch from here"
+			title={active ? "Cancel branching from here" : "Branch from here — continue in a new thread from this message"}
+			className={cn(
+				"inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] leading-4 transition-colors duration-150 ease-snappy outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+				active
+					? "bg-accent/15 text-accent-fg ring-1 ring-accent/30"
+					: "text-fg-subtle opacity-70 hover:bg-surface-2 hover:text-fg hover:opacity-100",
+			)}
+		>
+			<GitBranch className="size-3 shrink-0" aria-hidden />
+			<span className="hidden sm:inline">Branch from here</span>
+		</button>
+	);
+}
+
 const UserRowView = memo(function UserRowView({ row }: { row: UserRow }) {
 	return (
-		<div className="flex justify-end">
-			<div className="max-w-[88%] rounded-bubble rounded-br-md border border-line-strong/70 bg-surface-2 px-3.5 py-2.5 text-sm leading-relaxed text-fg shadow-card">
+		<div className="group flex items-start justify-end gap-1.5">
+			<div className="mt-0.5 empty:hidden">
+				<BranchButton rowId={row.id} />
+			</div>
+			<div className="min-w-0 max-w-[88%] rounded-bubble rounded-br-md border border-line-strong/70 bg-surface-2 px-3.5 py-2.5 text-sm leading-relaxed text-fg shadow-card">
 				<p className="whitespace-pre-wrap break-words">{row.text}</p>
 				{row.images > 0 ? (
 					<p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-fg-subtle">
@@ -93,7 +132,9 @@ const UserRowView = memo(function UserRowView({ row }: { row: UserRow }) {
 });
 
 const AssistantRowView = memo(function AssistantRowView({ row }: { row: AssistantRow }) {
-	const thinkingId = `${row.id}:thinking`;
+	// Expand state is scoped to the session: streamed rows share ids like `f3` across sessions.
+	const scope = useStore((state) => state.conversation.sessionId ?? "");
+	const thinkingId = `${scope}:${row.id}:thinking`;
 	const thinkingOpen = useExpand((state) => state.open[thinkingId] === true);
 	const toggle = useExpand((state) => state.toggle);
 	return (
@@ -127,13 +168,18 @@ const AssistantRowView = memo(function AssistantRowView({ row }: { row: Assistan
 				{row.streaming ? (
 					<span aria-hidden className="animate-caret ml-0.5 inline-block h-4 w-1.5 rounded-[1px] bg-accent align-text-bottom" />
 				) : null}
+				<div className="mt-1 empty:hidden">
+					<BranchButton rowId={row.id} />
+				</div>
 			</div>
 		</div>
 	);
 });
 
 const ToolRowView = memo(function ToolRowView({ row }: { row: ToolRow }) {
-	const open = useExpand((state) => state.open[row.id] === true);
+	const scope = useStore((state) => state.conversation.sessionId ?? "");
+	const expandId = `${scope}:${row.id}`;
+	const open = useExpand((state) => state.open[expandId] === true);
 	const toggle = useExpand((state) => state.toggle);
 	const summary = describeToolCall(row.toolName, row.args, row.result);
 	const text = row.result === undefined ? "" : toolResultText(row.result);
@@ -142,7 +188,7 @@ const ToolRowView = memo(function ToolRowView({ row }: { row: ToolRow }) {
 		<div className="min-w-0">
 			<button
 				type="button"
-				onClick={() => toggle(row.id)}
+				onClick={() => toggle(expandId)}
 				aria-expanded={open}
 				className="group flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-surface-2/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50"
 			>
@@ -179,7 +225,8 @@ const ToolRowView = memo(function ToolRowView({ row }: { row: ToolRow }) {
 });
 
 const ToolGroupView = memo(function ToolGroupView({ rows }: { rows: ToolRow[] }) {
-	const id = `group:${rows[0]?.id ?? "tools"}`;
+	const scope = useStore((state) => state.conversation.sessionId ?? "");
+	const id = `${scope}:group:${rows[0]?.id ?? "tools"}`;
 	const open = useExpand((state) => state.open[id] === true);
 	const toggle = useExpand((state) => state.toggle);
 	const running = rows.some((row) => row.status === "running");

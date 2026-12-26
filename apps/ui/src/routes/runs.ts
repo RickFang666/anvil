@@ -27,8 +27,9 @@ import {
 import type { DomainEvent } from "@anvil-agent/protocol";
 import { recordOutsideRun, runPrompt } from "@anvil-agent/server";
 import { type ExportedSession, loadExport, resolveSessionFile, SessionError } from "@anvil-agent/session";
+import { createSessionWorktree, repoRoot } from "@anvil-agent/worktrees";
 import { decodeId, HttpError, ID, json, readJson, send, sendFrame, sseHead } from "../http.ts";
-import type { RunFrame, RunRecord } from "../registry.ts";
+import type { RunFrame, RunRecord, RunWorktree } from "../registry.ts";
 import type { ApiContext } from "./context.ts";
 
 const HEARTBEAT_MS = 15_000;
@@ -41,6 +42,9 @@ interface StartInput {
 	model?: string;
 	permissionMode?: PermissionMode;
 	images?: ImageContent[];
+	/** Directory the run works in when it is not the workspace: the run's own worktree. */
+	cwd?: string;
+	worktree?: RunWorktree;
 }
 
 export async function handleRuns(ctx: ApiContext, req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
@@ -154,7 +158,12 @@ async function start(ctx: ApiContext, req: IncomingMessage, res: ServerResponse)
 	const body = await readJson(req);
 	const prompt = body.prompt;
 	if (typeof prompt !== "string" || prompt.trim().length === 0) throw new HttpError(400, "prompt is required");
+	const worktree = body.worktree;
+	if (worktree !== undefined && typeof worktree !== "boolean") throw new HttpError(400, "worktree must be true or false");
 	const agentName = optionalText(body.agent, "agent");
+	if (agentName !== undefined && worktree === true) {
+		throw new HttpError(400, "worktrees are only for Anvil's own agent");
+	}
 	// The kernel continues a session by id; a handoff to an outside agent may also name the session
 	// file itself, so only the kernel's resume and fork are held to the id shape.
 	const resume = agentName === undefined ? optionalId(body.resume, "resume") : optionalText(body.resume, "resume");
@@ -197,11 +206,16 @@ async function start(ctx: ApiContext, req: IncomingMessage, res: ServerResponse)
 		}
 	}
 
+	// `worktree: true` gives the run a checkout of its own on an `anvil/...` branch, so its edits never
+	// touch the main checkout until someone commits and merges them.
+	const runWorktree = worktree === true ? await createRunWorktree(ctx) : undefined;
+
 	const record = ctx.registry.create({
 		prompt,
 		...(model === undefined ? {} : { model }),
 		...(permissionMode === undefined ? {} : { permissionMode }),
 		...(resume === undefined ? {} : { sessionId: resume }),
+		...(runWorktree === undefined ? {} : { worktree: runWorktree }),
 	});
 	void execute(ctx, record, {
 		prompt,
@@ -211,8 +225,24 @@ async function start(ctx: ApiContext, req: IncomingMessage, res: ServerResponse)
 		...(model === undefined ? {} : { model }),
 		...(permissionMode === undefined ? {} : { permissionMode }),
 		...(images === undefined ? {} : { images }),
+		...(runWorktree === undefined ? {} : { cwd: runWorktree.path, worktree: runWorktree }),
 	});
 	json(res, 201, { runId: record.id });
+}
+
+/** A worktree for one run, created from the workspace's repository; a plain directory is a 400. */
+async function createRunWorktree(ctx: ApiContext): Promise<RunWorktree> {
+	try {
+		await repoRoot(ctx.cwd);
+	} catch {
+		throw new HttpError(400, "this workspace is not a git repository");
+	}
+	try {
+		const worktree = await createSessionWorktree({ repo: ctx.cwd, sessionId: randomUUID() });
+		return { name: worktree.name, path: worktree.path, branch: worktree.branch };
+	} catch (error) {
+		throw new HttpError(400, error instanceof Error ? error.message : String(error));
+	}
 }
 
 async function execute(ctx: ApiContext, record: RunRecord, input: StartInput): Promise<void> {
@@ -239,6 +269,10 @@ async function execute(ctx: ApiContext, record: RunRecord, input: StartInput): P
 	try {
 		const result = await runPrompt({
 			...base,
+			// A worktree run works in its checkout, while its session stays in the project's session
+			// directory. Checkpoints are off there: the store would live inside the worktree and be
+			// committed with the branch, and undo reads checkpoints from the workspace root.
+			...(input.cwd === undefined ? {} : { cwd: input.cwd, sessionDir: ctx.sessionDir, checkpoints: false }),
 			prompt: input.prompt,
 			...(input.resume === undefined ? {} : { resume: input.resume }),
 			...(input.fork === undefined ? {} : { fork: input.fork }),
@@ -275,7 +309,7 @@ async function execute(ctx: ApiContext, record: RunRecord, input: StartInput): P
 				push("domain", event);
 			},
 		});
-		push("result", result);
+		push("result", { ...result, ...(input.worktree === undefined ? {} : { worktree: input.worktree }) });
 		ctx.registry.finish(record, "done", { sessionId: result.sessionId });
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);

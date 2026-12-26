@@ -397,6 +397,9 @@ importers:
       '@anvil-agent/tools':
         specifier: workspace:*
         version: link:../../packages/tools
+      '@anvil-agent/worktrees':
+        specifier: workspace:*
+        version: link:../../packages/worktrees
 
   clients/mobile:
     dependencies:

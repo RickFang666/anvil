@@ -605,6 +605,9 @@ export function AgentChooser({ selected, onSelect, allowAnvil = true, showAll = 
 	);
 }
 
+/** The palette tick the picker last answered, kept across mounts so reopening the composer does not reopen the dialog. */
+let handledExecutorTick = 0;
+
 /**
  * The executor picker in the composer: the trigger names the executor and model, and the panel is
  * the shared chooser in a dialog — ready agents first, search over all presets, and one clear action
@@ -616,7 +619,16 @@ export function AgentPicker() {
 	const model = useStore((state) => state.model);
 	const setAgent = useStore((state) => state.setAgent);
 	const refreshAgents = useStore((state) => state.refreshAgents);
+	const executorTick = useStore((state) => state.executorPickerTick);
 	const [open, setOpen] = useState(false);
+
+	// "Switch executor…" in the command palette opens this dialog, even when it lands on a fresh composer.
+	useEffect(() => {
+		if (executorTick === handledExecutorTick || executorTick === 0) return;
+		handledExecutorTick = executorTick;
+		setOpen(true);
+		void refreshAgents();
+	}, [executorTick, refreshAgents]);
 
 	const selectedInfo = agent === undefined ? undefined : agents.map(agentInfo).find((info) => info.name === agent);
 	const label =

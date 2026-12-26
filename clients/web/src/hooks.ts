@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import type { GitStatus, TranscriptUsage } from "@anvil-agent/client-api";
+import { client } from "./client.ts";
 
 export interface Loaded<T> {
 	data?: T;
@@ -34,6 +36,124 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, key: strin
 	}, [key, tick]);
 
 	return { ...state, reload: () => setTick((value) => value + 1) };
+}
+
+/**
+ * The git status of the open session (or of the workspace when no session is open). Reads again when
+ * the session, `refreshKey` or `reload()` changes; a server that has no git route leaves it undefined.
+ */
+export function useGitStatus(
+	sessionId: string | undefined,
+	refreshKey = "",
+): { status?: GitStatus; reload: () => void } {
+	const [status, setStatus] = useState<GitStatus>();
+	const [tick, setTick] = useState(0);
+	const lastSession = useRef<string | undefined>(undefined);
+
+	useEffect(() => {
+		if (lastSession.current !== sessionId) {
+			lastSession.current = sessionId;
+			setStatus(undefined);
+		}
+		let cancelled = false;
+		const controller = new AbortController();
+		client.gitStatus(sessionId, controller.signal).then(
+			(next) => {
+				if (!cancelled) setStatus(next);
+			},
+			() => {
+				if (!cancelled) setStatus(undefined);
+			},
+		);
+		return () => {
+			cancelled = true;
+			controller.abort();
+		};
+	}, [sessionId, refreshKey, tick]);
+
+	return { status, reload: () => setTick((value) => value + 1) };
+}
+
+/** How often the context meter asks for fresh usage while a run is at work. */
+const USAGE_POLL_MS = 3_000;
+
+/**
+ * What the open session's transcript spent, from `GET /api/sessions/:id/usage`. Polls while a run is
+ * live so the context meter moves as the session grows; undefined until there is usage to show.
+ */
+export function useSessionUsage(sessionId: string | undefined, live: boolean): TranscriptUsage | undefined {
+	const [usage, setUsage] = useState<TranscriptUsage | undefined>(undefined);
+	const lastSession = useRef<string | undefined>(undefined);
+
+	useEffect(() => {
+		if (lastSession.current !== sessionId) {
+			lastSession.current = sessionId;
+			setUsage(undefined);
+		}
+		if (sessionId === undefined) return;
+		let cancelled = false;
+		const controller = new AbortController();
+		const load = (): void => {
+			client.sessionUsage(sessionId, controller.signal).then(
+				(next) => {
+					if (!cancelled) setUsage(next ?? undefined);
+				},
+				() => undefined,
+			);
+		};
+		load();
+		if (!live) {
+			return () => {
+				cancelled = true;
+				controller.abort();
+			};
+		}
+		const timer = window.setInterval(load, USAGE_POLL_MS);
+		return () => {
+			cancelled = true;
+			controller.abort();
+			window.clearInterval(timer);
+		};
+	}, [sessionId, live]);
+
+	return usage;
+}
+
+/** Copies text, falling back to a hidden selection where the async clipboard is not available. */
+export async function copyText(text: string): Promise<boolean> {
+	try {
+		if (navigator.clipboard?.writeText !== undefined) {
+			await navigator.clipboard.writeText(text);
+			return true;
+		}
+	} catch {
+		// An insecure origin or a denied permission falls through to the selection-based copy.
+	}
+	try {
+		const area = document.createElement("textarea");
+		area.value = text;
+		area.setAttribute("readonly", "");
+		area.style.position = "fixed";
+		area.style.opacity = "0";
+		document.body.appendChild(area);
+		area.select();
+		const ok = document.execCommand("copy");
+		area.remove();
+		return ok;
+	} catch {
+		return false;
+	}
+}
+
+/** Whether two directories name the same place, whatever separators or letter case the platform uses. */
+export function samePath(left: string, right: string): boolean {
+	const clean = (value: string): string => value.replace(/[\\/]+$/, "").replace(/\\/g, "/");
+	const a = clean(left);
+	const b = clean(right);
+	if (a === b) return true;
+	// Windows paths (a drive letter or a backslash) are case-insensitive.
+	const windows = /^[A-Za-z]:/.test(a) || left.includes("\\") || right.includes("\\");
+	return windows && a.toLowerCase() === b.toLowerCase();
 }
 
 /** The message of anything that was thrown, for a banner. */

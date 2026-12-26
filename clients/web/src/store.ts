@@ -30,6 +30,7 @@ const PANEL_KEY = "anvil.panel";
 const TAB_KEY = "anvil.panelTab";
 const AGENT_KEY = "anvil.agent";
 const ONBOARDING_KEY = "anvil.onboarding.dismissed";
+const DEMO_KEY = "anvil.demo.dismissed";
 
 /** How often the client asks what needs the person while the app is open. */
 const NEEDS_YOU_POLL_MS = 5_000;
@@ -38,15 +39,58 @@ const NEEDS_YOU_POLL_MS = 5_000;
 const RECONNECT_DELAYS = [500, 1500, 4000];
 
 /** What the panel on the right shows. */
-export type PanelTab = "changes" | "files" | "usage";
+export type PanelTab = "changes" | "files" | "usage" | "terminal";
 
-const PANEL_TABS: PanelTab[] = ["changes", "files", "usage"];
+const PANEL_TABS: PanelTab[] = ["changes", "files", "usage", "terminal"];
 
-/** Which page the app shows: the conversation, or the gateway console. Not persisted: a reload lands on chat. */
-export type Page = "chat" | "gateway";
+/** Which page the app shows: the conversation, the gateway console or the automations page. Not persisted. */
+export type Page = "chat" | "gateway" | "automations";
+
+/** A review comment pinned to one line of a changed file. Kept per session until sent to the agent or cleared. */
+export interface DiffAnnotation {
+	id: string;
+	path: string;
+	line: number;
+	text: string;
+}
+
+/** A thread the next message starts a new thread from: the whole thread, or one message of it. */
+export interface ForkFrom {
+	sessionId: string;
+	entryId?: string;
+	title?: string;
+}
+
+/** Why switching projects was refused: a run is still active on the server. */
+export interface ProjectSwitchBlocked {
+	message: string;
+}
 
 /** Which step of the first-run flow onboarding opens on. */
 export type OnboardingStep = "project" | "executor" | "model";
+
+/** The prompt `Send to agent` puts in the composer for a list of review comments. */
+export function annotationsPrompt(annotations: readonly Pick<DiffAnnotation, "path" | "line" | "text">[]): string {
+	const lines = annotations.map(
+		(annotation) => `- ${annotation.path}:${annotation.line} — ${annotation.text.trim().replace(/\s*\n\s*/g, " ")}`,
+	);
+	return `Please address these review comments:\n\n${lines.join("\n")}`;
+}
+
+/** The annotations of every session but one, without touching the others. */
+function withoutSession(
+	annotations: Record<string, DiffAnnotation[]>,
+	sessionId: string,
+): Record<string, DiffAnnotation[]> {
+	const next = { ...annotations };
+	delete next[sessionId];
+	return next;
+}
+
+/** A fresh id for a review comment. */
+function annotationId(): string {
+	return `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
 
 /** What sending a message answered: it reached the run, or why it did not. */
 export interface SendResult {
@@ -155,6 +199,14 @@ export function visibleNeedsYou(items: NeedsYouItem[], dismissed: Record<string,
 	return items.filter((item) => !((item.kind === "finished" || item.kind === "failed") && dismissed[item.id] === true));
 }
 
+/**
+ * What actually waits for a decision: pending approvals and questions. Finished and failed runs are
+ * news for the drawer's "Recently ended" section, never part of the Needs you badge count.
+ */
+export function actionableNeedsYou(items: NeedsYouItem[], dismissed: Record<string, true>): NeedsYouItem[] {
+	return visibleNeedsYou(items, dismissed).filter((item) => item.kind === "approval" || item.kind === "ask");
+}
+
 interface ClientState {
 	server?: ServerState;
 	sessions: SessionSummary[];
@@ -201,6 +253,26 @@ interface ClientState {
 	panel: boolean;
 	panelTab: PanelTab;
 	page: Page;
+	/** What is typed in the composer. Shared through the store so review comments and palettes can place text in it. */
+	draft: string;
+	/** A file the Files tab should open at once (set when a change card's Open is pressed). */
+	pendingFile?: { path: string; at: number };
+	/** Review comments pinned to changed lines, per session. */
+	annotations: Record<string, DiffAnnotation[]>;
+	/** The thread the next new run forks from, set by Fork in the header or Branch from here on a row. */
+	forkFrom?: ForkFrom;
+	/** Whether the next new run starts in its own git worktree (Anvil's own agent only). Reset after a send. */
+	worktreeNext: boolean;
+	/** Whether the command palette is open. */
+	paletteOpen: boolean;
+	/** Whether the Needs you inbox is open. */
+	needsYouOpen: boolean;
+	/** Bumped when the palette asks for the project switcher to open. */
+	projectSwitcherTick: number;
+	/** Bumped when the palette asks for the executor picker to open. */
+	executorPickerTick: number;
+	/** Set when switching projects was refused because a run is still active. */
+	projectSwitchBlocked?: ProjectSwitchBlocked;
 	bootstrap(): Promise<void>;
 	refreshSessions(): Promise<void>;
 	refreshRuns(): Promise<void>;
@@ -252,6 +324,31 @@ interface ClientState {
 	setPanelTab(tab: PanelTab): void;
 	setPage(page: Page): void;
 	dismissNotice(): void;
+	/** Replaces the top banner text, or clears it with `undefined`. */
+	setNotice(notice: string | undefined): void;
+	setDraft(draft: string): void;
+	/** Opens a file in the Files tab of the panel, opening the panel when it is closed. */
+	openFile(path: string): void;
+	/** Clears the pending file once the Files tab has opened it. */
+	consumePendingFile(): void;
+	addAnnotation(sessionId: string, annotation: { path: string; line: number; text: string }): void;
+	removeAnnotation(sessionId: string, id: string): void;
+	clearAnnotations(sessionId: string): void;
+	/** Turns the session's review comments into a composer draft and clears them. Does not send. */
+	sendAnnotations(sessionId: string): void;
+	setForkFrom(fork: ForkFrom | undefined): void;
+	setWorktreeNext(value: boolean): void;
+	setPaletteOpen(open: boolean): void;
+	setNeedsYouOpen(open: boolean): void;
+	requestProjectSwitcher(): void;
+	openExecutorPicker(): void;
+	dismissProjectSwitchBlocked(): void;
+	/** Opens the thread (and run) that is still working, from the blocked-project banner. */
+	openRunningTask(): void;
+	/** Stops the run that holds the workspace, from the blocked-project banner. */
+	stopRunningTask(): Promise<void>;
+	/** Opens a running run by id: its session when it has one, the run's stream otherwise. */
+	openRunningRun(runId: string, sessionId?: string): void;
 }
 
 /** The stream this client follows, so a second one replaces the first instead of racing it. */
@@ -457,6 +554,10 @@ async function enterProject(project: ProjectView, projects: ProjectView[]): Prom
 		recordedExecutor: undefined,
 		loading: false,
 		notice: undefined,
+		forkFrom: undefined,
+		worktreeNext: false,
+		projectSwitchBlocked: undefined,
+		needsYouOpen: false,
 	});
 	try {
 		const snapshot = await fetchWorkspace(useStore.getState().agents);
@@ -471,7 +572,7 @@ export const useStore = create<ClientState>((set, get) => ({
 	agents: [],
 	projects: [],
 	onboardingDismissed: flag(ONBOARDING_KEY, false),
-	demoDismissed: false,
+	demoDismissed: flag(DEMO_KEY, false),
 	conversation: emptyConversation(),
 	reconnecting: false,
 	queued: [],
@@ -483,6 +584,13 @@ export const useStore = create<ClientState>((set, get) => ({
 	panel: flag(PANEL_KEY, false),
 	panelTab: storedTab(),
 	page: "chat",
+	draft: "",
+	annotations: {},
+	worktreeNext: false,
+	paletteOpen: false,
+	needsYouOpen: false,
+	projectSwitcherTick: 0,
+	executorPickerTick: 0,
 	...(stored(MODEL_KEY) === undefined ? {} : { model: stored(MODEL_KEY) }),
 	...(stored(MODE_KEY) === undefined ? {} : { permissionMode: stored(MODE_KEY) }),
 	...(stored(AGENT_KEY) === undefined ? {} : { agent: stored(AGENT_KEY) }),
@@ -609,13 +717,28 @@ export const useStore = create<ClientState>((set, get) => ({
 	},
 
 	async openProject(path) {
-		const { project, projects } = await client.openProject(path);
-		await enterProject(project, projects);
+		try {
+			const { project, projects } = await client.openProject(path);
+			await enterProject(project, projects);
+		} catch (error) {
+			// A run still working holds the workspace: the app shows a banner with ways out, not just the popover.
+			if (error instanceof ApiError && error.status === 409) {
+				set({ projectSwitchBlocked: { message: messageOf(error) } });
+			}
+			throw error;
+		}
 	},
 
 	async selectProject(id) {
-		const { project, projects } = await client.selectProject(id);
-		await enterProject(project, projects);
+		try {
+			const { project, projects } = await client.selectProject(id);
+			await enterProject(project, projects);
+		} catch (error) {
+			if (error instanceof ApiError && error.status === 409) {
+				set({ projectSwitchBlocked: { message: messageOf(error) } });
+			}
+			throw error;
+		}
 	},
 
 	async removeProject(id) {
@@ -665,6 +788,7 @@ export const useStore = create<ClientState>((set, get) => ({
 	},
 
 	dismissDemo() {
+		remember(DEMO_KEY, "1");
 		set({ demoDismissed: true });
 	},
 
@@ -674,7 +798,19 @@ export const useStore = create<ClientState>((set, get) => ({
 			return;
 		}
 		detach();
-		set({ loading: true, notice: undefined, runId: undefined, reconnecting: false, queued: [], recordedExecutor: undefined });
+		set({
+			loading: true,
+			notice: undefined,
+			runId: undefined,
+			reconnecting: false,
+			queued: [],
+			recordedExecutor: undefined,
+			// The old rows go at once: the timeline shows a loading state, never the last session's rows under a new title.
+			conversation: emptyConversation(),
+			forkFrom: undefined,
+			worktreeNext: false,
+			projectSwitchBlocked: undefined,
+		});
 		try {
 			const runs = await client.runs();
 			const running = runs.find((run) => run.status === "running" && run.sessionId === id);
@@ -711,6 +847,9 @@ export const useStore = create<ClientState>((set, get) => ({
 			recordedExecutor: undefined,
 			notice: undefined,
 			loading: false,
+			// A fork picked before "New thread" stays: the new thread is where its prompt is sent.
+			worktreeNext: false,
+			projectSwitchBlocked: undefined,
 		});
 		syncUrl(undefined);
 	},
@@ -747,7 +886,14 @@ export const useStore = create<ClientState>((set, get) => ({
 		try {
 			// An outside agent takes over the open session's transcript when one is named, so switching
 			// agents mid-session hands the conversation to the newly picked agent.
-			const resume = state.conversation.sessionId === undefined ? {} : { resume: state.conversation.sessionId };
+			// A fork starts a new thread from the picked one (or one of its messages) instead of resuming it.
+			const fork = state.forkFrom;
+			const resume =
+				fork !== undefined || state.conversation.sessionId === undefined
+					? {}
+					: { resume: state.conversation.sessionId };
+			// A worktree is a git branch of its own, which only Anvil's own agent can work in.
+			const worktree = state.worktreeNext && state.agent === undefined ? { worktree: true } : {};
 			const { runId } = await client.startRun({
 				prompt: trimmed,
 				...(state.agent === undefined
@@ -756,8 +902,15 @@ export const useStore = create<ClientState>((set, get) => ({
 						: { model: state.model }
 					: { agent: state.agent }),
 				...resume,
+				...(fork === undefined
+					? {}
+					: { fork: fork.sessionId, ...(fork.entryId === undefined ? {} : { forkEntry: fork.entryId }) }),
+				...worktree,
 				...(state.permissionMode === undefined ? {} : { permissionMode: state.permissionMode }),
 			});
+			if (fork !== undefined || state.worktreeNext) {
+				set({ ...(fork === undefined ? {} : { forkFrom: undefined }), ...(state.worktreeNext ? { worktreeNext: false } : {}) });
+			}
 			attach(runId);
 			return { ok: true };
 		} catch (error) {
@@ -916,5 +1069,121 @@ export const useStore = create<ClientState>((set, get) => ({
 
 	dismissNotice() {
 		set({ notice: undefined });
+	},
+
+	setNotice(notice) {
+		set({ notice });
+	},
+
+	setDraft(draft) {
+		set({ draft });
+	},
+
+	openFile(path) {
+		remember(PANEL_KEY, "1");
+		remember(TAB_KEY, "files");
+		set({ panel: true, panelTab: "files", pendingFile: { path, at: Date.now() } });
+	},
+
+	consumePendingFile() {
+		set({ pendingFile: undefined });
+	},
+
+	addAnnotation(sessionId, annotation) {
+		const text = annotation.text.trim();
+		if (text === "") return;
+		const entry: DiffAnnotation = { id: annotationId(), path: annotation.path, line: annotation.line, text };
+		set((state) => ({
+			annotations: { ...state.annotations, [sessionId]: [...(state.annotations[sessionId] ?? []), entry] },
+		}));
+	},
+
+	removeAnnotation(sessionId, id) {
+		set((state) => {
+			const current = state.annotations[sessionId];
+			if (current === undefined) return {};
+			const left = current.filter((annotation) => annotation.id !== id);
+			return { annotations: left.length === 0 ? withoutSession(state.annotations, sessionId) : { ...state.annotations, [sessionId]: left } };
+		});
+	},
+
+	clearAnnotations(sessionId) {
+		set((state) => (state.annotations[sessionId] === undefined ? {} : { annotations: withoutSession(state.annotations, sessionId) }));
+	},
+
+	sendAnnotations(sessionId) {
+		const annotations = get().annotations[sessionId] ?? [];
+		if (annotations.length === 0) return;
+		const prompt = annotationsPrompt(annotations);
+		const current = get().draft;
+		const draft = current.trim() === "" ? prompt : `${current.replace(/\s+$/, "")}\n\n${prompt}`;
+		set((state) => ({ draft, annotations: withoutSession(state.annotations, sessionId) }));
+	},
+
+	setForkFrom(fork) {
+		set({ forkFrom: fork });
+	},
+
+	setWorktreeNext(value) {
+		set({ worktreeNext: value });
+	},
+
+	setPaletteOpen(open) {
+		set({ paletteOpen: open });
+	},
+
+	setNeedsYouOpen(open) {
+		set({ needsYouOpen: open });
+	},
+
+	requestProjectSwitcher() {
+		remember(SIDEBAR_KEY, "1");
+		set((state) => ({ sidebar: true, projectSwitcherTick: state.projectSwitcherTick + 1 }));
+	},
+
+	openExecutorPicker() {
+		set((state) => ({ executorPickerTick: state.executorPickerTick + 1 }));
+	},
+
+	dismissProjectSwitchBlocked() {
+		set({ projectSwitchBlocked: undefined });
+	},
+
+	openRunningRun(runId, sessionId) {
+		set({ page: "chat", projectSwitchBlocked: undefined });
+		if (sessionId !== undefined) {
+			void get().openSession(sessionId);
+			return;
+		}
+		attach(runId);
+	},
+
+	openRunningTask() {
+		const state = get();
+		const active = state.runs.find((run) => run.status === "running");
+		const runId = state.runId ?? active?.id;
+		if (runId === undefined) {
+			set({ projectSwitchBlocked: undefined });
+			return;
+		}
+		const sessionId = state.runId !== undefined ? state.conversation.sessionId : active?.sessionId;
+		state.openRunningRun(runId, sessionId);
+	},
+
+	async stopRunningTask() {
+		const state = get();
+		const active = state.runs.find((run) => run.status === "running");
+		if (state.runId !== undefined) {
+			await get().stop();
+		} else if (active !== undefined) {
+			try {
+				await client.cancelRun(active.id);
+			} catch (error) {
+				set({ notice: messageOf(error) });
+				return;
+			}
+		}
+		await get().refreshRuns();
+		if (!get().runs.some((run) => run.status === "running")) set({ projectSwitchBlocked: undefined });
 	},
 }));

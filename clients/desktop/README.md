@@ -22,6 +22,19 @@ next to the program, in `resources/` or `resources/cli/`, or on PATH). Only when
 the connect form wait for an address and, when the server was started with `--token`, a token. Both
 are kept in `connection.json` in the application's own configuration directory.
 
+## Development loop
+
+```bash
+pnpm dev:desktop [workspace]     # default workspace: ../tmp/real-workspace beside the repo
+```
+
+This starts three things and keeps them running: the server under `tsx watch` on port 8788 (edits
+under `apps/` and `packages/` restart it), the Vite dev server for `clients/web` on port 5173 (HMR,
+`/api` proxied to the server), and the Tauri window pointed at `http://localhost:5173/app/` — so an
+edit to the client hot-reloads in the open window and an edit to the server restarts it behind the
+window. Changes under `src-tauri/` need a rebuild: stop the script and run it again (or
+`cargo run --manifest-path clients/desktop/src-tauri/Cargo.toml`).
+
 ## Package it
 
 The installer carries its own runtime, so the installed app needs no Node, npm or terminal:

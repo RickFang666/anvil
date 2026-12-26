@@ -38,7 +38,8 @@
 		"@anvil-agent/server": "workspace:*",
 		"@anvil-agent/session": "workspace:*",
 		"@anvil-agent/todo": "workspace:*",
-		"@anvil-agent/tools": "workspace:*"
+		"@anvil-agent/tools": "workspace:*",
+		"@anvil-agent/worktrees": "workspace:*"
 	},
 	"files": [
 		"dist",

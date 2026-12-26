@@ -39,6 +39,7 @@ import type { ApiContext, GatewayControl } from "./routes/context.ts";
 import { handleFiles } from "./routes/files.ts";
 import { handleGateway } from "./routes/gateway.ts";
 import { handleGatewayConfig } from "./routes/gateway-config.ts";
+import { handleGit } from "./routes/git.ts";
 import { handleJobs } from "./routes/jobs.ts";
 import { handleModels } from "./routes/models.ts";
 import { handleNeedsYou } from "./routes/needs-you.ts";
@@ -46,7 +47,9 @@ import { handleOnboarding } from "./routes/onboarding.ts";
 import { handlePair, handlePairPublic } from "./routes/pair.ts";
 import { handleProjects, Projects } from "./routes/projects.ts";
 import { handleRuns } from "./routes/runs.ts";
+import { handleSchedule } from "./routes/schedule.ts";
 import { handleSessions } from "./routes/sessions.ts";
+import { handleTerminal } from "./routes/terminal.ts";
 
 /** Everything a run needs except the prompt; a request may still name a model and a permission mode. */
 export type UiRunOptions = Omit<
@@ -590,9 +593,12 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 		if (await handleAgents(ctx, req, res, url)) return;
 		if (await handleSessions(ctx, req, res, url)) return;
 		if (await handleCheckpoints(ctx, req, res, url)) return;
+		if (await handleGit(ctx, req, res, url)) return;
+		if (await handleTerminal(ctx, req, res, url)) return;
 		if (await handleGatewayConfig(ctx, req, res, url)) return;
 		if (await handleGateway(ctx, req, res, url)) return;
 		if (await handleFiles(ctx, req, res, url)) return;
+		if (await handleSchedule(ctx, req, res, url)) return;
 		if (await handleJobs(ctx, req, res, url)) return;
 		if (await handleModels(ctx, req, res, url)) return;
 		if (await handleProjects(ctx, req, res, url)) return;

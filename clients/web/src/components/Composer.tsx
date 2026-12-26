@@ -1,11 +1,50 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, KeyRound, Send, Square, Trash2 } from "lucide-react";
+import { ArrowUp, GitBranch, GitFork, KeyRound, Send, Square, Trash2, X } from "lucide-react";
 import type { MessageMode } from "@anvil-agent/client-api";
+import { client } from "../client.ts";
+import { useSessionUsage } from "../hooks.ts";
 import { useStore } from "../store.ts";
 import { AgentPicker } from "./AgentPicker.tsx";
 import { Button, ErrorNote, IconButton, Kbd, Segmented, Select, cn, type BadgeTone } from "./ui.tsx";
 
 const MAX_HEIGHT = 220;
+
+/** The context window a session's usage is measured against, when the server does not say otherwise. */
+export const CONTEXT_WINDOW = 200_000;
+
+/** A token count as the context meter writes it: `999`, `12.3k`, `200k`, `1.2M`. */
+export function formatTokens(count: number): string {
+	if (count < 1000) return String(Math.round(count));
+	if (count < 999_500) {
+		const k = count / 1000;
+		return `${k >= 100 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, "")}k`;
+	}
+	return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+}
+
+/** A compact context usage meter: total tokens against the window, with a thin progress bar. */
+export function ContextMeter({ tokens, window = CONTEXT_WINDOW }: { tokens: number; window?: number }) {
+	const ratio = Math.min(1, Math.max(0, tokens / window));
+	const tone = ratio >= 0.9 ? "bg-red-400" : ratio >= 0.7 ? "bg-amber-400" : "bg-accent";
+	return (
+		<span
+			role="img"
+			aria-label={`Context usage: ${tokens.toLocaleString()} of ${window.toLocaleString()} tokens`}
+			title={`Context usage: ${tokens.toLocaleString()} of ${window.toLocaleString()} tokens used in this session`}
+			className="inline-flex shrink-0 items-center gap-1.5 rounded-control border border-line bg-surface-1/60 px-2 py-1"
+		>
+			<span className="font-mono text-[10px] leading-none text-fg-muted tabular-nums">
+				{formatTokens(tokens)} / {formatTokens(window)}
+			</span>
+			<span aria-hidden className="h-1 w-10 overflow-hidden rounded-full bg-surface-3">
+				<span
+					className={cn("block h-full rounded-full transition-[width] duration-300 ease-out-soft", tone)}
+					style={{ width: `${Math.max(3, ratio * 100)}%` }}
+				/>
+			</span>
+		</span>
+	);
+}
 
 const MODES: { id: MessageMode; label: string; title: string }[] = [
 	{ id: "steer", label: "Steer", title: "Send into the run that is working now" },
@@ -58,6 +97,44 @@ export function Composer({ draft, onDraft }: { draft: string; onDraft: (value: s
 	const permissionModes = useStore((state) => state.server?.permissionModes);
 	const permissionMode = useStore((state) => state.permissionMode);
 	const setPermissionMode = useStore((state) => state.setPermissionMode);
+	const sessionId = useStore((state) => state.conversation.sessionId);
+	const status = useStore((state) => state.conversation.status);
+	const sessions = useStore((state) => state.sessions);
+	const forkFrom = useStore((state) => state.forkFrom);
+	const setForkFrom = useStore((state) => state.setForkFrom);
+	const worktreeNext = useStore((state) => state.worktreeNext);
+	const setWorktreeNext = useStore((state) => state.setWorktreeNext);
+	const projectKey = useStore((state) => state.currentProject?.id ?? state.server?.cwd ?? "");
+
+	// Whether the project is a git repository, which is what makes "New worktree" possible.
+	const [gitRepo, setGitRepo] = useState(false);
+	useEffect(() => {
+		let cancelled = false;
+		const controller = new AbortController();
+		client.gitStatus(undefined, controller.signal).then(
+			(next) => {
+				if (!cancelled) setGitRepo(next.repo === true);
+			},
+			() => {
+				if (!cancelled) setGitRepo(false);
+			},
+		);
+		return () => {
+			cancelled = true;
+			controller.abort();
+		};
+	}, [projectKey]);
+
+	// A worktree is only for Anvil's own agent: picking an outside agent lets the pending toggle go.
+	useEffect(() => {
+		if (agent !== undefined && worktreeNext) setWorktreeNext(false);
+	}, [agent, worktreeNext, setWorktreeNext]);
+
+	const usage = useSessionUsage(sessionId, running || status === "running");
+	const forkTitle =
+		forkFrom === undefined
+			? undefined
+			: (forkFrom.title ?? sessions.find((session) => session.id === forkFrom.sessionId)?.title ?? forkFrom.sessionId);
 
 	const [mode, setMode] = useState<MessageMode>("steer");
 	const [error, setError] = useState<string>();
@@ -180,6 +257,31 @@ export function Composer({ draft, onDraft }: { draft: string; onDraft: (value: s
 			)}
 
 			<div className="relative rounded-2xl border border-line-strong/70 bg-surface-2/80 shadow-card transition-[border-color,box-shadow] duration-150 ease-snappy focus-within:border-accent/50 focus-within:ring-2 focus-within:ring-accent/15">
+				{forkFrom === undefined || needsModel ? null : (
+					<div className="flex items-center gap-2 border-b border-line/70 px-3.5 py-2">
+						<GitFork className="size-3.5 shrink-0 text-accent-fg" aria-hidden />
+						<span
+							className="min-w-0 flex-1 truncate text-[11px] leading-4 text-fg-muted"
+							title={
+								forkFrom.entryId === undefined
+									? `The next message starts a new thread forked from “${forkTitle ?? forkFrom.sessionId}”`
+									: `The next message starts a new thread branched from a message of “${forkTitle ?? forkFrom.sessionId}”`
+							}
+						>
+							Forked from <span className="font-medium text-fg">{forkTitle ?? forkFrom.sessionId}</span>
+							{forkFrom.entryId === undefined ? null : <span className="text-fg-subtle"> · from a message</span>}
+						</span>
+						<button
+							type="button"
+							onClick={() => setForkFrom(undefined)}
+							aria-label="Cancel forking"
+							title="Cancel fork"
+							className="flex size-5 shrink-0 items-center justify-center rounded-[5px] text-fg-subtle transition-colors hover:bg-surface-3 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+						>
+							<X className="size-3" aria-hidden />
+						</button>
+					</div>
+				)}
 				{needsModel ? (
 					<div className="flex flex-col items-start gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
 						<div className="min-w-0">
@@ -237,6 +339,33 @@ export function Composer({ draft, onDraft }: { draft: string; onDraft: (value: s
 						</span>
 					)}
 					<div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+						{gitRepo && !running ? (
+							<label
+								className={cn(
+									"flex shrink-0 items-center gap-1.5 rounded-control border border-transparent px-1.5 py-1 text-[11px] leading-4 transition-colors",
+									agent === undefined
+										? "cursor-pointer text-fg-muted hover:border-line hover:bg-surface-1/70 hover:text-fg"
+										: "cursor-not-allowed text-fg-subtle opacity-60",
+								)}
+								title={
+									agent === undefined
+										? "Start the next run in a new git worktree on its own anvil/… branch, so this thread does not touch the project's checkout"
+										: "Only for Anvil's own agent"
+								}
+							>
+								<input
+									type="checkbox"
+									checked={worktreeNext && agent === undefined}
+									disabled={agent !== undefined}
+									onChange={(event) => setWorktreeNext(event.target.checked)}
+									aria-label="New worktree"
+									title={agent === undefined ? undefined : "Only for Anvil's own agent"}
+									className="size-3.5 shrink-0 cursor-pointer accent-[var(--color-accent)] disabled:cursor-not-allowed"
+								/>
+								<GitBranch className="size-3.5 shrink-0" aria-hidden />
+								<span>New worktree</span>
+							</label>
+						) : null}
 						<AgentPicker />
 						{agent === undefined && !needsModel ? (
 							<Select
@@ -255,6 +384,7 @@ export function Composer({ draft, onDraft }: { draft: string; onDraft: (value: s
 								))}
 							</Select>
 						) : null}
+						{usage === undefined || usage.totalTokens <= 0 ? null : <ContextMeter tokens={usage.totalTokens} />}
 						{currentPermission === undefined ? null : (
 							<span
 								aria-hidden

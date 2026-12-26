@@ -1,9 +1,17 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Check, ChevronsUpDown, FolderGit2, Trash2 } from "lucide-react";
-import type { ProjectView } from "@anvil-agent/client-api";
+import { Check, ChevronsUpDown, FolderGit2, FolderOpen, Trash2 } from "lucide-react";
+import { ApiError, type ProjectView } from "@anvil-agent/client-api";
 import { messageOf } from "../hooks.ts";
 import { useStore } from "../store.ts";
 import { Badge, Button, ConfirmDialog, IconButton, Input, Spinner, cn } from "./ui.tsx";
+
+/** The Tauri command the desktop shell answers with a folder path, or null when the picker is cancelled. */
+type TauriWindow = Window & {
+	__TAURI__?: { core?: { invoke?: (command: string, args?: Record<string, unknown>) => Promise<unknown> } };
+};
+
+/** The palette tick this switcher last answered, kept across mounts so reopening the sidebar does not reopen the popover. */
+let handledSwitcherTick = 0;
 
 function relativeTime(at: number): string {
 	const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
@@ -36,6 +44,7 @@ export function ProjectSwitcher() {
 	const selectProject = useStore((state) => state.selectProject);
 	const removeProject = useStore((state) => state.removeProject);
 	const refreshProjects = useStore((state) => state.refreshProjects);
+	const switcherTick = useStore((state) => state.projectSwitcherTick);
 
 	const [open, setOpen] = useState(false);
 	const [path, setPath] = useState("");
@@ -45,8 +54,19 @@ export function ProjectSwitcher() {
 
 	const rootRef = useRef<HTMLDivElement>(null);
 	const triggerRef = useRef<HTMLButtonElement>(null);
+	const inputRef = useRef<HTMLInputElement>(null);
 	const panelId = useId();
 	const inputId = useId();
+
+	// "Open project…" in the command palette opens this popover, reopening the sidebar first when it was closed.
+	useEffect(() => {
+		if (switcherTick === handledSwitcherTick || switcherTick === 0) return;
+		handledSwitcherTick = switcherTick;
+		setError(undefined);
+		setOpen(true);
+		void refreshProjects();
+		requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+	}, [switcherTick, refreshProjects]);
 
 	const name = currentProject?.name ?? serverProject?.name ?? baseName(cwd) ?? "Workspace";
 	const currentPath = currentProject?.path ?? serverProject?.path ?? cwd ?? "";
@@ -91,6 +111,16 @@ export function ProjectSwitcher() {
 		void refreshProjects();
 	};
 
+	// A 409 means a run is still working and holds the workspace: the store turns it into the banner
+	// above the workspace (which stays after this popover closes), so nothing is repeated here.
+	const switchFailed = (caught: unknown): void => {
+		if (caught instanceof ApiError && caught.status === 409) {
+			setOpen(false);
+			return;
+		}
+		setError(messageOf(caught));
+	};
+
 	const choose = async (project: ProjectView) => {
 		if (busy !== undefined) return;
 		if (project.id === currentId) {
@@ -103,7 +133,7 @@ export function ProjectSwitcher() {
 			await selectProject(project.id);
 			setOpen(false);
 		} catch (caught) {
-			setError(messageOf(caught));
+			switchFailed(caught);
 		} finally {
 			setBusy(undefined);
 		}
@@ -120,7 +150,33 @@ export function ProjectSwitcher() {
 			setPath("");
 			setOpen(false);
 		} catch (caught) {
-			setError(messageOf(caught));
+			switchFailed(caught);
+		} finally {
+			setBusy(undefined);
+		}
+	};
+
+	// On the desktop the shell's native folder picker fills the path and opens it; in a browser there is
+	// no picker, so the button just puts the cursor in the path field.
+	const browse = async () => {
+		if (busy !== undefined) return;
+		const invoke = (window as TauriWindow).__TAURI__?.core?.invoke;
+		if (typeof invoke !== "function") {
+			inputRef.current?.focus();
+			return;
+		}
+		setError(undefined);
+		setBusy("browse");
+		try {
+			const picked = await invoke("pick_folder");
+			if (typeof picked !== "string" || picked.trim() === "") return;
+			const target = picked.trim();
+			setPath(target);
+			await openProject(target);
+			setPath("");
+			setOpen(false);
+		} catch (caught) {
+			switchFailed(caught);
 		} finally {
 			setBusy(undefined);
 		}
@@ -252,8 +308,9 @@ export function ProjectSwitcher() {
 						<label htmlFor={inputId} className="text-[11px] font-medium text-fg-muted">
 							Open folder…
 						</label>
-						<div className="mt-1.5 flex items-center gap-1.5">
+						<div className="mt-1.5 flex flex-col gap-1.5">
 							<Input
+								ref={inputRef}
 								id={inputId}
 								value={path}
 								onChange={(event) => setPath(event.target.value)}
@@ -264,15 +321,29 @@ export function ProjectSwitcher() {
 								disabled={busy !== undefined}
 								className="font-mono"
 							/>
-							<Button
-								type="submit"
-								variant="primary"
-								size="sm"
-								loading={busy === "open"}
-								disabled={path.trim() === "" || busy !== undefined}
-							>
-								{busy === "open" ? "Opening…" : "Open"}
-							</Button>
+							<div className="flex items-center gap-1.5">
+								<Button
+									variant="secondary"
+									size="sm"
+									icon={FolderOpen}
+									onClick={() => void browse()}
+									loading={busy === "browse"}
+									disabled={busy !== undefined}
+									title="Pick a folder — opens the system folder picker on desktop, or puts the cursor in the path field in a browser"
+								>
+									Browse…
+								</Button>
+								<Button
+									type="submit"
+									variant="primary"
+									size="sm"
+									loading={busy === "open"}
+									disabled={path.trim() === "" || busy !== undefined}
+									className="ml-auto"
+								>
+									{busy === "open" ? "Opening…" : "Open"}
+								</Button>
+							</div>
 						</div>
 						{error === undefined ? null : (
 							<p role="alert" className="mt-1.5 text-[11px] leading-snug break-words text-red-300">

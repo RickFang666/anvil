@@ -134,6 +134,11 @@ export interface StartRun {
 	agent?: string;
 	permissionMode?: string;
 	images?: ImageInput[];
+	/**
+	 * Starts the run in a new git worktree on its own `anvil/...` branch, so the session's cwd is the
+	 * worktree. Only Anvil's own agent (no `agent`) works in a worktree.
+	 */
+	worktree?: boolean;
 }
 
 /** One outside agent a workspace configured, as `GET /api/agents` lists it. */
@@ -314,10 +319,38 @@ export interface TranscriptUsage {
 	cost: number;
 }
 
+/** One delegation a session handed out and got back. */
+export interface DelegationRecord {
+	toolCallId: string;
+	/** The task as the model wrote it. */
+	task?: string;
+	/** The worktree the sub-agent worked in. */
+	name?: string;
+	path?: string;
+	branch?: string;
+	/** The outside agent that did the work; absent when Anvil's own kernel did it. */
+	agent?: string;
+	stopReason?: string;
+	sessionId?: string;
+	failed?: boolean;
+	durationMs?: number;
+	tokens?: number;
+	cost?: number;
+	[key: string]: unknown;
+}
+
+/** One delegation still at work. */
+export interface PendingDelegation {
+	toolCallId: string;
+	task?: string;
+	agent?: string;
+	[key: string]: unknown;
+}
+
 /** The delegations of a session: the ones that came back and the ones still at work. */
 export interface Delegations {
-	records: unknown[];
-	pending: unknown[];
+	records: DelegationRecord[];
+	pending: PendingDelegation[];
 }
 
 /** A file a tool changed, as it was before the change. */
@@ -403,12 +436,100 @@ export interface ScheduleEntry {
 	id: string;
 	enabled: boolean;
 	nextRunAt: string;
+	/** What the scheduled turn is asked to do. */
+	prompt?: string;
+	/** How often it runs: `30s`, `15m`, `2h` or `1d`. */
+	every?: string;
+	/** The model the scheduled turn runs on; the project's own when absent. */
+	model?: string;
+	/** The permission mode of the scheduled turn; the project's own when absent. */
+	permission?: string;
 	[key: string]: unknown;
+}
+
+/** What `POST /api/schedule` takes: one entry to add to `.anvil/schedule.json`. */
+export interface ScheduleInput {
+	id: string;
+	prompt: string;
+	every: string;
+	model?: string;
+	permission?: string;
+	enabled?: boolean;
 }
 
 /** A project's schedule. */
 export interface Schedule {
 	entries: ScheduleEntry[];
+}
+
+/** One file a repository reports as changed, as `GET /api/git/status` lists it. */
+export interface GitChangedFile {
+	path: string;
+	status: string;
+	added?: number;
+	removed?: number;
+}
+
+/** What `GET /api/git/status` answers for the workspace, or for the session named. */
+export interface GitStatus {
+	/** False when the folder is not inside a git repository; the other fields are then absent. */
+	repo: boolean;
+	root?: string;
+	branch?: string;
+	/** True when the session works in its own git worktree rather than the main checkout. */
+	worktree?: boolean;
+	clean?: boolean;
+	changed?: GitChangedFile[];
+}
+
+/** What `POST /api/git/commit` answers: the commit it made. */
+export interface GitCommitResult {
+	ok: true;
+	committed: boolean;
+	/** Full hash of the commit. */
+	commit: string;
+	branch?: string;
+}
+
+/** What `POST /api/git/push` answers: whether the branch reached origin, and why not. */
+export interface GitPushResult {
+	ok: boolean;
+	pushed: boolean;
+	branch?: string;
+	error?: string;
+}
+
+/** What `POST /api/git/pr` takes: the pull request title and body, for the session named. */
+export interface GitPrInput {
+	title?: string;
+	body?: string;
+	session?: string;
+}
+
+/** What `POST /api/git/pr` answers: a pull request `gh` opened, or the command to run by hand. */
+export interface GitPrResult {
+	ok: true;
+	via: "gh" | "manual";
+	url?: string;
+	command?: string;
+	reason?: string;
+}
+
+/** What `POST /api/terminal/run` takes: one command, run in the session's directory when named. */
+export interface TerminalRunInput {
+	command: string;
+	session?: string;
+	timeoutMs?: number;
+}
+
+/** What `POST /api/terminal/run` answers: what the command printed and how it ended. */
+export interface TerminalRunResult {
+	ok: boolean;
+	exitCode: number | null;
+	output: string;
+	durationMs: number;
+	cwd: string;
+	timedOut?: boolean;
 }
 
 /** The `{ ok: true }` a request that changes nothing answers with. */

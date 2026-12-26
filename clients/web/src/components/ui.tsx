@@ -3,6 +3,7 @@ import {
 	useId,
 	useRef,
 	type ButtonHTMLAttributes,
+	type ComponentPropsWithRef,
 	type HTMLAttributes,
 	type InputHTMLAttributes,
 	type KeyboardEvent,
@@ -207,7 +208,7 @@ const FIELD_SIZES = {
 
 export type FieldSize = keyof typeof FIELD_SIZES;
 
-export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
+export interface InputProps extends Omit<ComponentPropsWithRef<"input">, "size"> {
 	size?: FieldSize;
 }
 

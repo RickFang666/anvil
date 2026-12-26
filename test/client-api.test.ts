@@ -497,4 +497,75 @@ describe("control client", () => {
 			{ method: "POST", path: "/api/gateway/pool/refresh", body: { id: "acct-a" } },
 		]);
 	});
+
+	it("reads git status for the workspace and for a session", async () => {
+		const status = { repo: true, branch: "anvil/session-abc", worktree: true, clean: false, changed: [] };
+		const { calls, transport } = recorder(status);
+		const client = createClient(transport);
+		expect(await client.gitStatus()).toEqual(status);
+		expect(await client.gitStatus("s 1")).toEqual(status);
+		expect(calls).toEqual([
+			{ method: "GET", path: "/api/git/status", body: undefined },
+			{ method: "GET", path: "/api/git/status?session=s%201", body: undefined },
+		]);
+	});
+
+	it("commits, pushes and opens a pull request through the git routes", async () => {
+		const { calls, transport } = recorder({ ok: true });
+		const client = createClient(transport);
+		await client.gitCommit("fix the tests");
+		await client.gitCommit("fix the tests", "s1");
+		await client.gitPush();
+		await client.gitPush("s1");
+		await client.gitPr({ title: "Fix the tests", body: "Details", session: "s1" });
+		await client.gitPr({});
+		expect(calls).toEqual([
+			{ method: "POST", path: "/api/git/commit", body: { message: "fix the tests" } },
+			{ method: "POST", path: "/api/git/commit", body: { message: "fix the tests", session: "s1" } },
+			{ method: "POST", path: "/api/git/push", body: {} },
+			{ method: "POST", path: "/api/git/push", body: { session: "s1" } },
+			{ method: "POST", path: "/api/git/pr", body: { title: "Fix the tests", body: "Details", session: "s1" } },
+			{ method: "POST", path: "/api/git/pr", body: {} },
+		]);
+	});
+
+	it("runs a terminal command in the workspace or in a session", async () => {
+		const result = { ok: true, exitCode: 0, output: "hi\n", durationMs: 12, cwd: "/work/app" };
+		const { calls, transport } = recorder(result);
+		const client = createClient(transport);
+		expect(await client.runTerminal({ command: "git status" })).toEqual(result);
+		await client.runTerminal({ command: "ls", session: "s1", timeoutMs: 5000 });
+		expect(calls).toEqual([
+			{ method: "POST", path: "/api/terminal/run", body: { command: "git status" } },
+			{ method: "POST", path: "/api/terminal/run", body: { command: "ls", session: "s1", timeoutMs: 5000 } },
+		]);
+	});
+
+	it("adds, switches and removes schedule entries", async () => {
+		const schedule = {
+			entries: [{ id: "nightly", prompt: "run the tests", every: "1d", enabled: true, nextRunAt: "2026-12-27T00:00:00.000Z" }],
+		};
+		const { calls, transport } = recorder(schedule);
+		const client = createClient(transport);
+		const entry = { id: "nightly", prompt: "run the tests", every: "1d", model: "m1", permission: "plan" };
+		expect(await client.scheduleAdd(entry)).toEqual(schedule);
+		expect(await client.scheduleSetEnabled("nightly", false)).toEqual(schedule);
+		expect(await client.scheduleRemove("night ly")).toEqual(schedule);
+		expect(calls).toEqual([
+			{ method: "POST", path: "/api/schedule", body: entry },
+			{ method: "POST", path: "/api/schedule/nightly/enabled", body: { enabled: false } },
+			{ method: "DELETE", path: "/api/schedule/night%20ly", body: undefined },
+		]);
+	});
+
+	it("starts a run in a new worktree when asked", async () => {
+		const { calls, transport } = recorder({ runId: "r1" });
+		const client = createClient(transport);
+		await client.startRun({ prompt: "fix it", worktree: true });
+		await client.startRun({ prompt: "continue", fork: "s1", forkEntry: "e2" });
+		expect(calls).toEqual([
+			{ method: "POST", path: "/api/runs", body: { prompt: "fix it", worktree: true } },
+			{ method: "POST", path: "/api/runs", body: { prompt: "continue", fork: "s1", forkEntry: "e2" } },
+		]);
+	});
 });

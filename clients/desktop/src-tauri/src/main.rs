@@ -340,7 +340,84 @@ fn keep_tail(slot: &mut String, line: &str) {
 	}
 }
 
-/// Starts `anvil ui` for the user's home directory when no local server answers, and waits until the
+/// The workspace the local server opens: the project used last (from `<home>/.anvil/projects.json`),
+/// so reopening the app returns to where the person left off, else the home directory.
+fn default_workspace(app: &AppHandle) -> PathBuf {
+	let home = app.path().home_dir().unwrap_or_else(|_| PathBuf::from("."));
+	let registry = home.join(".anvil").join("projects.json");
+	if let Ok(text) = fs::read_to_string(&registry) {
+		if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+			let current = value.get("current").and_then(|id| id.as_str());
+			if let (Some(current), Some(projects)) = (current, value.get("projects").and_then(|list| list.as_array())) {
+				for project in projects {
+					if project.get("id").and_then(|id| id.as_str()) == Some(current) {
+						if let Some(path) = project.get("path").and_then(|path| path.as_str()) {
+							let candidate = PathBuf::from(path);
+							if candidate.is_dir() {
+								return candidate;
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	home
+}
+
+/// Opens the operating system's folder chooser and returns the directory picked, if any.
+fn pick_folder_blocking() -> Option<String> {
+	#[cfg(windows)]
+	{
+		use std::os::windows::process::CommandExt;
+		let script = "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'Choose a project folder'; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($d.SelectedPath) }";
+		let output = Command::new("powershell")
+			.args(["-NoProfile", "-STA", "-Command", script])
+			.stdin(Stdio::null())
+			.stderr(Stdio::null())
+			.creation_flags(0x0800_0000)
+			.output()
+			.ok()?;
+		let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+		return if path.is_empty() { None } else { Some(path) };
+	}
+	#[cfg(target_os = "macos")]
+	{
+		let output = Command::new("osascript")
+			.args(["-e", "POSIX path of (choose folder with prompt \"Choose a project folder\")"])
+			.stdin(Stdio::null())
+			.stderr(Stdio::null())
+			.output()
+			.ok()?;
+		let path = String::from_utf8_lossy(&output.stdout).trim().trim_end_matches('/').to_owned();
+		return if path.is_empty() { None } else { Some(path) };
+	}
+	#[cfg(all(unix, not(target_os = "macos")))]
+	{
+		for (program, args) in [
+			("zenity", vec!["--file-selection", "--directory", "--title=Choose a project folder"]),
+			("kdialog", vec!["--getexistingdirectory", "."]),
+		] {
+			if let Ok(output) = Command::new(program).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output() {
+				if output.status.success() {
+					let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+					if !path.is_empty() {
+						return Some(path);
+					}
+				}
+			}
+		}
+		None
+	}
+}
+
+/// The folder chooser for the project switcher; `None` when the person cancels or no chooser exists.
+#[tauri::command]
+async fn pick_folder() -> Option<String> {
+	tauri::async_runtime::spawn_blocking(pick_folder_blocking).await.ok().flatten()
+}
+
+/// Starts `anvil ui` for the workspace used last when no local server answers, and waits until the
 /// port answers or the wait runs out. The error says what went wrong, for the connect screen.
 fn ensure_local_server(app: &AppHandle, state: &ServerProcess) -> Result<(), String> {
 	if listening(DEFAULT_PORT) {
@@ -352,7 +429,7 @@ fn ensure_local_server(app: &AppHandle, state: &ServerProcess) -> Result<(), Str
 				.to_owned(),
 		);
 	};
-	let workspace = app.path().home_dir().unwrap_or_else(|_| PathBuf::from("."));
+	let workspace = default_workspace(app);
 	let workspace = workspace.to_string_lossy().into_owned();
 	let port = DEFAULT_PORT.to_string();
 	let args = ["ui", "--cwd", workspace.as_str(), "--port", port.as_str()];
@@ -485,7 +562,8 @@ fn main() {
 			save_connection,
 			server_answers,
 			local_server_status,
-			start_local_server
+			start_local_server,
+			pick_folder
 		])
 		.setup(|app| {
 			let handle = app.handle().clone();

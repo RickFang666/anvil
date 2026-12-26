@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { AutomationsView } from "./components/AutomationsView.tsx";
+import { CommandPalette } from "./components/CommandPalette.tsx";
 import { Composer } from "./components/Composer.tsx";
 import { GatewayView } from "./components/GatewayView.tsx";
 import { Header } from "./components/Header.tsx";
@@ -8,6 +10,13 @@ import { Sidebar } from "./components/Sidebar.tsx";
 import { Timeline, TodoStrip } from "./components/Timeline.tsx";
 import { Banner, Button, Loading, Spinner } from "./components/ui.tsx";
 import { useStore } from "./store.ts";
+
+/** Whether a keystroke landed in something the person is typing into. Those fields handle Escape themselves. */
+function isEditable(target: EventTarget | null): boolean {
+	if (!(target instanceof HTMLElement)) return false;
+	if (target.isContentEditable) return true;
+	return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";
+}
 
 export function App() {
 	const bootstrap = useStore((state) => state.bootstrap);
@@ -29,11 +38,18 @@ export function App() {
 	const demo = server?.demo === true;
 	const demoDismissed = useStore((state) => state.demoDismissed);
 	const dismissDemo = useStore((state) => state.dismissDemo);
-	const [draft, setDraft] = useState("");
+	const draft = useStore((state) => state.draft);
+	const setDraft = useStore((state) => state.setDraft);
+	const blocked = useStore((state) => state.projectSwitchBlocked);
+	const dismissBlocked = useStore((state) => state.dismissProjectSwitchBlocked);
+	const openRunningTask = useStore((state) => state.openRunningTask);
+	const stopRunningTask = useStore((state) => state.stopRunningTask);
 
+	const chat = page === "chat";
 	const gateway = page === "gateway";
-	// The panel belongs to a conversation: the gateway view uses the whole column.
-	const showPanel = !gateway && panel;
+	const automations = page === "automations";
+	// The panel belongs to a conversation: the gateway and automations pages use the whole column.
+	const showPanel = chat && panel;
 	// A workspace with no model connected opens on onboarding; a demo workspace never does.
 	const showOnboarding = onboarding?.needsSetup === true && !onboardingDismissed && !demo;
 
@@ -43,27 +59,47 @@ export function App() {
 
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
-			if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-			const key = event.key.toLowerCase();
-			if (key === "b") {
-				event.preventDefault();
-				toggleSidebar();
-			} else if (key === "j") {
-				// The panel belongs to the chat page: the gateway console uses the whole column.
-				if (page !== "chat") return;
-				event.preventDefault();
-				togglePanel();
-			} else if (key === "i") {
-				if (page !== "chat") return;
-				const composer = document.querySelector<HTMLTextAreaElement>("[data-composer]");
-				if (composer === null) return;
-				event.preventDefault();
-				composer.focus();
+			const state = useStore.getState();
+			if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+				const key = event.key.toLowerCase();
+				if (key === "k") {
+					// The palette toggles from anywhere; it does not stack on top of another modal dialog.
+					if (!state.paletteOpen && document.querySelector('[aria-modal="true"]') !== null) return;
+					event.preventDefault();
+					state.setPaletteOpen(!state.paletteOpen);
+				} else if (key === "n") {
+					event.preventDefault();
+					state.setPaletteOpen(false);
+					state.setPage("chat");
+					state.newSession();
+				} else if (key === "b") {
+					event.preventDefault();
+					state.toggleSidebar();
+				} else if (key === "j") {
+					// The panel belongs to the chat page: other pages use the whole column.
+					if (state.page !== "chat") return;
+					event.preventDefault();
+					state.togglePanel();
+				} else if (key === "i") {
+					if (state.page !== "chat") return;
+					const composer = document.querySelector<HTMLTextAreaElement>("[data-composer]");
+					if (composer === null) return;
+					event.preventDefault();
+					composer.focus();
+				}
+				return;
 			}
+			// Escape stops the run from anywhere that is not a field or a dialog; fields and dialogs handle their own.
+			if (event.key !== "Escape" || event.isComposing) return;
+			if (state.runId === undefined || state.paletteOpen) return;
+			if (isEditable(event.target)) return;
+			if (document.querySelector('[aria-modal="true"]') !== null) return;
+			event.preventDefault();
+			void state.stop();
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [toggleSidebar, togglePanel, page]);
+	}, []);
 
 	// The first paint waits for the server's answer, so onboarding never flashes the empty workspace.
 	if (loading && server === undefined) {
@@ -92,6 +128,27 @@ export function App() {
 			) : null}
 			<main className="flex min-w-0 flex-1 flex-col">
 				<Header />
+				{blocked === undefined ? null : (
+					<div className="shrink-0 px-3 pt-3 sm:px-4">
+						<Banner
+							tone="warn"
+							className="mx-auto max-w-3xl"
+							onDismiss={dismissBlocked}
+							action={
+								<div className="flex flex-wrap items-center gap-1.5">
+									<Button variant="secondary" size="xs" onClick={openRunningTask} title="Open the running task">
+										Open task
+									</Button>
+									<Button variant="secondary" size="xs" onClick={() => void stopRunningTask()} title="Stop the running task">
+										Stop run
+									</Button>
+								</div>
+							}
+						>
+							A task is still running — open it and stop it, or wait
+						</Banner>
+					</div>
+				)}
 				{notice === undefined ? null : (
 					<div className="shrink-0 px-3 pt-3 sm:px-4">
 						<Banner tone="danger" onDismiss={dismissNotice} className="mx-auto max-w-3xl">
@@ -99,7 +156,7 @@ export function App() {
 						</Banner>
 					</div>
 				)}
-				{reconnecting && !gateway ? (
+				{reconnecting && chat ? (
 					<div className="shrink-0 px-3 pt-3 sm:px-4">
 						<Banner tone="warn" className="mx-auto max-w-3xl">
 							<span className="flex items-center gap-2">
@@ -111,6 +168,8 @@ export function App() {
 				) : null}
 				{gateway ? (
 					<GatewayView />
+				) : automations ? (
+					<AutomationsView />
 				) : (
 					<>
 						{demo && !demoDismissed ? (
@@ -145,7 +204,8 @@ export function App() {
 					</>
 				)}
 			</main>
-			{gateway ? null : <Panel />}
+			{chat ? <Panel /> : null}
+			<CommandPalette />
 		</div>
 	);
 }

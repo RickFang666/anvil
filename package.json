@@ -16,7 +16,8 @@
 		"smoke": "node scripts/smoke-installed.mjs",
 		"test": "vitest run",
 		"anvil": "tsx apps/cli/bin/anvil.ts",
-		"mock-upstream": "node scripts/mock-upstream.mjs"
+		"mock-upstream": "node scripts/mock-upstream.mjs",
+		"dev:desktop": "node scripts/dev-desktop.mjs"
 	},
 	"devDependencies": {
 		"@anvil-agent/acp": "workspace:*",

@@ -255,7 +255,7 @@ export function NeedsYou({ open, onClose }: { open: boolean; onClose: () => void
 			open={open}
 			onClose={onClose}
 			title="Needs you"
-			description="Approvals and questions waiting for you, and runs that just ended."
+			description="Approvals and questions waiting for you; finished and failed runs are listed below as news, not counted in the badge."
 			size="md"
 			footer={
 				<Button variant="secondary" size="md" onClick={onClose}>
@@ -281,7 +281,7 @@ export function NeedsYou({ open, onClose }: { open: boolean; onClose: () => void
 					)}
 					{news.length === 0 ? null : (
 						<section className="flex flex-col gap-2">
-							<h3 className="text-[11px] font-medium tracking-wider text-fg-subtle uppercase">Recently ended</h3>
+							<h3 className="text-[11px] font-medium tracking-wider text-fg-subtle uppercase">Recently finished</h3>
 							{news.map((item) => (
 								<ItemCard key={`${item.runId}:${item.id}`} item={item} onClose={onClose} />
 							))}

@@ -364,7 +364,14 @@ async function apply(ctx: ApiContext, body: Record<string, unknown>): Promise<{ 
 		first.models[0] ??
 		selected.flatMap((provider) => provider.models)[0] ??
 		ctx.run.model;
-	const nextConfig = { ...existingConfig, model: chosenModel, gatewayUrl };
+	// A brand-new workspace asks before edits and commands: the safe default until the person picks
+	// another mode in the composer.
+	const nextConfig = {
+		...existingConfig,
+		model: chosenModel,
+		gatewayUrl,
+		...(existingConfig.permission === undefined ? { permission: "approval-required" } : {}),
+	};
 	const configText = `${JSON.stringify(nextConfig, null, "\t")}\n`;
 	try {
 		parseConfig(configText, configFile);
