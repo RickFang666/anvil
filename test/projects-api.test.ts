@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -482,5 +482,61 @@ describe("auto gateway", () => {
 		const direct = await startUiAt(alpha, home, { gatewayUrl, provider: "anthropic" });
 		await expect(fetch(`${gatewayUrl}/health`)).rejects.toThrow();
 		expect((await getJson(`${direct.url}/api/onboarding`)).body.gateway.auto).toBe(false);
+	});
+});
+
+describe("POST /api/projects/create", () => {
+	it("creates a new folder under the parent, initializes git, and makes it the active project", async () => {
+		const home = await mkdtemp(join(tmpdir(), "anvil-proj-home-"));
+		const alpha = await project("alpha");
+		const ui = await startUiAt(alpha, home);
+
+		const created = await send("POST", `${ui.url}/api/projects/create`, { parent: alpha, name: "fresh-app" });
+		const target = join(alpha, "fresh-app");
+
+		expect(created.status).toBe(200);
+		expect(created.body.project).toMatchObject({ name: "fresh-app", path: target, isCurrent: true });
+		expect(created.body.gitInitialized).toBe(true);
+		expect(created.body.projects.find((entry: { path: string }) => entry.path === target)).toMatchObject({ isCurrent: true });
+		expect((await stat(target)).isDirectory()).toBe(true);
+		expect((await stat(join(target, ".git"))).isDirectory()).toBe(true);
+		expect((await getJson(`${ui.url}/api/state`)).body.cwd).toBe(target);
+	});
+
+	it("skips git when git is false", async () => {
+		const home = await mkdtemp(join(tmpdir(), "anvil-proj-home-"));
+		const alpha = await project("alpha");
+		const ui = await startUiAt(alpha, home);
+
+		const created = await send("POST", `${ui.url}/api/projects/create`, { parent: alpha, name: "plain", git: false });
+		const target = join(alpha, "plain");
+
+		expect(created.status).toBe(200);
+		expect(created.body.gitInitialized).toBe(false);
+		expect((await stat(target)).isDirectory()).toBe(true);
+		await expect(stat(join(target, ".git"))).rejects.toThrow();
+	});
+
+	it("refuses an empty or path-like name, a missing parent, and a target that already exists", async () => {
+		const home = await mkdtemp(join(tmpdir(), "anvil-proj-home-"));
+		const alpha = await project("alpha");
+		await mkdir(join(alpha, "taken"));
+		const ui = await startUiAt(alpha, home);
+
+		expect((await send("POST", `${ui.url}/api/projects/create`, { parent: alpha })).status).toBe(400);
+		expect((await send("POST", `${ui.url}/api/projects/create`, { parent: alpha, name: "   " })).status).toBe(400);
+		expect((await send("POST", `${ui.url}/api/projects/create`, { parent: alpha, name: "../escape" })).status).toBe(400);
+		expect((await send("POST", `${ui.url}/api/projects/create`, { parent: alpha, name: "a/b" })).status).toBe(400);
+		expect((await send("POST", `${ui.url}/api/projects/create`, { name: "orphan" })).status).toBe(400);
+		expect((await send("POST", `${ui.url}/api/projects/create`, { parent: join(alpha, "missing"), name: "child" })).status).toBe(400);
+
+		const taken = await send("POST", `${ui.url}/api/projects/create`, { parent: alpha, name: "taken" });
+		expect(taken.status).toBe(409);
+		expect(taken.body.error).toContain("already exists");
+
+		// Nothing was registered or switched by the refused calls.
+		const listed = await getJson(`${ui.url}/api/projects`);
+		expect(listed.body.projects).toHaveLength(1);
+		expect(listed.body.current.path).toBe(alpha);
 	});
 });

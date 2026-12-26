@@ -816,7 +816,16 @@ describe("importDiscoveredAccounts and .gitignore", () => {
 		expect(parsed.accounts[2]).toMatchObject({ baseUrl: "https://live-codex.example.test/v1", models: ["live-codex-model"] });
 
 		const ignore = await readFile(join(dir, ".gitignore"), "utf8");
-		expect(ignore.split("\n")).toEqual(["custom.txt", "/gateway.json", "gateway-usage.jsonl", "gateway-tokens.json", "devices.json", ""]);
+		expect(ignore.split("\n")).toEqual([
+			"custom.txt",
+			"/gateway.json",
+			"gateway-usage.jsonl",
+			"gateway-tokens.json",
+			"devices.json",
+			"checkpoints/",
+			"worktrees/",
+			"",
+		]);
 	});
 
 	it("creates both files from scratch and refuses a gateway file that is not JSON", async () => {
@@ -971,6 +980,8 @@ describe("anvil discover (CLI)", { timeout: 60_000 }, () => {
 			"gateway-usage.jsonl",
 			"gateway-tokens.json",
 			"devices.json",
+			"checkpoints/",
+			"worktrees/",
 			"",
 		]);
 	});

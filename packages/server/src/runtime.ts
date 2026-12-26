@@ -291,6 +291,19 @@ function oneAtATime(): <Request, Answer>(
 	};
 }
 
+/**
+ * A short thread title from the first prompt: its first line with whitespace collapsed, cut at a
+ * word boundary when it is long. An explicit `title` always wins over this.
+ */
+export function titleFromPrompt(prompt: string, max = 60): string {
+	const line = prompt.replace(/\s+/g, " ").trim();
+	if (line.length <= max) return line;
+	const cut = line.slice(0, max - 1).trimEnd();
+	const space = cut.lastIndexOf(" ");
+	const head = space > max * 0.5 ? cut.slice(0, space).trimEnd() : cut;
+	return `${head}…`;
+}
+
 export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	const preset = options.provider === undefined ? undefined : providerPreset(options.provider);
 	if (options.provider !== undefined && preset === undefined) {
@@ -346,7 +359,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 						dir: sessionDir,
 						cwd: options.cwd,
 						model: { provider: model.provider, model: model.id },
-						title: options.title ?? options.prompt.slice(0, 80),
+						title: options.title ?? titleFromPrompt(options.prompt),
 						events: recordEvents,
 					});
 	const meta = session.meta();

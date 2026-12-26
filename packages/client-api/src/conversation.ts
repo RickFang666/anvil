@@ -38,6 +38,11 @@ export interface AssistantRow {
 	thinking: string;
 	/** True while the model is still writing into this row. */
 	streaming: boolean;
+	/**
+	 * Milliseconds the assistant response took, when the transcript recorded it. The response is timed as
+	 * a whole, so this is not a separate timer for the reasoning alone; live frames carry no timing.
+	 */
+	durationMs?: number;
 	timestamp?: number;
 }
 
@@ -421,6 +426,8 @@ export function conversationFromTranscript(transcript: SessionTranscript, option
 
 		if (role === "assistant") {
 			const parts = Array.isArray(message.content) ? message.content : [];
+			const durationMs = typeof message.durationMs === "number" ? message.durationMs : undefined;
+			const first = rows.length;
 			let open: AssistantRow | undefined;
 			for (const [index, raw] of parts.entries()) {
 				const part = record(raw);
@@ -453,6 +460,12 @@ export function conversationFromTranscript(transcript: SessionTranscript, option
 				}
 				if (part.type === "text") open.text += textOf(part.text);
 				else open.thinking += textOf(part.thinking);
+			}
+			// The message is timed as a whole, so the time goes to the row that carries its reasoning.
+			if (durationMs !== undefined) {
+				const made = rows.slice(first).filter((row): row is AssistantRow => row.kind === "assistant");
+				const timed = made.find((row) => row.thinking !== "") ?? made[0];
+				if (timed !== undefined) timed.durationMs = durationMs;
 			}
 			continue;
 		}
@@ -515,11 +528,33 @@ export function toolResultPatch(result: unknown): string | undefined {
 	return typeof patch === "string" && patch.length > 0 ? patch : undefined;
 }
 
+/** The lines a unified patch adds and removes. */
+export interface PatchStats {
+	added: number;
+	removed: number;
+}
+
+/**
+ * Counts the lines a unified patch adds and removes. Header lines (`---`, `+++`) are left out, as is
+ * every line that carries no sign.
+ */
+export function patchStats(patch: string): PatchStats {
+	let added = 0;
+	let removed = 0;
+	for (const line of patch.split("\n")) {
+		if (line.startsWith("+") && !line.startsWith("+++")) added++;
+		else if (line.startsWith("-") && !line.startsWith("---")) removed++;
+	}
+	return { added, removed };
+}
+
 export interface ToolCallSummary {
 	/** What the call is, in a word or two. */
 	label: string;
 	/** The one line that says what it is about. */
 	detail: string;
+	/** The lines the call's patch added and removed, when its result carries a unified patch. */
+	stats?: PatchStats;
 }
 
 const MAX_DETAIL = 160;
@@ -534,20 +569,35 @@ export function describeToolCall(name: string, args: unknown, result?: unknown):
 	const params = record(args);
 	const details = result === undefined ? {} : toolResultDetails(result);
 	const path = textOf(params.path);
+	const patch = result === undefined ? undefined : toolResultPatch(result);
+	const stats = patch === undefined ? undefined : patchStats(patch);
+	const withStats = stats === undefined ? {} : { stats };
 	switch (name) {
 		case "read": {
 			const offset = typeof params.offset === "number" ? params.offset : undefined;
 			const limit = typeof params.limit === "number" ? params.limit : undefined;
 			const range =
 				offset === undefined ? "" : limit === undefined ? ` from line ${offset}` : ` lines ${offset}-${offset + limit - 1}`;
-			const lines = typeof details.returnedLines === "number" ? ` · ${details.returnedLines} lines` : "";
+			const lines =
+				typeof details.returnedLines === "number"
+					? ` · ${details.returnedLines} ${details.returnedLines === 1 ? "line" : "lines"}`
+					: "";
 			return { label: "Read", detail: `${path}${range}${lines}` };
 		}
-		case "write":
-			return { label: "Write", detail: path };
+		case "write": {
+			// Before the result arrives there is no telling a new file from an overwritten one.
+			if (result === undefined) return { label: "Write", detail: path === "" ? textOf(details.path) : path };
+			const file = path === "" ? textOf(details.path) : path;
+			return { label: details.created === true ? "Created" : "Wrote", detail: file, ...withStats };
+		}
 		case "edit": {
-			const edits = Array.isArray(params.edits) ? params.edits.length : 0;
-			return { label: "Edit", detail: edits === 0 ? path : `${path} · ${edits} change${edits === 1 ? "" : "s"}` };
+			const file = path === "" ? textOf(details.path) : path;
+			// A finished edit that left a patch is over; one still at work, or that failed, stays a plain edit.
+			if (patch === undefined) {
+				const edits = Array.isArray(params.edits) ? params.edits.length : 0;
+				return { label: "Edit", detail: edits === 0 ? file : `${file} · ${edits} change${edits === 1 ? "" : "s"}` };
+			}
+			return { label: "Edited", detail: file, ...withStats };
 		}
 		case "bash": {
 			const exitCode = typeof details.exitCode === "number" && details.exitCode !== 0 ? ` · exit ${details.exitCode}` : "";
@@ -604,4 +654,83 @@ export function describeToolCall(name: string, args: unknown, result?: unknown):
 			// An outside agent reports a title and a status, not the arguments of its call.
 			return { label: name, detail: args === undefined ? "" : oneLine(JSON.stringify(args ?? null) ?? "", 120) };
 	}
+}
+
+/** What a group of consecutive tool calls did, in one line. */
+export interface ToolGroupSummary {
+	/** The headline: what the group did, e.g. "Edited 2 files" or "3 steps". */
+	label: string;
+	/** The last call's one-line summary for a plain group; empty when the group edited files. */
+	detail: string;
+	/** Line counts summed over the group's patches, when any call carried one. */
+	stats?: PatchStats;
+	/** Shell commands the group ran beside its edits. */
+	commands?: number;
+	/** Total time of the calls that reported one, in milliseconds. */
+	durationMs: number;
+}
+
+export interface ToolGroupSummaryOptions {
+	/** Names the edited files when the group touched one or two of them. Default: true. */
+	collapsed?: boolean;
+}
+
+const FILE_TOOLS = new Set(["edit", "write"]);
+
+/** The file an edit or write call names, from its arguments or, failing that, its result. */
+function toolFile(row: ToolRow, fallback: string): string {
+	const path = textOf(record(row.args).path);
+	if (path !== "") return path;
+	const shown = textOf(toolResultDetails(row.result).path);
+	return shown === "" ? fallback : shown;
+}
+
+/**
+ * Summarizes a group of consecutive tool calls by what happened: the files edited and the lines
+ * changed, the commands run beside them, or a step count with the last call's summary. A collapsed
+ * group that edited one or two files names them instead of counting them.
+ */
+export function summarizeToolGroup(rows: readonly ToolRow[], options: ToolGroupSummaryOptions = {}): ToolGroupSummary {
+	const collapsed = options.collapsed ?? true;
+	let durationMs = 0;
+	let commands = 0;
+	const files: string[] = [];
+	const seen = new Set<string>();
+	let added = 0;
+	let removed = 0;
+	let stats: PatchStats | undefined;
+	for (const row of rows) {
+		durationMs += row.durationMs ?? 0;
+		if (row.toolName === "bash") commands++;
+		if (!FILE_TOOLS.has(row.toolName)) continue;
+		const summary = describeToolCall(row.toolName, row.args, row.result);
+		const file = toolFile(row, summary.detail);
+		if (file !== "" && !seen.has(file)) {
+			seen.add(file);
+			files.push(file);
+		}
+		if (summary.stats !== undefined) {
+			added += summary.stats.added;
+			removed += summary.stats.removed;
+			stats = { added, removed };
+		}
+	}
+	if (files.length > 0) {
+		const label =
+			collapsed && files.length <= 2
+				? `Edited ${files.join(", ")}`
+				: `Edited ${files.length} file${files.length === 1 ? "" : "s"}`;
+		return {
+			label,
+			detail: "",
+			...(stats === undefined ? {} : { stats }),
+			...(commands === 0 ? {} : { commands }),
+			durationMs,
+		};
+	}
+	const last = rows.at(-1);
+	const lastSummary = last === undefined ? undefined : describeToolCall(last.toolName, last.args, last.result);
+	const detail =
+		lastSummary === undefined ? "" : lastSummary.detail === "" ? lastSummary.label : `${lastSummary.label} ${lastSummary.detail}`;
+	return { label: `${rows.length} step${rows.length === 1 ? "" : "s"}`, detail, durationMs };
 }

@@ -300,6 +300,24 @@ describe("control client", () => {
 		expect(calls[1]?.body).toEqual({ text: "and this", mode: "followUp" });
 	});
 
+	it("renames a session through the POST alias with the title as its body", async () => {
+		const renamed = {
+			session: {
+				id: "s1",
+				file: "/w/.anvil/sessions/s1.jsonl",
+				title: "New name",
+				cwd: "/w",
+				entries: 2,
+				messages: 0,
+				updatedAt: 5,
+			},
+		};
+		const { calls, transport } = recorder(renamed);
+		const client = createClient(transport);
+		expect(await client.renameSession("s 1", "New name")).toEqual(renamed);
+		expect(calls).toEqual([{ method: "POST", path: "/api/sessions/s%201/rename", body: { title: "New name" } }]);
+	});
+
 	it("stops a run and a job without a body of their own", async () => {
 		const { calls, transport } = recorder();
 		const client = createClient(transport);

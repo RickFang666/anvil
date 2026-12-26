@@ -388,7 +388,14 @@ describe("POST /api/onboarding/apply", () => {
 
 		// .gitignore keeps keys and local state out of git.
 		const ignore = (await readFile(join(anvilDir, ".gitignore"), "utf8")).split(/\r?\n/).filter((line) => line.length > 0);
-		expect(ignore).toEqual(["gateway.json", "gateway-usage.jsonl", "gateway-tokens.json", "devices.json"]);
+		expect(ignore).toEqual([
+			"gateway.json",
+			"gateway-usage.jsonl",
+			"gateway-tokens.json",
+			"devices.json",
+			"checkpoints/",
+			"worktrees/",
+		]);
 
 		// The gateway is running with both Claude accounts pooled for the same model.
 		expect((await getJson(`${ui.url}/api/gateway/health`)).body).toEqual({ ok: true });
@@ -467,7 +474,15 @@ describe("POST /api/onboarding/apply", () => {
 		expect(config).toMatchObject({ model: "claude-sonnet-4-5", gatewayUrl, permission: "auto-edit" });
 
 		const ignore = (await readFile(join(anvilDir, ".gitignore"), "utf8")).split(/\r?\n/).filter((line) => line.length > 0);
-		expect(ignore).toEqual(["node_modules/", "gateway.json", "gateway-usage.jsonl", "gateway-tokens.json", "devices.json"]);
+		expect(ignore).toEqual([
+			"node_modules/",
+			"gateway.json",
+			"gateway-usage.jsonl",
+			"gateway-tokens.json",
+			"devices.json",
+			"checkpoints/",
+			"worktrees/",
+		]);
 
 		// The running gateway reloaded: the kept account and the new one both serve.
 		const models = await getJson(`${ui.url}/api/models`);
@@ -596,7 +611,14 @@ describe("POST /api/onboarding/apply", () => {
 		const config = await readJsonFile(join(cwd, ".anvil", "config.json"));
 		expect(config).toMatchObject({ model: "claude-sonnet-4-5", gatewayUrl });
 		const ignore = (await readFile(join(cwd, ".anvil", ".gitignore"), "utf8")).split(/\r?\n/).filter((line) => line.length > 0);
-		expect(ignore).toEqual(["gateway.json", "gateway-usage.jsonl", "gateway-tokens.json", "devices.json"]);
+		expect(ignore).toEqual([
+			"gateway.json",
+			"gateway-usage.jsonl",
+			"gateway-tokens.json",
+			"devices.json",
+			"checkpoints/",
+			"worktrees/",
+		]);
 	});
 
 	it("configures only agents when providerIds is empty, without a gateway or model change", async () => {

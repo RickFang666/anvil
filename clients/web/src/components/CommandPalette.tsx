@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import {
 	Bell,
 	Bot,
+	ChevronLeft,
+	ChevronRight,
 	Clock,
 	CornerDownLeft,
 	FolderOpen,
@@ -11,6 +13,7 @@ import {
 	Network,
 	Plus,
 	Search,
+	X,
 	type LucideIcon,
 } from "lucide-react";
 import { ApiError, type NeedsYouItem, type SessionSummary } from "@anvil-agent/client-api";
@@ -122,6 +125,37 @@ export function CommandPalette() {
 					s.setPage("chat");
 					s.setNewThreadOpen(true);
 				},
+			},
+			{
+				id: "action:close-thread",
+				group: "Actions",
+				label: "Close thread",
+				hint: "Ctrl+W",
+				icon: X,
+				keywords: "close thread tab remove",
+				run: () => {
+					const s = state();
+					const active = s.conversation.sessionId;
+					if (active !== undefined && s.openTabs.includes(active)) s.closeTab(active);
+				},
+			},
+			{
+				id: "action:next-thread",
+				group: "Actions",
+				label: "Next thread",
+				hint: "Ctrl+Tab",
+				icon: ChevronRight,
+				keywords: "next thread tab switch cycle",
+				run: () => state().cycleTab(1),
+			},
+			{
+				id: "action:previous-thread",
+				group: "Actions",
+				label: "Previous thread",
+				hint: "Ctrl+Shift+Tab",
+				icon: ChevronLeft,
+				keywords: "previous thread tab switch cycle back",
+				run: () => state().cycleTab(-1),
 			},
 			{
 				id: "action:add-project",

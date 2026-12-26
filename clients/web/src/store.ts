@@ -29,6 +29,7 @@ const MODE_KEY = "anvil.permissionMode";
 const SIDEBAR_KEY = "anvil.sidebar";
 const PANEL_KEY = "anvil.panel";
 const TAB_KEY = "anvil.panelTab";
+const TABS_KEY = "anvil.tabs";
 const AGENT_KEY = "anvil.agent";
 const ONBOARDING_KEY = "anvil.onboarding.dismissed";
 const DEMO_KEY = "anvil.demo.dismissed";
@@ -140,6 +141,33 @@ function storedTab(): PanelTab {
 	return PANEL_TABS.find((tab) => tab === stored(TAB_KEY)) ?? "changes";
 }
 
+/** The tab ids a previous visit left open, in order; malformed or non-string entries are dropped. */
+function storedTabs(): string[] {
+	const raw = stored(TABS_KEY);
+	if (raw === undefined) return [];
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (!Array.isArray(parsed)) return [];
+		const tabs: string[] = [];
+		for (const value of parsed) {
+			if (typeof value === "string" && value !== "" && !tabs.includes(value)) tabs.push(value);
+		}
+		return tabs;
+	} catch {
+		return [];
+	}
+}
+
+/** Writes the open tabs for the next reload; no tabs removes the entry instead of storing an empty list. */
+function rememberTabs(tabs: readonly string[]): void {
+	remember(TABS_KEY, tabs.length === 0 ? undefined : JSON.stringify(tabs));
+}
+
+/** The tab list with `id` appended when it is not open yet; the same list when it already is. */
+function withTab(tabs: string[], id: string): string[] {
+	return tabs.includes(id) ? tabs : [...tabs, id];
+}
+
 /**
  * An outside agent as newer servers describe it: whether it is configured for this workspace, whether
  * its CLI or ACP adapter is installed, and how to add or install it. Older servers send only the name
@@ -245,6 +273,8 @@ interface ClientState {
 	/** Whether the demo-workspace banner was dismissed. Local to this page. */
 	demoDismissed: boolean;
 	conversation: Conversation;
+	/** Session ids open as tabs, in tab order. Persisted so a reload restores the ones still in the workspace. */
+	openTabs: string[];
 	/** The run this client follows, while it follows one. Kept after a lost connection so Stop still works. */
 	runId?: string;
 	/** True while the stream is reconnecting after a drop. */
@@ -324,6 +354,13 @@ interface ClientState {
 	dismissDemo(): void;
 	openSession(id: string): Promise<void>;
 	newSession(): void;
+	/**
+	 * Closes the tab. When it was the active one, the tab to its left (or the new last tab) opens, and
+	 * with no tabs left a fresh thread starts. A run the tab held keeps going either way.
+	 */
+	closeTab(id: string): void;
+	/** Moves to the next or previous open tab, wrapping around. Does nothing with fewer than two tabs. */
+	cycleTab(direction: 1 | -1): void;
 	/** Starts a fresh thread in the current project, optionally with a name, executor and first message. */
 	startThread(input: NewThreadInput): Promise<SendResult>;
 	reload(): Promise<void>;
@@ -428,6 +465,8 @@ async function follow(runId: string, controller: AbortController): Promise<void>
 		if (sessionId !== undefined && sessionId !== knownSession) {
 			knownSession = sessionId;
 			syncUrl(sessionId, runId);
+			// A fresh thread learns its session id from the run's frames: it joins the tabs as the active one.
+			if (follower === controller && !controller.signal.aborted) adoptTab(sessionId);
 		}
 	};
 	for (;;) {
@@ -505,6 +544,18 @@ function detach(): void {
 	follower = undefined;
 }
 
+/**
+ * Puts a session id the followed run just reported on the tab strip as the active tab: a fresh
+ * thread was not in the list yet, and the conversation that now carries the id is the one on screen.
+ */
+function adoptTab(id: string): void {
+	const { openTabs } = useStore.getState();
+	const next = withTab(openTabs, id);
+	if (next === openTabs) return;
+	rememberTabs(next);
+	useStore.setState({ openTabs: next });
+}
+
 /** Loads something a server may not serve: a missing route or method reads as "unknown", not a failure. */
 function optional<T>(load: () => Promise<T>): Promise<T | undefined> {
 	try {
@@ -552,10 +603,18 @@ function workspacePatch(snapshot: WorkspaceSnapshot, state: ClientState): Partia
 				: models.default;
 	const keepAgent = state.agent !== undefined && agents.some((choice) => choice.name === state.agent && agentConfigured(choice));
 	if (state.agent !== undefined && !keepAgent) remember(AGENT_KEY, undefined);
+	// Once the workspace snapshot is in, tabs whose session is gone are dropped (and forgotten for the
+	// next reload); the conversation on screen stays even when the list is behind it.
+	const known = new Set(sessions.map((session) => session.id));
+	const active = state.conversation.sessionId;
+	const openTabs = state.openTabs.filter((id) => known.has(id) || id === active);
+	const tabsPruned = openTabs.length !== state.openTabs.length;
+	if (tabsPruned) rememberTabs(openTabs);
 	return {
 		server,
 		sessions,
 		agents,
+		...(tabsPruned ? { openTabs } : {}),
 		...(models === undefined ? {} : { models }),
 		...(projects === undefined ? {} : { projects: projects.projects, currentProject: projects.current }),
 		...(onboarding === undefined ? {} : { onboarding, gatewayRunning: onboarding.gateway.running }),
@@ -573,9 +632,12 @@ function workspacePatch(snapshot: WorkspaceSnapshot, state: ClientState): Partia
 async function enterProject(project: ProjectView, projects: ProjectView[]): Promise<void> {
 	detach();
 	syncUrl(undefined);
+	// Tabs belong to the project being left: the next project starts with none, on screen and on disk.
+	rememberTabs([]);
 	useStore.setState({
 		projects,
 		currentProject: project,
+		openTabs: [],
 		conversation: emptyConversation(),
 		runId: undefined,
 		reconnecting: false,
@@ -604,6 +666,7 @@ export const useStore = create<ClientState>((set, get) => ({
 	projects: [],
 	onboardingDismissed: flag(ONBOARDING_KEY, false),
 	demoDismissed: flag(DEMO_KEY, false),
+	openTabs: storedTabs(),
 	conversation: emptyConversation(),
 	reconnecting: false,
 	queued: [],
@@ -844,8 +907,13 @@ export const useStore = create<ClientState>((set, get) => ({
 			get().newSession();
 			return;
 		}
+		// Opening a thread keeps it open as a tab: appended at the end the first time, active from now on.
+		const tabs = get().openTabs;
+		const openTabs = withTab(tabs, id);
+		if (openTabs !== tabs) rememberTabs(openTabs);
 		detach();
 		set({
+			openTabs,
 			loading: true,
 			notice: undefined,
 			runId: undefined,
@@ -901,6 +969,39 @@ export const useStore = create<ClientState>((set, get) => ({
 			projectSwitchBlocked: undefined,
 		});
 		syncUrl(undefined);
+	},
+
+	closeTab(id) {
+		const state = get();
+		const index = state.openTabs.indexOf(id);
+		if (index === -1) return;
+		const openTabs = state.openTabs.filter((tab) => tab !== id);
+		rememberTabs(openTabs);
+		set({ openTabs });
+		// Closing a tab that is not the open one only takes it off the strip; a run it holds keeps going.
+		if (state.conversation.sessionId !== id) return;
+		if (openTabs.length === 0) {
+			get().newSession();
+			return;
+		}
+		// The tab to the left takes over; closing the first tab falls to the new last one.
+		const neighbor = index > 0 ? openTabs[index - 1] : openTabs[openTabs.length - 1];
+		if (neighbor !== undefined) void get().openSession(neighbor);
+	},
+
+	cycleTab(direction) {
+		const state = get();
+		const { openTabs } = state;
+		if (openTabs.length < 2) return;
+		const active = state.conversation.sessionId;
+		const index = active === undefined ? -1 : openTabs.indexOf(active);
+		const next =
+			index === -1
+				? openTabs[direction === 1 ? 0 : openTabs.length - 1]
+				: openTabs[(index + direction + openTabs.length) % openTabs.length];
+		if (next === undefined || next === active) return;
+		set({ page: "chat" });
+		void get().openSession(next);
 	},
 
 	async startThread(input) {

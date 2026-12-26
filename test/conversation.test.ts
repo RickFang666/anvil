@@ -4,7 +4,9 @@ import {
 	conversationFromTranscript,
 	describeToolCall,
 	emptyConversation,
+	patchStats,
 	parseRunEvent,
+	summarizeToolGroup,
 	toolResultPatch,
 	toolResultText,
 	type Conversation,
@@ -241,5 +243,50 @@ describe("what a tool call is called", () => {
 		expect(toolResultText(result)).toBe("Edited a.ts[image]");
 		expect(toolResultPatch(result)).toBe("--- a/a.ts\n+++ b/a.ts\n");
 		expect(toolResultPatch({ content: [] })).toBeUndefined();
+	});
+});
+
+describe("edit summaries and tool groups", () => {
+	const patch = "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,2 @@\n-old\n+new\n+more\n";
+
+	it("counts added and removed lines without the file headers", () => {
+		expect(patchStats(patch)).toEqual({ added: 2, removed: 1 });
+		expect(patchStats("")).toEqual({ added: 0, removed: 0 });
+	});
+
+	it("labels a finished edit with its line counts and keeps an unfinished one plain", () => {
+		const result = { content: [{ type: "text", text: "Edited" }], details: { path: "src/a.ts", patch } };
+		expect(describeToolCall("edit", { path: "src/a.ts", edits: [{}] }, result)).toEqual({
+			label: "Edited",
+			detail: "src/a.ts",
+			stats: { added: 2, removed: 1 },
+		});
+		expect(describeToolCall("edit", { path: "src/a.ts", edits: [{}] })).toEqual({
+			label: "Edit",
+			detail: "src/a.ts · 1 change",
+		});
+		expect(describeToolCall("write", { path: "src/b.ts" }, { content: [], details: { path: "src/b.ts", created: true } })).toMatchObject({
+			label: "Created",
+			detail: "src/b.ts",
+		});
+	});
+
+	it("summarizes a group of calls by the files it edited and the commands it ran", () => {
+		const edited = { content: [], details: { path: "src/a.ts", patch } };
+		const rows: ToolRow[] = [
+			{ kind: "tool", id: "t1", toolCallId: "c1", toolName: "edit", args: { path: "src/a.ts" }, result: edited, status: "done", durationMs: 100 },
+			{ kind: "tool", id: "t2", toolCallId: "c2", toolName: "edit", args: { path: "src/a.ts" }, result: edited, status: "done", durationMs: 50 },
+			{ kind: "tool", id: "t3", toolCallId: "c3", toolName: "bash", args: { command: "pnpm test" }, status: "done", durationMs: 200 },
+		];
+		expect(summarizeToolGroup(rows, { collapsed: true })).toEqual({
+			label: "Edited src/a.ts",
+			detail: "",
+			stats: { added: 4, removed: 2 },
+			commands: 1,
+			durationMs: 350,
+		});
+		expect(summarizeToolGroup(rows, { collapsed: false }).label).toBe("Edited 1 file");
+		const steps = summarizeToolGroup([rows[2]!], { collapsed: true });
+		expect(steps).toEqual({ label: "1 step", detail: "Shell pnpm test", durationMs: 200 });
 	});
 });

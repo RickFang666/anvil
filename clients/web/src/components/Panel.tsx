@@ -276,6 +276,8 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 				}))
 			: undefined;
 	const repo = git?.repo === true;
+	// What the Changes tab counts: checkpoint diffs, or the git diff standing in for a worktree session.
+	const shownCount = list.length > 0 ? list.length : (gitFiles?.length ?? 0);
 	const clean = git?.clean === true;
 	const branch = git?.branch ?? "";
 	const cannotCommitReason = !repo
@@ -389,7 +391,7 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 
 			<div className="flex items-center justify-between gap-2">
 				<p className="text-xs text-fg-muted">
-					<span className="font-medium text-fg">{list.length}</span> {list.length === 1 ? "file" : "files"} changed
+					<span className="font-medium text-fg">{shownCount}</span> {shownCount === 1 ? "file" : "files"} changed
 				</p>
 				<Button
 					variant="secondary"
@@ -398,7 +400,13 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 					onClick={() => void undo()}
 					disabled={running || busy !== undefined || list.length === 0}
 					loading={busy === "undo"}
-					title={running ? "Stop the run before undoing" : "Undo the last checkpoint"}
+					title={
+						running
+							? "Stop the run before undoing"
+							: list.length === 0
+								? "Undo needs checkpoints, which sessions in the main checkout keep; worktree sessions are undone with git"
+								: "Undo the last checkpoint"
+					}
 				>
 					Undo last
 				</Button>

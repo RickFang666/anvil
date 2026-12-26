@@ -165,7 +165,7 @@ T3 Code、pi、Orca、Magpie 做出来的。简要版：
 - **不是订阅池，也不是绕过服务商条款的办法。** Anvil 只池化你自己的 API key、签发新 key 的 `tokenCommand`，或服务商自己的设备码登录。它不读 Claude Code 或 Codex 的登录态，不模拟 OAuth 客户端，也不承诺"免费用 Claude"。
 - **不是托管服务，也不是云中继。** 网关与 UI 默认只绑回环地址。`--host 0.0.0.0` 必须配 `--token`；出了局域网的部分由你自己用 Tailscale 或 SSH 带出去。没有遥测、没有账号、没有 Anvil 服务器。
 - **还不是装好即用的应用。** 桌面外壳与手机应用都要从源码构建，还没有签名安装包或推送通知。浏览器客户端才是已经完成的界面。
-- **还不是 Orca 或 T3 Code 的完整替代品。** 没有 Slack、Linear、GitHub bots，没有一键 commit/push/PR，没有扫码配对或推送通知，也没有 TUI——[路线图](ROADMAP.zh-CN.md) 列了顺序（配对、每线程 worktree 与 PR、"需要你"收件箱）。
+- **还不是 Orca 或 T3 Code 的完整替代品。** 没有 Slack、Linear、GitHub bots，没有扫码配对或推送通知，也没有 TUI——[路线图](ROADMAP.zh-CN.md) 列了顺序（配对、每线程 worktree 与 PR、"需要你"收件箱）。
 - **在 Windows 上不是沙箱。** `--sandbox auto` 是可选项，在 macOS / Linux 上用 Seatbelt 或 bubblewrap 包住本地 shell；在 Windows 上它会明说无法强制。
 - **不是账单，也不跟别家 agent 比任务分数。** `anvil usage` 按你价格表里的标价计算，不等于服务商实际收了你多少钱；Anvil 不与其他 agent 比任务得分，只测自己的网关开销（[docs/EVIDENCE.md](docs/EVIDENCE.md)）。
 
@@ -215,7 +215,7 @@ anvil acp                         # 让编辑器通过 Agent Client Protocol 驱
 
 ## 署名
 
-Anvil 复用了 [pi](https://github.com/earendil-works/pi) 的部分代码（MIT，© Earendil Inc.），确切文件清单见 `NOTICE` 与 `vendor/pi-LICENSE`。T3 Code、Orca、Magpie、OpenCode、Hermes Agent 的代码均未使用——它们只影响了架构设计。
+Anvil 复用了 [pi](https://github.com/earendil-works/pi) 的部分代码（MIT，© Earendil Inc.），确切文件清单见 `NOTICE` 与 `vendor/pi-LICENSE`。除此之外，Anvil 不包含任何第三方源码；本 README 与 [docs/COMPARISON.md](docs/COMPARISON.md) 中提到的其他工具仅用于功能对比，未使用其名称与标识。
 
 ## 许可证
 

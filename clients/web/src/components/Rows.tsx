@@ -1,12 +1,14 @@
 import { memo, useState, type ComponentType, type ReactNode } from "react";
 import {
 	describeToolCall,
+	summarizeToolGroup,
 	toolResultPatch,
 	toolResultText,
 	type ApprovalRow,
 	type AskRow,
 	type AssistantRow,
 	type NoticeRow,
+	type PatchStats,
 	type ToolRow,
 	type UserRow,
 } from "@anvil-agent/client-api";
@@ -47,6 +49,16 @@ function StatusIcon({ status }: { status: ToolRow["status"] }) {
 	if (status === "error") return <CircleX className="size-3.5 shrink-0 text-red-400" aria-hidden />;
 	if (status === "abandoned") return <Ban className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />;
 	return <CircleCheck className="size-3.5 shrink-0 text-emerald-400" aria-hidden />;
+}
+
+/** The lines a patch added and removed, in the diff's colours. */
+function PatchStat({ stats }: { stats: PatchStats }) {
+	return (
+		<span className="flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums">
+			<span className="text-emerald-400">+{stats.added}</span>
+			<span className="text-red-400">−{stats.removed}</span>
+		</span>
+	);
 }
 
 /** A disclosure chevron that turns when its section opens. */
@@ -137,6 +149,12 @@ const AssistantRowView = memo(function AssistantRowView({ row }: { row: Assistan
 	const thinkingId = `${scope}:${row.id}:thinking`;
 	const thinkingOpen = useExpand((state) => state.open[thinkingId] === true);
 	const toggle = useExpand((state) => state.toggle);
+	// The transcript times the whole assistant response; live frames carry no timing, so the label stays untimed.
+	const thought = row.streaming
+		? "Thinking…"
+		: row.durationMs === undefined
+			? "Thought"
+			: `Thought for ${formatDuration(row.durationMs)}`;
 	return (
 		<div className="flex items-start gap-3">
 			<span
@@ -155,7 +173,7 @@ const AssistantRowView = memo(function AssistantRowView({ row }: { row: Assistan
 							className="flex items-center gap-1 rounded-md text-xs text-fg-subtle transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
 						>
 							<Twist open={thinkingOpen} />
-							Reasoning
+							{thought}
 						</button>
 						{thinkingOpen ? (
 							<pre className="mt-1.5 max-h-64 overflow-auto rounded-control border border-line bg-surface-0 p-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-fg-muted">
@@ -196,6 +214,7 @@ const ToolRowView = memo(function ToolRowView({ row }: { row: ToolRow }) {
 				<StatusIcon status={row.status} />
 				<span className="shrink-0 font-medium text-fg">{summary.label}</span>
 				<span className="min-w-0 truncate font-mono text-[11px] text-fg-subtle">{summary.detail}</span>
+				{summary.stats === undefined ? null : <PatchStat stats={summary.stats} />}
 				{row.durationMs === undefined ? null : (
 					<span className="ml-auto shrink-0 font-mono text-[11px] text-fg-subtle tabular-nums">
 						{formatDuration(row.durationMs)}
@@ -231,9 +250,7 @@ const ToolGroupView = memo(function ToolGroupView({ rows }: { rows: ToolRow[] })
 	const toggle = useExpand((state) => state.toggle);
 	const running = rows.some((row) => row.status === "running");
 	const failed = rows.filter((row) => row.status === "error").length;
-	const last = rows.at(-1);
-	const summary = last === undefined ? undefined : describeToolCall(last.toolName, last.args, last.result);
-	const duration = rows.reduce((sum, row) => sum + (row.durationMs ?? 0), 0);
+	const group = summarizeToolGroup(rows, { collapsed: !open });
 	return (
 		<div className="overflow-hidden rounded-card border border-line bg-surface-1/70 shadow-card">
 			<button
@@ -250,11 +267,15 @@ const ToolGroupView = memo(function ToolGroupView({ rows }: { rows: ToolRow[] })
 				) : (
 					<CircleCheck className="size-3.5 shrink-0 text-emerald-400" aria-hidden />
 				)}
-				<span className="shrink-0 font-medium text-fg">{rows.length} tool calls</span>
-				{open || summary === undefined ? null : (
-					<span className="min-w-0 truncate font-mono text-[11px] text-fg-subtle">
-						{summary.label} {summary.detail}
+				<span className="min-w-0 truncate font-medium text-fg">{group.label}</span>
+				{group.stats === undefined ? null : <PatchStat stats={group.stats} />}
+				{group.commands === undefined ? null : (
+					<span className="shrink-0 text-[11px] text-fg-subtle">
+						· {group.commands} command{group.commands === 1 ? "" : "s"}
 					</span>
+				)}
+				{open || group.detail === "" ? null : (
+					<span className="min-w-0 truncate font-mono text-[11px] text-fg-subtle">{group.detail}</span>
 				)}
 				<span className="ml-auto flex shrink-0 items-center gap-2">
 					{failed > 0 ? (
@@ -262,7 +283,9 @@ const ToolGroupView = memo(function ToolGroupView({ rows }: { rows: ToolRow[] })
 							{failed} failed
 						</Badge>
 					) : null}
-					{duration > 0 ? <span className="font-mono text-[11px] text-fg-subtle tabular-nums">{formatDuration(duration)}</span> : null}
+					{group.durationMs > 0 ? (
+						<span className="font-mono text-[11px] text-fg-subtle tabular-nums">{formatDuration(group.durationMs)}</span>
+					) : null}
 				</span>
 			</button>
 			{open ? (
@@ -278,17 +301,67 @@ const ToolGroupView = memo(function ToolGroupView({ rows }: { rows: ToolRow[] })
 
 const ApprovalView = memo(function ApprovalView({ row }: { row: ApprovalRow }) {
 	const answer = useStore((state) => state.answerApproval);
+	const scope = useStore((state) => state.conversation.sessionId ?? "");
+	const expandId = `${scope}:approval:${row.id}`;
+	const open = useExpand((state) => state.open[expandId] === true);
+	const toggle = useExpand((state) => state.toggle);
 	const [comment, setComment] = useState("");
 	const { approval, resolution } = row;
 	const pending = resolution === undefined;
+
+	// A settled approval reads as one compact line — what was decided and for how long — with the
+	// arguments and the note a click away, so a long run does not turn into a stack of JSON cards.
+	if (resolution !== undefined) {
+		const allowed = resolution.decision === "allow";
+		return (
+			<div className="overflow-hidden rounded-card border border-line bg-surface-1/60 shadow-card">
+				<button
+					type="button"
+					onClick={() => toggle(expandId)}
+					aria-expanded={open}
+					className="group flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-surface-2/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50"
+				>
+					<Twist open={open} />
+					{allowed ? (
+						<CircleCheck className="size-3.5 shrink-0 text-emerald-400" aria-hidden />
+					) : (
+						<Ban className="size-3.5 shrink-0 text-red-400" aria-hidden />
+					)}
+					<span className="shrink-0 font-medium text-fg">{allowed ? "Allowed" : "Denied"}</span>
+					<span className="shrink-0 text-[11px] text-fg-subtle">
+						{resolution.auto === true ? "automatically" : resolution.scope === "session" ? "for this session" : "once"}
+					</span>
+					<span className="min-w-0 truncate font-mono text-[11px] text-fg-subtle">
+						{approval.tool}
+						{approval.effect === undefined ? "" : ` · ${approval.effect}`}
+					</span>
+					{resolution.comment === undefined ? null : (
+						<span className="hidden min-w-0 truncate text-[11px] text-fg-muted sm:inline" title={resolution.comment}>
+							· {resolution.comment}
+						</span>
+					)}
+				</button>
+				{open ? (
+					<div className="flex flex-col gap-2 border-t border-line/70 bg-surface-0/50 px-3 py-3">
+						{approval.params === undefined ? (
+							<p className="text-[11px] text-fg-subtle">No arguments were recorded for this call.</p>
+						) : (
+							<pre className={cn(CODE_BLOCK, "max-h-48")}>{pretty(approval.params, 2000)}</pre>
+						)}
+						{resolution.comment === undefined ? null : (
+							<p className="text-[11px] text-fg-muted">
+								Note: <span className="text-fg">{resolution.comment}</span>
+							</p>
+						)}
+					</div>
+				) : null}
+			</div>
+		);
+	}
+
 	return (
-		<div
-			className={cn(
-				"overflow-hidden rounded-card border shadow-card",
-				pending ? "border-amber-500/40 bg-surface-1" : "border-line bg-surface-1/60",
-			)}
-		>
-			{pending ? <div className="h-0.5 bg-amber-500/70" aria-hidden /> : null}
+		<div className="overflow-hidden rounded-card border border-amber-500/40 bg-surface-1 shadow-card">
+			<div className="h-0.5 bg-amber-500/70" aria-hidden />
 			<div className="px-3.5 py-3">
 				<div className="flex flex-wrap items-center gap-2">
 					<span className="flex size-6 shrink-0 items-center justify-center rounded-[7px] border border-amber-500/30 bg-amber-500/10 text-amber-300">
@@ -301,59 +374,48 @@ const ApprovalView = memo(function ApprovalView({ row }: { row: ApprovalRow }) {
 						</Badge>
 					)}
 					{approval.mode === undefined ? null : <span className="text-[11px] text-fg-subtle">{approval.mode}</span>}
-					<span className="ml-auto text-[11px] text-fg-subtle">{pending ? "Waiting for your decision" : "Resolved"}</span>
+					<span className="ml-auto text-[11px] text-fg-subtle">Waiting for your decision</span>
 				</div>
 				{approval.params === undefined ? null : (
 					<pre className={cn(CODE_BLOCK, "mt-2.5 max-h-44")}>{pretty(approval.params, 1500)}</pre>
 				)}
-				{pending ? (
-					<div className="mt-3 flex flex-col gap-2">
-						<div className="flex flex-wrap items-center gap-2">
-							<Button
-								variant="primary"
-								size="sm"
-								icon={Check}
-								onClick={() => void answer(approval.id, "allow", "once", comment)}
-								title="Allow this one call"
-							>
-								Allow once
-							</Button>
-							<Button
-								variant="secondary"
-								size="sm"
-								icon={ShieldCheck}
-								onClick={() => void answer(approval.id, "allow", "session", comment)}
-								title="Allow this tool for the rest of the session"
-							>
-								Allow for session
-							</Button>
-							<Button
-								variant="danger-ghost"
-								size="sm"
-								icon={Ban}
-								onClick={() => void answer(approval.id, "deny", "once", comment)}
-								title="Refuse this call"
-							>
-								Deny
-							</Button>
-						</div>
-						<Input
-							value={comment}
-							onChange={(event) => setComment(event.target.value)}
-							placeholder="Add a note for the run (optional)"
-							aria-label="Note for the run"
-						/>
+				<div className="mt-3 flex flex-col gap-2">
+					<div className="flex flex-wrap items-center gap-2">
+						<Button
+							variant="primary"
+							size="sm"
+							icon={Check}
+							onClick={() => void answer(approval.id, "allow", "once", comment)}
+							title="Allow this one call"
+						>
+							Allow once
+						</Button>
+						<Button
+							variant="secondary"
+							size="sm"
+							icon={ShieldCheck}
+							onClick={() => void answer(approval.id, "allow", "session", comment)}
+							title="Allow this tool for the rest of the session"
+						>
+							Allow for session
+						</Button>
+						<Button
+							variant="danger-ghost"
+							size="sm"
+							icon={Ban}
+							onClick={() => void answer(approval.id, "deny", "once", comment)}
+							title="Refuse this call"
+						>
+							Deny
+						</Button>
 					</div>
-				) : (
-					<div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-fg-muted">
-						<Badge tone={resolution.decision === "allow" ? "success" : "danger"} size="xs" icon={resolution.decision === "allow" ? Check : Ban}>
-							{resolution.decision === "allow" ? "Allowed" : "Denied"}
-						</Badge>
-						<span>{resolution.scope === "session" ? "for this session" : "once"}</span>
-						{resolution.auto === true ? <span className="text-fg-subtle">· the session already allowed it</span> : null}
-						{resolution.comment === undefined ? null : <span className="text-fg-subtle">· {resolution.comment}</span>}
-					</div>
-				)}
+					<Input
+						value={comment}
+						onChange={(event) => setComment(event.target.value)}
+						placeholder="Add a note for the run (optional)"
+						aria-label="Note for the run"
+					/>
+				</div>
 			</div>
 		</div>
 	);

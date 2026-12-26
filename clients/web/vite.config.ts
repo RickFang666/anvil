@@ -11,5 +11,19 @@ export default defineConfig({
 	base: "/app/",
 	plugins: [react(), tailwind()],
 	build: { outDir: "../../apps/ui/client", emptyOutDir: true },
-	server: { proxy: { "/api": { target: "http://127.0.0.1:8788", changeOrigin: true } } },
+	server: {
+		proxy: {
+			"/api": {
+				target: "http://127.0.0.1:8788",
+				changeOrigin: true,
+				// The server refuses requests from another origin (CSRF guard). The dev page lives on
+				// Vite's port, so the proxy drops the browser's Origin header and the call reads as local.
+				configure(proxy) {
+					proxy.on("proxyReq", (request) => {
+						request.removeHeader("origin");
+					});
+				},
+			},
+		},
+	},
 });

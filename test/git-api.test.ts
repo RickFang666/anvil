@@ -335,3 +335,40 @@ describe("the git routes", { timeout: 60_000 }, () => {
 		expect((await post(`${ui.url}/api/git/pr`, { session: "does-not-exist" })).status).toBe(404);
 	});
 });
+
+describe("GET /api/git/diff", { timeout: 60_000 }, () => {
+	it("returns every uncommitted change with its patch: modified and untracked files", async () => {
+		const { repo } = await repository();
+		const ui = await startGitUi(repo);
+		expect(await getJson(`${ui.url}/api/git/diff`)).toEqual({ repo: true, files: [] });
+
+		await writeFile(join(repo, "a.txt"), "one\nTWO\nthree\n", "utf8");
+		await writeFile(join(repo, "new.txt"), "hello\nworld\n", "utf8");
+
+		const diff = await getJson(`${ui.url}/api/git/diff`);
+		expect(diff.repo).toBe(true);
+		const byPath = Object.fromEntries(diff.files.map((file: { path: string }) => [file.path, file]));
+		expect(Object.keys(byPath).sort()).toEqual(["a.txt", "new.txt"]);
+		expect(byPath["a.txt"]).toMatchObject({ status: "modified", added: 2, removed: 1, created: false, deleted: false });
+		expect(byPath["a.txt"].patch).toContain("-two");
+		expect(byPath["a.txt"].patch).toContain("+TWO");
+		expect(byPath["a.txt"].patch).toContain("+three");
+		expect(byPath["new.txt"]).toMatchObject({ status: "untracked", added: 2, removed: 0, created: true, deleted: false });
+		expect(byPath["new.txt"].patch).toBe("--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+hello\n+world\n");
+	});
+
+	it("reports a deleted file and answers repo: false outside a repository", async () => {
+		const { repo } = await repository();
+		const ui = await startGitUi(repo);
+		await rm(join(repo, "a.txt"));
+
+		const diff = await getJson(`${ui.url}/api/git/diff`);
+		expect(diff.files).toHaveLength(1);
+		expect(diff.files[0]).toMatchObject({ path: "a.txt", status: "deleted", deleted: true, created: false });
+		expect(diff.files[0].patch).toContain("-one");
+
+		const plain = await tempDir("anvil-git-api-plain-");
+		const plainUi = await startGitUi(plain);
+		expect(await getJson(`${plainUi.url}/api/git/diff`)).toEqual({ repo: false, files: [] });
+	});
+});

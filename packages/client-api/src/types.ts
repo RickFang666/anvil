@@ -308,6 +308,11 @@ export interface SessionSummary {
 	updatedAt: number;
 }
 
+/** What renaming a session answers: the session as the list now shows it. */
+export interface SessionRenamed {
+	session: SessionSummary;
+}
+
 /** One entry of a session that a search found. */
 export interface SessionMatch {
 	sessionId: string;

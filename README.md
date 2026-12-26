@@ -172,7 +172,7 @@ Every fact, its source and the long form are in [docs/COMPARISON.md](docs/COMPAR
 - **Not a subscription pool and not a way around a provider's terms.** Anvil pools only your own API keys, a `tokenCommand` that mints a fresh key, or a provider's own device sign-in. It does not read Claude Code's or Codex's login state, imitate OAuth clients, or promise free Claude.
 - **Not a hosted service and not a cloud relay.** The gateway and UI bind to loopback by default. `--host 0.0.0.0` needs `--token`; anything beyond your LAN is yours to carry over Tailscale or SSH. No telemetry, no account, no Anvil server.
 - **Not an installed app yet.** The desktop shell and the phone app build from source; there are no signed installers or push notifications yet. The browser client is the finished surface.
-- **Not a finished Orca or T3 Code replacement yet.** No Slack, Linear or GitHub bots, no one-click commit/push/PR, no QR pairing or push notifications, and no TUI — the [roadmap](ROADMAP.md) lists the order (pairing, worktree-per-thread and PR, a needs-you inbox).
+- **Not a finished Orca or T3 Code replacement yet.** No Slack, Linear or GitHub bots, no QR pairing or push notifications, and no TUI — the [roadmap](ROADMAP.md) lists the order (pairing, worktree-per-thread and PR, a needs-you inbox).
 - **Not a sandbox on Windows.** `--sandbox auto` is opt-in and wraps the local shell in Seatbelt or bubblewrap; on Windows it reports that it cannot enforce one.
 - **Not a bill, and not a benchmark contender.** `anvil usage` prices list rates from your price table, not what your provider charged; Anvil does not compare task scores with other agents, it measures its own gateway overhead only ([docs/EVIDENCE.md](docs/EVIDENCE.md)).
 
@@ -222,7 +222,7 @@ Most pages have a Simplified Chinese version beside them (`*.zh-CN.md`); [EVIDEN
 
 ## Attribution
 
-Anvil vendors parts of [pi](https://github.com/earendil-works/pi) (MIT, © Earendil Inc.); see `NOTICE` and `vendor/pi-LICENSE` for the exact files. No code comes from T3 Code, Orca, Magpie, OpenCode or Hermes Agent — their designs informed the architecture only.
+Anvil vendors parts of [pi](https://github.com/earendil-works/pi) (MIT, © Earendil Inc.); see `NOTICE` and `vendor/pi-LICENSE` for the exact files. Apart from those, Anvil contains no third-party source code: the other tools named in this README and in [docs/COMPARISON.md](docs/COMPARISON.md) are referenced for feature comparison only, and their names and logos are not used.
 
 ## License
 

@@ -77,11 +77,12 @@ function textStream(text: string): Response {
 }
 
 /** One turn that asks for a write; the next turn answers with text. */
-function writeStream(): Response {
+function writeStream(path = "hello.ts", content = "hi"): Response {
+	const partial = JSON.stringify(JSON.stringify({ path, content }));
 	return sse([
 		'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_up","type":"message","role":"assistant","model":"mock-anthropic","content":[],"usage":{"input_tokens":10,"output_tokens":0}}}\n\n',
 		'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_up","name":"write","input":{}}}\n\n',
-		'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\\"path\\":\\"hello.ts\\",\\"content\\":\\"hi\\"}"}}\n\n',
+		`event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":${partial}}}\n\n`,
 		'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
 		'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":20}}\n\n',
 		'event: message_stop\ndata: {"type":"message_stop"}\n\n',
@@ -223,6 +224,47 @@ describe("worktree-per-run", { timeout: 60_000 }, () => {
 		expect(git(worktree?.path ?? "", "log", "-1", "--pretty=%s").trim()).toBe("add hello");
 		expect(existsSync(join(repo, "hello.ts"))).toBe(false);
 		expect(git(repo, "status", "--porcelain").trim()).toBe("");
+	});
+
+	it("keeps a resumed thread in its worktree on later messages and honours a chosen title", async () => {
+		let calls = 0;
+		const gatewayUrl = await startTestGateway(() => {
+			calls += 1;
+			if (calls === 1) return writeStream();
+			if (calls === 3) return writeStream("second.txt", "two");
+			return textStream("done");
+		});
+		const repo = await repository();
+		const ui = await startWorktreeUi(gatewayUrl, repo);
+
+		const created = await post(`${ui.url}/api/runs`, { prompt: "create hello.ts", worktree: true, title: "Hello worktree" });
+		expect(created.status).toBe(201);
+		const runId = ((await created.json()) as { runId: string }).runId;
+		const firstFrames = await runFrames(ui, runId);
+		expect(firstFrames.at(-1)?.data.status).toBe("done");
+		const sessionId = firstFrames.at(-1)?.data.sessionId as string;
+		const summary = (await (await fetch(`${ui.url}/api/runs/${runId}`)).json()) as { worktree: { path: string } };
+		const worktreePath = summary.worktree.path;
+
+		const sessions = (await (await fetch(`${ui.url}/api/sessions`)).json()) as { id: string; title?: string }[];
+		expect(sessions.find((entry) => entry.id === sessionId)?.title).toBe("Hello worktree");
+
+		// A later message without the worktree flag continues in the same worktree.
+		const followUp = await post(`${ui.url}/api/runs`, { prompt: "write second.txt", resume: sessionId });
+		expect(followUp.status).toBe(201);
+		const followRunId = ((await followUp.json()) as { runId: string }).runId;
+		const followFrames = await runFrames(ui, followRunId);
+		expect(followFrames.at(-1)?.event).toBe("end");
+		expect(followFrames.at(-1)?.data.status).toBe("done");
+
+		expect(await readFile(join(worktreePath, "second.txt"), "utf8")).toBe("two");
+		expect(existsSync(join(repo, "second.txt"))).toBe(false);
+		const transcript = (await (await fetch(`${ui.url}/api/sessions/${sessionId}/transcript`)).json()) as {
+			cwd: string;
+			title?: string;
+		};
+		expect(transcript.cwd).toBe(worktreePath);
+		expect(transcript.title).toBe("Hello worktree");
 	});
 
 	it("refuses worktrees for outside agents and in a workspace that is not a git repository", async () => {

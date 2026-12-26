@@ -1,9 +1,13 @@
 /**
  * What the control API reads from the sessions on disk: the list, a search across them, the events a
  * session keeps appending, and the todo list, the delegations and the usage its transcript holds.
+ * It also renames a session, by appending a meta entry that carries the new title.
  */
 
+import { randomUUID } from "node:crypto";
+import { appendFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { SessionEntry, SessionMetaPayload } from "@anvil-agent/protocol";
 import {
 	eventFileFor,
 	listDelegations,
@@ -16,11 +20,13 @@ import {
 	transcriptUsage,
 } from "@anvil-agent/session";
 import { todosFromMessages } from "@anvil-agent/todo";
-import { decodeId, HttpError, json, sendFrame, sseHead } from "../http.ts";
+import { decodeId, HttpError, json, readJson, sendFrame, sseHead } from "../http.ts";
 import type { ApiContext } from "./context.ts";
 
 const TAIL_POLL_MS = 750;
 const HEARTBEAT_MS = 15_000;
+/** Longest title a rename accepts, counted after trimming. */
+const TITLE_MAX = 200;
 
 export async function handleSessions(ctx: ApiContext, req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
 	const path = url.pathname;
@@ -32,6 +38,14 @@ export async function handleSessions(ctx: ApiContext, req: IncomingMessage, res:
 			return true;
 		}
 		json(res, 200, await listSessions(ctx.sessionDir));
+		return true;
+	}
+
+	// `PATCH /api/sessions/:id` renames a session; `POST /api/sessions/:id/rename` is the same call
+	// for transports that only send a body with POST.
+	const rename = /^\/api\/sessions\/([^/]+)(\/rename)?$/.exec(path);
+	if (rename !== null && (rename[2] === undefined ? req.method === "PATCH" : req.method === "POST")) {
+		await renameSession(ctx, req, res, decodeId(rename[1] ?? ""));
 		return true;
 	}
 
@@ -75,6 +89,38 @@ export async function handleSessions(ctx: ApiContext, req: IncomingMessage, res:
 		pending: pendingDelegations(session.transcript()),
 	});
 	return true;
+}
+
+/**
+ * Gives a session a new title. The file is append-only, so the change is a new meta entry on the
+ * active branch: `Session.meta()` answers with the newest meta entry, which is the new title, and
+ * the root entry that records the session's origin stays as it was. A session a run still holds is
+ * refused, because the run's own session would keep appending off the leaf from before the rename
+ * and leave the new meta entry off the active branch.
+ */
+async function renameSession(ctx: ApiContext, req: IncomingMessage, res: ServerResponse, id: string): Promise<void> {
+	const body = await readJson(req);
+	const raw = body.title;
+	if (typeof raw !== "string") throw new HttpError(400, "title must be a string");
+	const title = raw.trim();
+	if (title.length === 0) throw new HttpError(400, "title is required");
+	if (title.length > TITLE_MAX) throw new HttpError(400, `title must be at most ${TITLE_MAX} characters`);
+
+	const file = await resolveSessionFile(ctx.sessionDir, id);
+	if (ctx.registry.busy(id) !== undefined) throw new HttpError(409, `session ${id} is working; rename it when the run ends`);
+	const session = await Session.open(file);
+	const entry: SessionEntry<SessionMetaPayload> = {
+		id: randomUUID().replaceAll("-", "").slice(0, 8),
+		parentId: session.leafId,
+		kind: "meta",
+		payload: { ...session.meta(), title },
+		timestamp: Date.now(),
+	};
+	await appendFile(file, `${JSON.stringify(entry)}\n`, "utf8");
+
+	const summary = (await listSessions(ctx.sessionDir)).find((item) => item.id === session.id);
+	if (summary === undefined) throw new HttpError(404, `no session ${id}`);
+	json(res, 200, { session: summary });
 }
 
 /** The event log of a session as it grows: every event after `since`, until the client goes away. */

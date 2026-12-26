@@ -9,6 +9,7 @@ import { NewThreadDialog } from "./components/NewThreadDialog.tsx";
 import { OnboardingView } from "./components/OnboardingView.tsx";
 import { Panel } from "./components/Panel.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
+import { ThreadTabs } from "./components/ThreadTabs.tsx";
 import { Timeline, TodoStrip } from "./components/Timeline.tsx";
 import { Banner, Button, Loading, Spinner } from "./components/ui.tsx";
 import { useStore } from "./store.ts";
@@ -63,13 +64,39 @@ export function App() {
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
 			const state = useStore.getState();
+			// A modal dialog or the palette owns the keyboard while it is open.
+			const modalOpen = document.querySelector('[aria-modal="true"]') !== null;
+			const tabsBlocked = modalOpen || state.paletteOpen;
+			// Alt+1..9 jumps to the open tab at that position. Other Alt combos (AltGr included) are left alone.
+			if (event.altKey && !event.ctrlKey && !event.metaKey) {
+				if (!event.shiftKey && !event.isComposing) {
+					const match = /^(?:Digit|Numpad)([1-9])$/.exec(event.code);
+					const id = match === null ? undefined : state.openTabs[Number(match[1]) - 1];
+					if (id !== undefined && !tabsBlocked) {
+						event.preventDefault();
+						state.setPage("chat");
+						void state.openSession(id);
+					}
+				}
+				return;
+			}
 			if ((event.ctrlKey || event.metaKey) && !event.altKey) {
 				const key = event.key.toLowerCase();
 				if (key === "k") {
 					// The palette toggles from anywhere; it does not stack on top of another modal dialog.
-					if (!state.paletteOpen && document.querySelector('[aria-modal="true"]') !== null) return;
+					if (!state.paletteOpen && modalOpen) return;
 					event.preventDefault();
 					state.setPaletteOpen(!state.paletteOpen);
+				} else if (key === "tab") {
+					if (tabsBlocked) return;
+					event.preventDefault();
+					state.cycleTab(event.shiftKey ? -1 : 1);
+				} else if (key === "w") {
+					if (tabsBlocked || event.shiftKey) return;
+					const active = state.conversation.sessionId;
+					if (active === undefined || !state.openTabs.includes(active)) return;
+					event.preventDefault();
+					state.closeTab(active);
 				} else if (key === "n") {
 					event.preventDefault();
 					state.setPaletteOpen(false);
@@ -96,7 +123,7 @@ export function App() {
 			if (event.key !== "Escape" || event.isComposing) return;
 			if (state.runId === undefined || state.paletteOpen) return;
 			if (isEditable(event.target)) return;
-			if (document.querySelector('[aria-modal="true"]') !== null) return;
+			if (modalOpen) return;
 			event.preventDefault();
 			void state.stop();
 		};
@@ -131,6 +158,7 @@ export function App() {
 			) : null}
 			<main className="flex min-w-0 flex-1 flex-col">
 				<Header />
+				{chat ? <ThreadTabs /> : null}
 				{blocked === undefined ? null : (
 					<div className="shrink-0 px-3 pt-3 sm:px-4">
 						<Banner

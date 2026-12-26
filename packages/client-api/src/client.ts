@@ -50,6 +50,7 @@ import type {
 	ScheduleInput,
 	ServerState,
 	SessionMatch,
+	SessionRenamed,
 	SessionSummary,
 	SessionTranscript,
 	StartRun,
@@ -113,6 +114,8 @@ export interface ControlClient {
 	answerAsk(run: string, question: string, answer?: string, signal?: AbortSignal): Promise<Ack>;
 	/** The sessions on disk, newest first. */
 	sessions(signal?: AbortSignal): Promise<SessionSummary[]>;
+	/** Gives a session a new title and answers with the session as the list now shows it. */
+	renameSession(id: string, title: string, signal?: AbortSignal): Promise<SessionRenamed>;
 	/** The entries of the sessions that hold `query`. */
 	searchSessions(query: string, signal?: AbortSignal): Promise<SessionMatch[]>;
 	/** The branch of a session, from its root to the entry named, or to its leaf. */
@@ -229,6 +232,8 @@ export function createClient(transport: Transport): ControlClient {
 		answerAsk: (run, question, answer, signal) =>
 			post(`/api/runs/${segment(run)}/asks/${segment(question)}`, answer === undefined ? {} : { answer }, signal),
 		sessions: (signal) => get("/api/sessions", signal),
+		// The transport sends a JSON body with POST and PUT only, so this names the POST alias of the rename route.
+		renameSession: (id, title, signal) => post(`/api/sessions/${segment(id)}/rename`, { title }, signal),
 		searchSessions: (query, signal) => get(`/api/sessions?q=${segment(query)}`, signal),
 		sessionTranscript: (id, entry, signal) =>
 			get(`/api/sessions/${segment(id)}/transcript${entry === undefined ? "" : `?entry=${segment(entry)}`}`, signal),
