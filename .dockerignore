@@ -1,0 +1,22 @@
+# What the image does not need to build: installed modules and build output (both rebuilt inside the
+# image), version control and CI, local state, tests, docs and the desktop/mobile/bench material.
+**/node_modules
+**/dist
+apps/ui/client
+.git
+.gitignore
+.github
+.anvil
+.tmp-*
+.vitest
+coverage
+*.log
+docs
+experiments
+fixtures
+test
+vendor
+bench
+clients/desktop
+Dockerfile
+.dockerignore

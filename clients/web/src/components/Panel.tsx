@@ -1,41 +1,55 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, ChevronUp, Coins, FileDiff, FileText, Folder, Undo2, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, ChevronUp, Coins, FileDiff, FileText, Folder, FolderOpen, Undo2, X } from "lucide-react";
 import type { CheckpointDiff } from "@anvil-agent/client-api";
 import { client } from "../client.ts";
 import { messageOf, useLoad } from "../hooks.ts";
 import { useStore, type PanelTab } from "../store.ts";
 import { DiffView } from "./Diff.tsx";
+import {
+	Banner,
+	Button,
+	EmptyState,
+	ErrorNote,
+	IconButton,
+	Loading,
+	StatTile,
+	TabPanel,
+	Tabs,
+	cn,
+	type TabItem,
+} from "./ui.tsx";
 
-const TABS: { id: PanelTab; label: string; icon: typeof FileDiff }[] = [
+const TABS: TabItem<PanelTab>[] = [
 	{ id: "changes", label: "Changes", icon: FileDiff },
 	{ id: "files", label: "Files", icon: Folder },
 	{ id: "usage", label: "Usage", icon: Coins },
 ];
 
-const NOTE = "px-1 py-4 text-center text-xs text-zinc-600";
-
 function ChangeCard({ diff }: { diff: CheckpointDiff }) {
 	const [open, setOpen] = useState(false);
 	return (
-		<div className="overflow-hidden rounded-lg border border-zinc-800">
+		<div className="overflow-hidden rounded-card border border-line bg-surface-1/70 shadow-card">
 			<button
 				type="button"
 				onClick={() => setOpen((value) => !value)}
-				className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-zinc-900/60"
+				aria-expanded={open}
+				className="group flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-surface-2/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50"
 			>
-				{open ? (
-					<ChevronDown className="size-3.5 shrink-0 text-zinc-500" />
-				) : (
-					<ChevronRight className="size-3.5 shrink-0 text-zinc-500" />
-				)}
-				<span className="truncate font-mono text-[11px] text-zinc-300">{diff.path}</span>
-				<span className="ml-auto shrink-0">
-					<span className="text-emerald-400">+{diff.added}</span> <span className="text-red-400">-{diff.removed}</span>
+				<ChevronRight
+					className={cn("size-3.5 shrink-0 text-fg-subtle transition-transform duration-150", open && "rotate-90")}
+					aria-hidden
+				/>
+				<span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg" title={diff.path}>
+					{diff.path}
+				</span>
+				<span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums">
+					<span className="text-emerald-400">+{diff.added}</span>
+					<span className="text-red-400">-{diff.removed}</span>
 				</span>
 			</button>
 			{open ? (
-				<div className="border-t border-zinc-800 p-2">
-					<DiffView patch={diff.patch} />
+				<div className="border-t border-line bg-surface-0/40 p-2">
+					<DiffView patch={diff.patch} showHeader={false} />
 				</div>
 			) : null}
 		</div>
@@ -48,11 +62,13 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 		sessionId ?? "",
 	);
 	const [busy, setBusy] = useState(false);
-	const [message, setMessage] = useState<string>();
+	const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string }>();
 
-	if (sessionId === undefined) return <p className={NOTE}>Open a session to see what it changed.</p>;
-	if (state.loading) return <p className={NOTE}>loading…</p>;
-	if (state.error !== undefined) return <p className="px-1 py-4 text-center text-xs text-red-300">{state.error}</p>;
+	if (sessionId === undefined) {
+		return <EmptyState size="sm" icon={FileDiff} title="No session open" description="Open a session to see what it changed." />;
+	}
+	if (state.loading) return <Loading label="Loading changes…" className="py-10" />;
+	if (state.error !== undefined) return <ErrorNote onRetry={state.reload}>{state.error}</ErrorNote>;
 	const diffs = state.data ?? [];
 
 	const undo = async () => {
@@ -60,33 +76,43 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 		setMessage(undefined);
 		try {
 			const { undone } = await client.undoCheckpoint(sessionId);
-			setMessage(`Put ${undone.path} back the way it was.`);
+			setMessage({ tone: "ok", text: `Put ${undone.path} back the way it was.` });
 			state.reload();
 		} catch (error) {
-			setMessage(messageOf(error));
+			setMessage({ tone: "error", text: messageOf(error) });
 		} finally {
 			setBusy(false);
 		}
 	};
 
 	return (
-		<div className="flex flex-col gap-2">
+		<div className="flex flex-col gap-3">
 			<div className="flex items-center justify-between gap-2">
-				<p className="text-xs text-zinc-400">
-					{diffs.length} {diffs.length === 1 ? "file" : "files"} changed
+				<p className="text-xs text-fg-muted">
+					<span className="font-medium text-fg">{diffs.length}</span> {diffs.length === 1 ? "file" : "files"} changed
 				</p>
-				<button
-					type="button"
+				<Button
+					variant="secondary"
+					size="sm"
+					icon={Undo2}
 					onClick={() => void undo()}
 					disabled={running || busy || diffs.length === 0}
-					className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+					loading={busy}
+					title={running ? "Stop the run before undoing" : "Undo the last checkpoint"}
 				>
-					<Undo2 className="size-3.5" />
 					Undo last
-				</button>
+				</Button>
 			</div>
-			{message === undefined ? null : <p className="text-[11px] text-zinc-500">{message}</p>}
-			{diffs.length === 0 ? <p className={NOTE}>This session changed no files.</p> : diffs.map((diff) => <ChangeCard key={diff.path} diff={diff} />)}
+			{message === undefined ? null : (
+				<Banner tone={message.tone === "ok" ? "success" : "danger"} onDismiss={() => setMessage(undefined)}>
+					{message.text}
+				</Banner>
+			)}
+			{diffs.length === 0 ? (
+				<EmptyState size="sm" icon={FileDiff} title="No files changed" description="This session changed no files." />
+			) : (
+				diffs.map((diff) => <ChangeCard key={diff.path} diff={diff} />)
+			)}
 		</div>
 	);
 }
@@ -119,23 +145,21 @@ function FilesTab() {
 
 	if (file !== undefined) {
 		return (
-			<div className="flex flex-col gap-2">
+			<div className="flex flex-col gap-3">
 				<div className="flex items-center gap-2">
-					<button
-						type="button"
-						onClick={() => setFile(undefined)}
-						className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
-					>
+					<Button variant="secondary" size="sm" icon={ArrowLeft} onClick={() => setFile(undefined)}>
 						Back
-					</button>
-					<span className="truncate font-mono text-[11px] text-zinc-400">{file}</span>
+					</Button>
+					<span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-muted" title={file}>
+						{file}
+					</span>
 				</div>
 				{opened.error !== undefined ? (
-					<p className="px-1 py-4 text-center text-xs text-red-300">{opened.error}</p>
+					<ErrorNote onRetry={opened.reload}>{opened.error}</ErrorNote>
 				) : opened.loading ? (
-					<p className={NOTE}>loading…</p>
+					<Loading label="Loading file…" className="py-10" />
 				) : (
-					<pre className="overflow-auto rounded-lg border border-zinc-800 bg-zinc-950 p-2 font-mono text-[11px] leading-5 text-zinc-300">
+					<pre className="overflow-auto rounded-card border border-line bg-surface-0 p-3 font-mono text-[11px] leading-5 text-fg-muted">
 						{opened.data?.text ?? ""}
 					</pre>
 				)}
@@ -143,46 +167,59 @@ function FilesTab() {
 		);
 	}
 
+	const entries = listing.data?.entries ?? [];
+
 	return (
-		<div className="flex flex-col gap-2">
-			<div className="flex items-center gap-2">
-				<button
-					type="button"
+		<div className="flex flex-col gap-2.5">
+			<div className="flex items-center gap-1.5">
+				<IconButton
+					label="Up one directory"
+					icon={ChevronUp}
+					variant="secondary"
 					onClick={() => setPath(parent(path))}
 					disabled={path === "." || path === ""}
-					title="Up one directory"
-					className="flex size-6 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+				/>
+				<span
+					className="flex min-w-0 flex-1 items-center gap-1.5 rounded-control border border-line bg-surface-1 px-2 py-1.5 font-mono text-[11px] text-fg-muted"
+					title={path}
 				>
-					<ChevronUp className="size-3.5" />
-				</button>
-				<span className="truncate font-mono text-[11px] text-zinc-400">{path}</span>
+					<Folder className="size-3.5 shrink-0 text-amber-400/90" aria-hidden />
+					<span className="truncate">{path === "." ? "workspace root" : path}</span>
+				</span>
 			</div>
 			{listing.error !== undefined ? (
-				<p className="px-1 py-4 text-center text-xs text-red-300">{listing.error}</p>
+				<ErrorNote onRetry={listing.reload}>{listing.error}</ErrorNote>
 			) : listing.loading ? (
-				<p className={NOTE}>loading…</p>
+				<Loading label="Loading files…" className="py-10" />
+			) : entries.length === 0 ? (
+				<EmptyState size="sm" icon={FolderOpen} title="Empty directory" description="There are no files here." />
 			) : (
-				<div className="flex flex-col">
-					{(listing.data?.entries ?? []).map((entry) => (
+				<div className="flex flex-col gap-0.5">
+					{entries.map((entry) => (
 						<button
 							key={entry.name}
 							type="button"
 							onClick={() => (entry.kind === "dir" ? setPath(join(path, entry.name)) : setFile(join(path, entry.name)))}
-							className="flex items-center gap-2 rounded px-2 py-1 text-left text-xs text-zinc-300 hover:bg-zinc-900"
+							className="group flex items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-xs text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
 						>
 							{entry.kind === "dir" ? (
-								<Folder className="size-3.5 shrink-0 text-amber-400/80" />
+								<Folder className="size-3.5 shrink-0 text-amber-400/90" aria-hidden />
 							) : (
-								<FileText className="size-3.5 shrink-0 text-zinc-500" />
+								<FileText className="size-3.5 shrink-0 text-fg-subtle group-hover:text-fg-muted" aria-hidden />
 							)}
-							<span className="truncate">{entry.name}</span>
-							{entry.kind === "dir" ? null : (
-								<span className="ml-auto shrink-0 text-[11px] text-zinc-600">{size(entry.size)}</span>
+							<span className="min-w-0 flex-1 truncate">{entry.name}</span>
+							{entry.kind === "dir" ? (
+								<ChevronRight
+									className="size-3.5 shrink-0 text-fg-subtle opacity-0 transition-opacity group-hover:opacity-100"
+									aria-hidden
+								/>
+							) : (
+								<span className="shrink-0 font-mono text-[11px] text-fg-subtle tabular-nums">{size(entry.size)}</span>
 							)}
 						</button>
 					))}
 					{listing.data?.truncated === true ? (
-						<p className="px-2 py-2 text-[11px] text-zinc-600">The directory holds more than this page shows.</p>
+						<p className="px-2 pt-2 text-[11px] text-fg-subtle">The directory holds more than this page shows.</p>
 					) : null}
 				</div>
 			)}
@@ -195,28 +232,27 @@ function UsageTab({ sessionId }: { sessionId?: string }) {
 		(signal) => (sessionId === undefined ? Promise.resolve(null) : client.sessionUsage(sessionId, signal)),
 		sessionId ?? "",
 	);
-	if (sessionId === undefined) return <p className={NOTE}>Open a session to see what it spent.</p>;
-	if (state.loading) return <p className={NOTE}>loading…</p>;
-	if (state.error !== undefined) return <p className="px-1 py-4 text-center text-xs text-red-300">{state.error}</p>;
+	if (sessionId === undefined) {
+		return <EmptyState size="sm" icon={Coins} title="No session open" description="Open a session to see what it spent." />;
+	}
+	if (state.loading) return <Loading label="Loading usage…" className="py-10" />;
+	if (state.error !== undefined) return <ErrorNote onRetry={state.reload}>{state.error}</ErrorNote>;
 	const usage = state.data;
-	if (usage === null || usage === undefined) return <p className={NOTE}>This session recorded no usage.</p>;
-	const rows: [string, string][] = [
-		["Input tokens", usage.inputTokens.toLocaleString()],
-		["Output tokens", usage.outputTokens.toLocaleString()],
-		["Cache read", usage.cacheReadTokens.toLocaleString()],
-		["Cache write", usage.cacheWriteTokens.toLocaleString()],
-		["Total", usage.totalTokens.toLocaleString()],
-		["Cost", `$${usage.cost.toFixed(4)}`],
-	];
+	if (usage === null || usage === undefined) {
+		return <EmptyState size="sm" icon={Coins} title="No usage recorded" description="This session recorded no usage." />;
+	}
 	return (
-		<dl className="flex flex-col divide-y divide-zinc-800/60 text-xs">
-			{rows.map(([label, value]) => (
-				<div key={label} className="flex items-center justify-between px-1 py-1.5">
-					<dt className="text-zinc-500">{label}</dt>
-					<dd className="font-mono text-zinc-200">{value}</dd>
-				</div>
-			))}
-		</dl>
+		<div className="flex flex-col gap-3">
+			<div className="grid grid-cols-2 gap-2">
+				<StatTile label="Input tokens" value={usage.inputTokens.toLocaleString()} />
+				<StatTile label="Output tokens" value={usage.outputTokens.toLocaleString()} />
+				<StatTile label="Cache read" value={usage.cacheReadTokens.toLocaleString()} />
+				<StatTile label="Cache write" value={usage.cacheWriteTokens.toLocaleString()} />
+				<StatTile label="Total tokens" value={usage.totalTokens.toLocaleString()} />
+				<StatTile label="Cost" value={`$${usage.cost.toFixed(4)}`} tone="accent" />
+			</div>
+			<p className="px-1 text-[11px] text-fg-subtle">Tokens and cost recorded for this session.</p>
+		</div>
 	);
 }
 
@@ -232,32 +268,25 @@ export function Panel() {
 	if (!open) return null;
 
 	return (
-		<aside className="fixed inset-y-0 right-0 z-30 flex w-96 max-w-full flex-col border-l border-zinc-800/80 bg-zinc-950 lg:static">
-			<div className="flex items-center gap-1 border-b border-zinc-800/80 px-2 py-1.5">
-				{TABS.map((entry) => {
-					const Icon = entry.icon;
-					return (
-						<button
-							key={entry.id}
-							type="button"
-							onClick={() => setTab(entry.id)}
-							className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition ${
-								tab === entry.id ? "bg-zinc-800 text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
-							}`}
-						>
-							<Icon className="size-3.5" />
-							{entry.label}
-						</button>
-					);
-				})}
-				<button type="button" onClick={close} title="Close" className="ml-auto text-zinc-500 hover:text-zinc-200 lg:hidden">
-					<X className="size-4" />
-				</button>
+		<aside className="fixed inset-y-0 right-0 z-40 flex w-96 max-w-[100vw] flex-col border-l border-line bg-surface-0 shadow-dialog lg:static lg:z-auto lg:max-w-none lg:shadow-none">
+			<div className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-2.5">
+				<Tabs
+					ariaLabel="Side panel"
+					idPrefix="panel"
+					variant="pill"
+					tabs={TABS}
+					value={tab}
+					onChange={setTab}
+					className="min-w-0"
+				/>
+				<IconButton label="Close side panel" icon={X} onClick={close} className="ml-auto lg:hidden" />
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto p-3">
-				{tab === "changes" ? <ChangesTab sessionId={sessionId} running={running} /> : null}
-				{tab === "files" ? <FilesTab /> : null}
-				{tab === "usage" ? <UsageTab sessionId={sessionId} /> : null}
+				<TabPanel idPrefix="panel" tab={tab}>
+					{tab === "changes" ? <ChangesTab sessionId={sessionId} running={running} /> : null}
+					{tab === "files" ? <FilesTab /> : null}
+					{tab === "usage" ? <UsageTab sessionId={sessionId} /> : null}
+				</TabPanel>
 			</div>
 		</aside>
 	);

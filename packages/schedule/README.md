@@ -23,7 +23,7 @@ for (const entry of await readSchedule(cwd)) {
 }
 ```
 
-- An entry is `{ id, prompt, every, model?, permission?, enabled? }`. `every` is `30s`, `15m`, `2h` or `1d`, and `parseEvery(text)` turns one into milliseconds. `permission` is one of `read-only`, `approval-required`, `auto-edit` and `full-access`, and an entry with `enabled: false` stays in the file and never starts.
+- An entry is `{ id, prompt, every, model?, permission?, enabled? }`. `every` is `30s`, `15m`, `2h` or `1d`, and `parseEvery(text)` turns one into milliseconds. `permission` is one of `read-only`, `plan`, `approval-required`, `auto-edit` and `full-access`, and an entry with `enabled: false` stays in the file and never starts.
 - `readSchedule(cwd)`, `writeSchedule(cwd, entries)`, `addScheduleEntry(cwd, entry)` and `removeScheduleEntry(cwd, id)` read and edit the schedule file. A workspace without the file has no entries; a file that cannot be read, or an entry that is wrong, throws a `ScheduleError` that names the file and the entry.
 - `readScheduleState(cwd)` and `recordScheduleRun(cwd, id, at, jobId?)` keep the state file: when an entry last started and which job ran it.
 - `isEnabled(entry)`, `isDue(entry, last, now)` and `nextRunAt(entry, last, now)` decide one pass; `scheduleFile(cwd)` and `scheduleStateFile(cwd)` are where the two files live.

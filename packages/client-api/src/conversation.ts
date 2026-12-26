@@ -601,6 +601,7 @@ export function describeToolCall(name: string, args: unknown, result?: unknown):
 		case "tool_call":
 			return { label: "Call tool", detail: textOf(params.name) };
 		default:
-			return { label: name, detail: oneLine(JSON.stringify(args ?? null) ?? "", 120) };
+			// An outside agent reports a title and a status, not the arguments of its call.
+			return { label: name, detail: args === undefined ? "" : oneLine(JSON.stringify(args ?? null) ?? "", 120) };
 	}
 }

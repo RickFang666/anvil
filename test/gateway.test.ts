@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
+import { createGatewayHandler, defaultAccounts, GatewayState, startGateway, type GatewayAccount } from "@anvil-agent/gateway";
 import { MAX_GATE_DIFF_BYTES, MAX_GATE_TEST_OUTPUT_BYTES } from "@anvil-agent/protocol";
 
 const ANTHROPIC_STREAM = [
@@ -375,6 +375,143 @@ describe("a Gemini client on the gateway", () => {
 
 		expect(response.status).toBe(400);
 		expect(await response.json()).toMatchObject({ error: { code: 400, status: "INVALID_ARGUMENT" } });
+	});
+});
+
+describe("gateway reload", () => {
+	const account = (id: string, model: string, baseUrl = "http://upstream.test"): GatewayAccount => ({
+		id,
+		provider: "mock-anthropic",
+		protocol: "anthropic-messages",
+		baseUrl,
+		apiKey: `key-${id}`,
+		models: [model],
+	});
+	const modelIds = async (url: string): Promise<string[]> =>
+		((await (await fetch(`${url}/v1/models`)).json()) as { data: { id: string }[] }).data.map((entry) => entry.id);
+
+	it("swaps the accounts, strategy and cooldown on /admin/reload, and keeps the usage ledger", async () => {
+		const calls: UpstreamCall[] = [];
+		let accounts = [account("acct-a", "model-a")];
+		const started = await startGateway({
+			port: 0,
+			accounts,
+			fetch: fakeUpstream(calls),
+			reload: async () => ({ accounts, strategy: "round-robin", cooldownMs: 5_000 }),
+		});
+		servers.push(started.server);
+
+		expect(await modelIds(started.url)).toEqual(["model-a"]);
+		const first = await messagesRequest(`${started.url}/v1/messages`, {
+			model: "model-a",
+			max_tokens: 64,
+			stream: false,
+			messages: [{ role: "user", content: "hi" }],
+		});
+		expect(first.status).toBe(200);
+		await first.text();
+		expect(calls.at(-1)?.url).toBe("http://upstream.test/v1/messages");
+
+		accounts = [account("acct-b", "model-b", "http://upstream-b.test")];
+		const reloaded = await fetch(`${started.url}/admin/reload`, { method: "POST" });
+		expect(reloaded.status).toBe(200);
+		expect(await reloaded.json()).toEqual({ ok: true, accounts: ["acct-b"] });
+
+		expect(await modelIds(started.url)).toEqual(["model-b"]);
+		const second = await messagesRequest(`${started.url}/v1/messages`, {
+			model: "model-b",
+			max_tokens: 64,
+			stream: false,
+			messages: [{ role: "user", content: "hi" }],
+		});
+		expect(second.status).toBe(200);
+		await second.text();
+		expect(calls.at(-1)?.url).toBe("http://upstream-b.test/v1/messages");
+		expect(calls.at(-1)?.key).toBe("key-acct-b");
+
+		const pool = (await (await fetch(`${started.url}/pool`)).json()) as {
+			strategy: string;
+			cooldownMs: number;
+			accounts: { id: string }[];
+		};
+		expect(pool.strategy).toBe("round-robin");
+		expect(pool.cooldownMs).toBe(5_000);
+		expect(pool.accounts.map((entry) => entry.id)).toEqual(["acct-b"]);
+
+		const usage = (await (await fetch(`${started.url}/usage`)).json()) as {
+			totals: { requests: number };
+			entries: { accountId: string }[];
+		};
+		expect(usage.totals.requests).toBe(2);
+		expect(usage.entries.map((entry) => entry.accountId).sort()).toEqual(["acct-a", "acct-b"]);
+	});
+
+	it("answers 404 without a reload, and 400 when a reload fails while the old accounts keep serving", async () => {
+		const calls: UpstreamCall[] = [];
+		const fixed = await startGateway({ port: 0, accounts: defaultAccounts("http://upstream.test"), fetch: fakeUpstream(calls) });
+		servers.push(fixed.server);
+		const refused = await fetch(`${fixed.url}/admin/reload`, { method: "POST" });
+		expect(refused.status).toBe(404);
+		expect(await refused.json()).toEqual({ error: "this gateway cannot reload; restart it to apply the change" });
+
+		let fail = true;
+		const flaky = await startGateway({
+			port: 0,
+			accounts: [account("acct-a", "model-a")],
+			fetch: fakeUpstream(calls),
+			reload: async () => {
+				if (fail) throw new Error("gateway file: route nope");
+				return { accounts: [account("acct-b", "model-b")] };
+			},
+		});
+		servers.push(flaky.server);
+
+		const broken = await fetch(`${flaky.url}/admin/reload`, { method: "POST" });
+		expect(broken.status).toBe(400);
+		expect(await broken.json()).toEqual({ error: "gateway file: route nope" });
+		expect(await modelIds(flaky.url)).toEqual(["model-a"]);
+
+		fail = false;
+		expect((await fetch(`${flaky.url}/admin/reload`, { method: "POST" })).status).toBe(200);
+		expect(await modelIds(flaky.url)).toEqual(["model-b"]);
+	});
+
+	it("counts an attempt once against a quota after a reload", async () => {
+		const calls: UpstreamCall[] = [];
+		const withQuota = (): GatewayAccount => ({
+			...account("acct-a", "model-a"),
+			// A day-long window keeps the spend in one window for the length of the test.
+			quota: { windowMs: 86_400_000, maxRequests: 10, maxTokens: 1_000 },
+		});
+		let accounts = [withQuota()];
+		const started = await startGateway({
+			port: 0,
+			accounts,
+			fetch: fakeUpstream(calls),
+			reload: async () => ({ accounts }),
+		});
+		servers.push(started.server);
+		const ask = async (): Promise<void> => {
+			const response = await messagesRequest(`${started.url}/v1/messages`, {
+				model: "model-a",
+				max_tokens: 64,
+				stream: false,
+				messages: [{ role: "user", content: "hi" }],
+			});
+			expect(response.status).toBe(200);
+			await response.text();
+		};
+
+		await ask();
+		accounts = [withQuota()];
+		expect((await fetch(`${started.url}/admin/reload`, { method: "POST" })).status).toBe(200);
+		await ask();
+
+		const pool = (await (await fetch(`${started.url}/pool`)).json()) as {
+			quotas: { accountId: string; requests: number }[];
+		};
+		expect(pool.quotas).toHaveLength(1);
+		expect(pool.quotas[0]).toMatchObject({ accountId: "acct-a", requests: 2 });
 	});
 });
 

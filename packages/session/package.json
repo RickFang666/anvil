@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/session",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "The session an Anvil run keeps: an append-only JSONL tree, its event log, session listing and search, Markdown and JSON export, import, and the read-only session tools.",

@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/policy",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "Permission modes for an agent run: tool-effect classification, the approval gate, and glob rules that deny, ask about or allow one particular call.",

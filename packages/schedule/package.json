@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/schedule",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "Scheduled runs for an Anvil project: the .anvil/schedule.json entries, when each one is due, and the .anvil/schedule-state.json that remembers what already started.",

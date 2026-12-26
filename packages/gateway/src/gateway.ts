@@ -18,7 +18,7 @@ import {
 	type CanonicalUsage,
 } from "@anvil-agent/llm";
 import type { ModelSwitchGate, RouteDecision, UpstreamProtocol, WireProtocol } from "@anvil-agent/protocol";
-import { upstreamModel, type GatewayAccount } from "./accounts.ts";
+import { upstreamModel, type GatewayAccount, type GatewayGroups, type GatewayGroupTarget } from "./accounts.ts";
 import { AccountPool, type PoolSnapshot, type RouteStrategy } from "./pool.ts";
 import { QuotaLedger, type QuotaState } from "./quota.ts";
 import { GatewayState } from "./state.ts";
@@ -31,16 +31,22 @@ const RETRYABLE_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 /** Upstream statuses that mean the key itself is refused, so a new one may help. */
 const AUTH_STATUSES = new Set([401, 403]);
 /** A Gemini client names the model and the mode in the path: `/v1beta/models/<model>:generateContent`. */
-const GEMINI_ROUTE = /^\/v1(?:beta)?\/models\/([^/:]+):(generateContent|streamGenerateContent)$/;
+const GEMINI_ROUTE = /^\/v1(?:beta)?\/models\/([^:]+):(generateContent|streamGenerateContent)$/;
+/** The prefix a client uses to ask for a routing group instead of a model. */
+const GROUP_PREFIX = "group/";
 
-/** What `GET /pool` answers: the pool itself, what may be said about each account's key, and its quota. */
+/** What `GET /pool` answers: the pool itself, what may be said about each account's key, its quota and its groups. */
 export interface PoolView extends PoolSnapshot {
 	tokens: TokenSnapshot[];
 	quotas: QuotaState[];
+	/** The routing groups the gateway serves, each with its targets in the order they are tried. */
+	groups: { name: string; targets: GatewayGroupTarget[] }[];
 }
 
 export interface GatewayOptions {
 	accounts: GatewayAccount[];
+	/** Routing groups a client asks for as `group/<name>`. Default: none. */
+	groups?: GatewayGroups;
 	state?: GatewayState;
 	/** Defaults to `globalThis.fetch`. */
 	fetch?: typeof globalThis.fetch;
@@ -55,6 +61,12 @@ export interface GatewayOptions {
 	tokens?: TokenStore;
 	/** What each account may spend in a window, and what it has spent. Default: one built from the accounts. */
 	quotas?: QuotaLedger;
+	/**
+	 * Whether to count the state's usage ledger into this handler's quota ledger. Default: true.
+	 * `startGateway` turns it off for a handler it rebuilds on reload, since the first handler already
+	 * wired the same state to the same ledger and counting twice would spend a quota twice.
+	 */
+	observeUsage?: boolean;
 }
 
 export interface StartGatewayOptions extends GatewayOptions {
@@ -71,6 +83,18 @@ export interface StartGatewayOptions extends GatewayOptions {
 	 * Needs the gateway to build its own token store.
 	 */
 	tokensFile?: string;
+	/**
+	 * Re-reads the accounts after an edit; `POST /admin/reload` calls it. The gateway keeps its state
+	 * and usage ledger and swaps in a handler built from what this returns; a strategy or cooldown it
+	 * leaves out stays as it was. A `groups` it sets replaces the routing groups (an empty map removes
+	 * them); one it leaves out entirely keeps them. Without it, `POST /admin/reload` answers 404.
+	 */
+	reload?: () => Promise<{
+		accounts: GatewayAccount[];
+		strategy?: RouteStrategy;
+		cooldownMs?: number;
+		groups?: GatewayGroups;
+	}>;
 }
 
 function header(req: IncomingMessage, name: string): string | undefined {
@@ -94,24 +118,26 @@ function protocolError(res: ServerResponse, protocol: WireProtocol | undefined, 
 	);
 }
 
-function modelsPayload(accounts: readonly GatewayAccount[]): unknown {
+function modelsPayload(accounts: readonly GatewayAccount[], groups: GatewayGroups): unknown {
 	const owners = new Map<string, string>();
 	for (const account of accounts) {
 		for (const model of account.models) if (!owners.has(model)) owners.set(model, account.provider);
 		for (const alias of Object.keys(account.aliases ?? {})) if (!owners.has(alias)) owners.set(alias, account.provider);
 	}
+	for (const name of Object.keys(groups)) owners.set(`${GROUP_PREFIX}${name}`, "group");
 	return {
 		object: "list",
 		data: [...owners].map(([id, ownedBy]) => ({ id, object: "model", created: 0, owned_by: ownedBy })),
 	};
 }
 
-function geminiModelsPayload(accounts: readonly GatewayAccount[]): unknown {
+function geminiModelsPayload(accounts: readonly GatewayAccount[], groups: GatewayGroups): unknown {
 	const ids = new Set<string>();
 	for (const account of accounts) {
 		for (const model of account.models) ids.add(model);
 		for (const alias of Object.keys(account.aliases ?? {})) ids.add(alias);
 	}
+	for (const name of Object.keys(groups)) ids.add(`${GROUP_PREFIX}${name}`);
 	return {
 		models: [...ids].map((id) => ({
 			name: `models/${id}`,
@@ -213,12 +239,18 @@ async function pipeJson(
 
 export function createGatewayHandler(options: GatewayOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
 	const { accounts } = options;
+	const groups: GatewayGroups = options.groups ?? {};
+	const groupViews = (): PoolView["groups"] =>
+		Object.entries(groups).map(([name, targets]) => ({
+			name,
+			targets: targets.map((target) => ({ account: target.account, model: target.model })),
+		}));
 	const state = options.state ?? new GatewayState();
 	const fetchFn = options.fetch ?? globalThis.fetch;
 	const log = options.logger ?? (() => {});
 	const tokens = options.tokens ?? new TokenStore(accounts, { logger: log });
 	const quotas = options.quotas ?? new QuotaLedger(accounts, { now: options.now });
-	state.usage.observe((record) => quotas.apply(record));
+	if (options.observeUsage !== false) state.usage.observe((record) => quotas.apply(record));
 	const pool = new AccountPool(accounts, {
 		strategy: options.strategy,
 		cooldownMs: options.cooldownMs,
@@ -242,11 +274,11 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				return;
 			}
 			if (req.method === "GET" && url.pathname === "/v1/models") {
-				json(res, 200, modelsPayload(accounts));
+				json(res, 200, modelsPayload(accounts, groups));
 				return;
 			}
 			if (req.method === "GET" && url.pathname === "/v1beta/models") {
-				json(res, 200, geminiModelsPayload(accounts));
+				json(res, 200, geminiModelsPayload(accounts, groups));
 				return;
 			}
 			if (req.method === "GET" && url.pathname === "/usage") {
@@ -254,7 +286,7 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				return;
 			}
 			if (req.method === "GET" && url.pathname === "/pool") {
-				const view: PoolView = { ...pool.snapshot(), tokens: tokens.snapshot(), quotas: quotas.snapshot() };
+				const view: PoolView = { ...pool.snapshot(), tokens: tokens.snapshot(), quotas: quotas.snapshot(), groups: groupViews() };
 				json(res, 200, view);
 				return;
 			}
@@ -299,13 +331,39 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				return;
 			}
 
+			// A name under `group/` is a routing group: an ordered failover chain across accounts,
+			// providers and models. Any other name is a model the pool spreads over the accounts serving it.
+			const groupName = canonical.model.startsWith(GROUP_PREFIX) ? canonical.model.slice(GROUP_PREFIX.length) : undefined;
+			let chain: Array<{ account: GatewayAccount; model: string }> | undefined;
+			if (groupName !== undefined) {
+				const targets = Object.hasOwn(groups, groupName) ? groups[groupName] : undefined;
+				if (targets === undefined) {
+					protocolError(res, clientProtocol, 404, `routing group "${groupName}" is not defined in this gateway`);
+					return;
+				}
+				const byId = new Map(accounts.map((account) => [account.id, account]));
+				chain = [];
+				for (const target of targets) {
+					const account = byId.get(target.account);
+					// A target whose account is not in this pool is skipped rather than failing the request.
+					if (account === undefined) continue;
+					chain.push({ account, model: upstreamModel(account, target.model) ?? target.model });
+				}
+				if (chain.length === 0) {
+					protocolError(res, clientProtocol, 404, `routing group "${groupName}" has no account in this gateway`);
+					return;
+				}
+			}
 			const candidates = accounts.filter((account) => upstreamModel(account, canonical.model) !== undefined);
-			if (candidates.length === 0) {
+			if (chain === undefined && candidates.length === 0) {
 				protocolError(res, clientProtocol, 404, `model ${canonical.model} is not served by this gateway`);
 				return;
 			}
 
 			const sessionId = header(req, "x-anvil-session");
+			// A group is a model of its own to the switch gate: it is known by `group/<name>` and by the
+			// provider of its first target, and once a request may use it the whole chain stays available.
+			const groupProvider = chain === undefined ? undefined : chain[0].account.provider;
 			let allowed = candidates;
 			let reason = "primary";
 			if (sessionId !== undefined) {
@@ -313,40 +371,73 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 				if (current !== undefined) {
 					const approval = header(req, "x-anvil-gate-approval");
 					const approved = approval === undefined ? undefined : state.approve(sessionId, approval);
-					const sameProvider = candidates.filter((account) => account.provider === current.provider);
-					if (approved !== undefined) {
-						reason = `approved-switch:${approval}`;
-					} else if (sameProvider.length > 0) {
-						allowed = sameProvider;
-						reason = "sticky";
+					if (chain !== undefined) {
+						if (approved !== undefined) {
+							reason = `approved-switch:${approval}`;
+						} else if (current.model === canonical.model) {
+							reason = "primary";
+						} else if (current.provider === groupProvider) {
+							reason = "sticky";
+						} else {
+							const gate = state.createGate(
+								sessionId,
+								current,
+								{ provider: groupProvider ?? "group", model: canonical.model },
+								header(req, "x-anvil-switch-diff") ?? "",
+								header(req, "x-anvil-switch-tests"),
+							);
+							log(`gate ${gate.gateId}: ${current.provider}/${current.model} -> ${gate.to.provider}/${gate.to.model} needs approval`);
+							res.setHeader("x-anvil-gate-id", gate.gateId);
+							json(res, 409, {
+								error: {
+									type: "model_switch_gate",
+									message: `switching from ${current.provider}/${current.model} to ${gate.to.provider}/${gate.to.model} needs approval`,
+									gate,
+								},
+							});
+							return;
+						}
 					} else {
-						const target = candidates[0];
-						const gate = state.createGate(
-							sessionId,
-							current,
-							{ provider: target.provider, model: upstreamModel(target, canonical.model) ?? canonical.model },
-							header(req, "x-anvil-switch-diff") ?? "",
-							header(req, "x-anvil-switch-tests"),
-						);
-						log(`gate ${gate.gateId}: ${current.provider}/${current.model} -> ${gate.to.provider}/${gate.to.model} needs approval`);
-						res.setHeader("x-anvil-gate-id", gate.gateId);
-						json(res, 409, {
-							error: {
-								type: "model_switch_gate",
-								message: `switching from ${current.provider}/${current.model} to ${gate.to.provider}/${gate.to.model} needs approval`,
-								gate,
-							},
-						});
-						return;
+						const sameProvider = candidates.filter((account) => account.provider === current.provider);
+						if (approved !== undefined) {
+							reason = `approved-switch:${approval}`;
+						} else if (sameProvider.length > 0) {
+							allowed = sameProvider;
+							reason = "sticky";
+						} else {
+							const target = candidates[0];
+							const gate = state.createGate(
+								sessionId,
+								current,
+								{ provider: target.provider, model: upstreamModel(target, canonical.model) ?? canonical.model },
+								header(req, "x-anvil-switch-diff") ?? "",
+								header(req, "x-anvil-switch-tests"),
+							);
+							log(`gate ${gate.gateId}: ${current.provider}/${current.model} -> ${gate.to.provider}/${gate.to.model} needs approval`);
+							res.setHeader("x-anvil-gate-id", gate.gateId);
+							json(res, 409, {
+								error: {
+									type: "model_switch_gate",
+									message: `switching from ${current.provider}/${current.model} to ${gate.to.provider}/${gate.to.model} needs approval`,
+									gate,
+								},
+							});
+							return;
+						}
 					}
 				}
 			}
 
-			const first = pool.strategy === "order" ? reason : `${reason}:${pool.strategy}`;
+			// The attempts in the order they are tried: a group's chain as configured, or the pool's order.
+			const attempts =
+				chain ??
+				pool.order(allowed, canonical.model).map((account) => ({
+					account,
+					model: upstreamModel(account, canonical.model) ?? canonical.model,
+				}));
+			const first = chain !== undefined || pool.strategy === "order" ? reason : `${reason}:${pool.strategy}`;
 			let lastError: { status: number; message: string } | undefined;
-			for (const [index, account] of pool.order(allowed, canonical.model).entries()) {
-				// The model this account serves for the name the client asked for.
-				const model = upstreamModel(account, canonical.model) ?? canonical.model;
+			for (const [index, { account, model }] of attempts.entries()) {
 				const decision: RouteDecision = {
 					accountId: account.id,
 					provider: account.provider,
@@ -395,7 +486,13 @@ export function createGatewayHandler(options: GatewayOptions): (req: IncomingMes
 					break;
 				}
 				if (sessionId !== undefined) {
-					state.record(sessionId, { provider: account.provider, model });
+					// A group is remembered under its own name; a plain model under the account that served it.
+					state.record(
+						sessionId,
+						chain === undefined
+							? { provider: account.provider, model }
+							: { provider: groupProvider ?? account.provider, model: canonical.model },
+					);
 				}
 				res.setHeader("x-anvil-account", decision.accountId);
 				res.setHeader("x-anvil-route-reason", decision.reason);
@@ -444,22 +541,82 @@ export async function startGateway(
 	if (options.tokensFile !== undefined && options.tokens !== undefined) {
 		throw new Error("tokensFile needs a gateway that builds its own token store");
 	}
-	const tokens =
-		options.tokens ??
-		(await openTokenStore(options.accounts, {
+	const openTokens = (accounts: readonly GatewayAccount[]): Promise<TokenStore> =>
+		openTokenStore(accounts, {
 			logger: log,
 			...(options.now === undefined ? {} : { now: options.now }),
 			...(options.tokensFile === undefined ? {} : { file: options.tokensFile }),
-		}));
-	const handler = createGatewayHandler({
-		...options,
-		tokens,
-		quotas,
-		...(usage === undefined ? {} : { state: new GatewayState(usage.ledger) }),
-	});
+		});
+	const tokens = options.tokens ?? (await openTokens(options.accounts));
+	// Every handler the gateway builds shares one state and one quota ledger, so a reload keeps the
+	// usage totals, the sessions and the gates; only the accounts, strategy, cooldown and groups change.
+	const state = options.state ?? new GatewayState(usage?.ledger);
+	let strategy = options.strategy;
+	let cooldownMs = options.cooldownMs;
+	let groups = options.groups;
+	const buildHandler = (
+		accounts: GatewayAccount[],
+		store: TokenStore,
+		observeUsage: boolean,
+	): ((req: IncomingMessage, res: ServerResponse) => Promise<void>) =>
+		createGatewayHandler({
+			...options,
+			accounts,
+			groups: groups ?? {},
+			state,
+			tokens: store,
+			quotas,
+			observeUsage,
+			...(strategy === undefined ? {} : { strategy }),
+			...(cooldownMs === undefined ? {} : { cooldownMs }),
+		});
+	let handler = buildHandler(options.accounts, tokens, true);
 	await tokens.prime();
+
+	const reload = async (): Promise<string[]> => {
+		if (options.reload === undefined) throw new Error("this gateway cannot reload");
+		const next = await options.reload();
+		// A caller that handed in its own token store keeps it; otherwise the new accounts get a store
+		// of their own, primed so an account that mints its key starts able to serve.
+		const nextTokens = options.tokens ?? (await openTokens(next.accounts));
+		if (options.tokens === undefined) await nextTokens.prime();
+		strategy = next.strategy ?? strategy;
+		cooldownMs = next.cooldownMs ?? cooldownMs;
+		// A reload that names groups (even an empty map) replaces them; one that leaves the key out keeps them.
+		if ("groups" in next) groups = next.groups;
+		quotas.setAccounts(next.accounts);
+		handler = buildHandler(next.accounts, nextTokens, false);
+		return next.accounts.map((account) => account.id);
+	};
+
+	// Reloads run one after another, so two edits landing together cannot swap handlers out of order.
+	let reloads: Promise<void> = Promise.resolve();
+	const answerReload = (res: ServerResponse): void => {
+		if (options.reload === undefined) {
+			json(res, 404, { error: "this gateway cannot reload; restart it to apply the change" });
+			return;
+		}
+		const attempt = async (): Promise<void> => {
+			try {
+				json(res, 200, { ok: true, accounts: await reload() });
+			} catch (error) {
+				json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+			}
+		};
+		reloads = reloads.then(attempt, attempt);
+	};
+
 	const host = options.host ?? "127.0.0.1";
 	const server = createServer((req, res) => {
+		const url = new URL(req.url ?? "/", "http://gateway.local");
+		if (url.pathname === "/admin/reload") {
+			if (req.method === "POST") {
+				answerReload(res);
+				return;
+			}
+			json(res, 404, { error: `no route for ${req.method} ${url.pathname}` });
+			return;
+		}
 		void handler(req, res).catch(() => {
 			if (!res.writableEnded) res.end();
 		});

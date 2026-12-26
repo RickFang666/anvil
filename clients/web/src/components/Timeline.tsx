@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, CircleCheck, CircleDot, ListTodo, LoaderCircle } from "lucide-react";
+import { ArrowDown, ArrowRight, ChevronDown, CircleCheck, CircleDot, Hammer, ListTodo, LoaderCircle } from "lucide-react";
 import type { TodoItem } from "@anvil-agent/client-api";
 import { groupRows } from "../group.ts";
 import { useStore } from "../store.ts";
 import { RowView } from "./Rows.tsx";
+import { Loading, cn } from "./ui.tsx";
 
 const SUGGESTIONS = [
 	"Explain how this project is put together",
@@ -16,22 +17,29 @@ const SUGGESTIONS = [
 /** How far from the end still counts as following it. */
 const FOLLOW_SLOP = 72;
 
-function EmptyState({ onPick }: { onPick: (text: string) => void }) {
+function Hero({ onPick }: { onPick: (text: string) => void }) {
 	return (
-		<div className="flex min-h-[55vh] flex-col items-center justify-center gap-5 text-center">
-			<div>
-				<h2 className="text-lg font-medium text-zinc-200">What should Anvil build?</h2>
-				<p className="mt-1 text-xs text-zinc-500">Describe a task, or start from one of these.</p>
+		<div className="flex min-h-[55vh] flex-col items-center justify-center gap-6 text-center">
+			<div className="flex size-12 items-center justify-center rounded-dialog border border-accent/30 bg-accent/10 text-accent-fg shadow-card">
+				<Hammer className="size-6" aria-hidden />
 			</div>
-			<div className="flex max-w-xl flex-wrap justify-center gap-2">
+			<div className="max-w-md">
+				<h2 className="text-xl font-semibold tracking-tight text-fg">What should Anvil build?</h2>
+				<p className="mt-1.5 text-sm text-fg-muted">Describe a task, or start from one of these.</p>
+			</div>
+			<div className="grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
 				{SUGGESTIONS.map((text) => (
 					<button
 						key={text}
 						type="button"
 						onClick={() => onPick(text)}
-						className="rounded-full border border-zinc-800 bg-zinc-900/60 px-3 py-1.5 text-xs text-zinc-300 transition hover:border-amber-500/50 hover:text-zinc-100"
+						className="group flex items-center justify-between gap-3 rounded-card border border-line bg-surface-1/80 px-3.5 py-3 text-left text-[13px] text-fg-muted shadow-card transition-colors duration-150 ease-snappy hover:border-accent/40 hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
 					>
-						{text}
+						<span>{text}</span>
+						<ArrowRight
+							className="size-4 shrink-0 text-fg-subtle transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-accent-fg"
+							aria-hidden
+						/>
 					</button>
 				))}
 			</div>
@@ -96,15 +104,12 @@ export function Timeline({ onPick }: { onPick: (text: string) => void }) {
 				}}
 				className="h-full overflow-y-auto"
 			>
-				<div className="mx-auto w-full max-w-3xl px-4 py-4">
+				<div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
 					{display.length === 0 ? (
 						loading ? (
-							<p className="flex min-h-[55vh] items-center justify-center gap-2 text-xs text-zinc-500">
-								<LoaderCircle className="size-3.5 animate-spin" />
-								loading the session…
-							</p>
+							<Loading label="Loading the session…" className="min-h-[55vh]" />
 						) : (
-							<EmptyState onPick={onPick} />
+							<Hero onPick={onPick} />
 						)
 					) : (
 						<div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
@@ -123,7 +128,7 @@ export function Timeline({ onPick }: { onPick: (text: string) => void }) {
 											width: "100%",
 											transform: `translateY(${item.start}px)`,
 										}}
-										className="pb-3"
+										className="pb-4"
 									>
 										<RowView display={row} />
 									</div>
@@ -137,9 +142,9 @@ export function Timeline({ onPick }: { onPick: (text: string) => void }) {
 				<button
 					type="button"
 					onClick={toLatest}
-					className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900/95 px-3 py-1 text-xs text-zinc-200 shadow-lg hover:border-amber-500/60"
+					className="animate-fade-in absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-line-strong bg-surface-2/95 px-3 py-1.5 text-xs font-medium text-fg shadow-pop backdrop-blur transition-colors hover:border-accent/50 hover:text-accent-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
 				>
-					<ArrowDown className="size-3.5" />
+					<ArrowDown className="size-3.5" aria-hidden />
 					Jump to latest
 				</button>
 			)}
@@ -148,9 +153,9 @@ export function Timeline({ onPick }: { onPick: (text: string) => void }) {
 }
 
 function TodoMark({ status }: { status: string }) {
-	if (status === "completed") return <CircleCheck className="mt-0.5 size-3.5 shrink-0 text-emerald-400/80" />;
-	if (status === "in_progress") return <LoaderCircle className="mt-0.5 size-3.5 shrink-0 animate-spin text-amber-400" />;
-	return <CircleDot className="mt-0.5 size-3.5 shrink-0 text-zinc-600" />;
+	if (status === "completed") return <CircleCheck className="mt-0.5 size-3.5 shrink-0 text-emerald-400" aria-hidden />;
+	if (status === "in_progress") return <LoaderCircle className="mt-0.5 size-3.5 shrink-0 animate-spin text-amber-400" aria-hidden />;
+	return <CircleDot className="mt-0.5 size-3.5 shrink-0 text-fg-subtle" aria-hidden />;
 }
 
 /** The todo list the run keeps, as a strip above the composer. */
@@ -160,28 +165,37 @@ export function TodoStrip({ todos }: { todos: TodoItem[] }) {
 	const done = todos.filter((todo) => todo.status === "completed").length;
 	const active = todos.find((todo) => todo.status === "in_progress");
 	return (
-		<div className="mx-auto w-full max-w-3xl px-4 pb-2">
-			<div className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40">
+		<div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6">
+			<div className="overflow-hidden rounded-card border border-line bg-surface-1/80 shadow-card">
 				<button
 					type="button"
 					onClick={() => setOpen((value) => !value)}
-					className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-zinc-400 hover:text-zinc-200"
+					aria-expanded={open}
+					className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-fg-muted transition-colors hover:bg-surface-2/60 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50"
 				>
-					<ListTodo className="size-3.5 shrink-0 text-zinc-500" />
-					<span className="shrink-0 font-medium text-zinc-300">Todos</span>
-					<span className="shrink-0 text-zinc-500">
+					<ListTodo className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
+					<span className="shrink-0 font-medium text-fg">Todos</span>
+					<span className="shrink-0 rounded-full bg-surface-3 px-1.5 py-px font-mono text-[10px] leading-4 text-fg-muted tabular-nums">
 						{done}/{todos.length}
 					</span>
-					{active === undefined ? null : <span className="truncate text-zinc-500">· {active.content}</span>}
+					{active === undefined ? null : <span className="truncate text-fg-subtle">· {active.content}</span>}
+					<ChevronDown
+						className={cn("ml-auto size-3.5 shrink-0 text-fg-subtle transition-transform duration-150", open && "rotate-180")}
+						aria-hidden
+					/>
 				</button>
+				<div className="h-0.5 w-full bg-surface-3" aria-hidden>
+					<div
+						className="h-full bg-emerald-400/80 transition-[width] duration-300 ease-out-soft"
+						style={{ width: `${todos.length === 0 ? 0 : (done / todos.length) * 100}%` }}
+					/>
+				</div>
 				{open ? (
-					<ul className="flex flex-col gap-1 border-t border-zinc-800 px-3 py-2 text-xs">
+					<ul className="flex flex-col gap-1.5 border-t border-line/70 px-3 py-2.5 text-xs">
 						{todos.map((todo, index) => (
 							<li key={`${index}:${todo.content}`} className="flex items-start gap-2">
 								<TodoMark status={todo.status} />
-								<span className={todo.status === "completed" ? "text-zinc-500 line-through" : "text-zinc-300"}>
-									{todo.content}
-								</span>
+								<span className={todo.status === "completed" ? "text-fg-subtle line-through" : "text-fg"}>{todo.content}</span>
 							</li>
 						))}
 					</ul>

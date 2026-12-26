@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/client-api",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "The control API of `anvil ui` as a typed client: every route as one method, a run's server-sent frames as events, and a transport a desktop shell or a phone can replace.",

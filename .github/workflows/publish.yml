@@ -1,0 +1,70 @@
+name: Publish
+
+# A tag vX.Y.Z publishes every public workspace package at X.Y.Z to npm, in dependency order, using
+# npm's OIDC trusted publishing (no NPM_TOKEN). The one-time trusted-publisher setup for each package
+# and the release checklist are in docs/RELEASING.md.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: npm publish (OIDC)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      # Node 24 carries npm 11.5.1+, the first npm with OIDC trusted publishing; pnpm's own publish
+      # speaks the same OIDC flow, and the registry is the default registry.npmjs.org.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Check the tag matches every workspace version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match the root version v$version" >&2
+            exit 1
+          fi
+          for manifest in packages/*/package.json apps/*/package.json clients/*/package.json; do
+            other="$(node -p "require('./$manifest').version")"
+            if [ "$other" != "$version" ]; then
+              echo "$manifest is $other, expected $version" >&2
+              exit 1
+            fi
+          done
+          echo "every workspace manifest is $version"
+      - run: pnpm install --frozen-lockfile --filter "!@anvil-agent/mobile"
+      - run: pnpm build
+      # The same gate CI runs: pack the publishable packages, install the tarballs with npm and smoke
+      # the installed `anvil demo --ui --port 0` before anything reaches the registry.
+      - name: Smoke the packed CLI
+        run: node scripts/smoke-installed.mjs
+      # Recursive publish runs in topological order (dependencies first: client-api and protocol
+      # before llm, gateway, server, ui, and cli last), rewrites workspace:* to the version and
+      # applies each manifest's publishConfig. --sort with concurrency 1 keeps that order strict;
+      # private packages (the root, clients/web, clients/mobile) are left out by the filters.
+      - name: Publish packages
+        run: >-
+          pnpm -r
+          --filter "./packages/*"
+          --filter "./apps/*"
+          --sort
+          --workspace-concurrency=1
+          publish
+          --provenance
+          --access public
+          --no-git-checks
+          --publish-wait-timeout 60000

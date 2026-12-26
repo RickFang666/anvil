@@ -20,10 +20,45 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      # clients/mobile has its own job; keeping Expo and React Native out of this install keeps the
+      # ubuntu and windows jobs fast.
+      - run: pnpm install --frozen-lockfile --filter "!@anvil-agent/mobile"
       - run: pnpm typecheck
       - run: pnpm build:client
       - run: pnpm test
+
+  build:
+    name: build and smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "!@anvil-agent/mobile"
+      - run: pnpm build
+      # Packs the publishable packages the way `pnpm publish` does, installs the tarballs with npm,
+      # then runs the installed `anvil demo --ui --port 0` and checks `/app/` (page and script asset)
+      # and `/api/state`. This is the published artifact path, not the workspace sources.
+      - name: Smoke the installed CLI
+        run: node scripts/smoke-installed.mjs
+      - name: Gateway overhead budget
+        run: node bench/overhead.mjs
+
+  mobile:
+    name: mobile client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C clients/mobile typecheck
 
   desktop:
     name: desktop shell

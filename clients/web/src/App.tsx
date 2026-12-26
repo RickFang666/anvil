@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
 import { Composer } from "./components/Composer.tsx";
+import { GatewayView } from "./components/GatewayView.tsx";
 import { Header } from "./components/Header.tsx";
+import { OnboardingView } from "./components/OnboardingView.tsx";
 import { Panel } from "./components/Panel.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { Timeline, TodoStrip } from "./components/Timeline.tsx";
+import { Banner, Button, Loading } from "./components/ui.tsx";
 import { useStore } from "./store.ts";
 
 export function App() {
@@ -16,9 +18,23 @@ export function App() {
 	const gap = useStore((state) => state.conversation.gap);
 	const sidebar = useStore((state) => state.sidebar);
 	const panel = useStore((state) => state.panel);
+	const view = useStore((state) => state.view);
 	const toggleSidebar = useStore((state) => state.toggleSidebar);
 	const togglePanel = useStore((state) => state.togglePanel);
+	const onboarding = useStore((state) => state.onboarding);
+	const onboardingDismissed = useStore((state) => state.onboardingDismissed);
+	const server = useStore((state) => state.server);
+	const loading = useStore((state) => state.loading);
+	const demo = server?.demo === true;
+	const demoDismissed = useStore((state) => state.demoDismissed);
+	const dismissDemo = useStore((state) => state.dismissDemo);
 	const [draft, setDraft] = useState("");
+
+	const gateway = view === "gateway";
+	// The panel belongs to a conversation: the gateway view uses the whole column.
+	const showPanel = !gateway && panel;
+	// A workspace with no model connected opens on the onboarding screen; a demo workspace never does.
+	const showOnboarding = onboarding?.needsSetup === true && !onboardingDismissed && !demo;
 
 	useEffect(() => {
 		void bootstrap();
@@ -43,10 +59,21 @@ export function App() {
 		return () => window.removeEventListener("keydown", onKey);
 	}, [toggleSidebar, togglePanel]);
 
+	// The first paint waits for the server's answer, so onboarding never flashes the empty workspace.
+	if (loading && server === undefined) {
+		return (
+			<div className="flex h-dvh items-center justify-center bg-surface-0 text-fg">
+				<Loading label="Connecting to the workspace…" />
+			</div>
+		);
+	}
+
+	if (showOnboarding) return <OnboardingView />;
+
 	return (
-		<div className="flex h-dvh bg-zinc-950 text-zinc-100">
+		<div className="flex h-dvh overflow-hidden bg-surface-0 text-fg">
 			<Sidebar />
-			{sidebar || panel ? (
+			{sidebar || showPanel ? (
 				<button
 					type="button"
 					aria-label="Close the panels"
@@ -54,38 +81,55 @@ export function App() {
 						if (sidebar) toggleSidebar();
 						else togglePanel();
 					}}
-					className="fixed inset-0 z-20 bg-black/50 lg:hidden"
+					className="fixed inset-0 z-30 bg-black/60 backdrop-blur-sm lg:hidden"
 				/>
 			) : null}
-			<div className="flex min-w-0 flex-1 flex-col">
+			<main className="flex min-w-0 flex-1 flex-col">
 				<Header />
 				{notice === undefined ? null : (
-					<div className="flex items-start gap-2 border-b border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">
-						<p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{notice}</p>
-						<button type="button" onClick={dismissNotice} title="Dismiss" className="text-red-300/70 hover:text-red-100">
-							<X className="size-3.5" />
-						</button>
+					<div className="shrink-0 px-3 pt-3 sm:px-4">
+						<Banner tone="danger" onDismiss={dismissNotice} className="mx-auto max-w-3xl">
+							<span className="whitespace-pre-wrap break-words">{notice}</span>
+						</Banner>
 					</div>
 				)}
-				{gap === undefined ? null : (
-					<div className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">
-						<p className="min-w-0 flex-1">
-							The server no longer holds frames {gap.from}–{gap.to} of this run.
-						</p>
-						<button
-							type="button"
-							onClick={() => void reload()}
-							className="shrink-0 rounded border border-amber-500/40 px-2 py-0.5 hover:bg-amber-500/10"
-						>
-							Reload
-						</button>
-					</div>
+				{gateway ? (
+					<GatewayView />
+				) : (
+					<>
+						{demo && !demoDismissed ? (
+							<div className="shrink-0 px-3 pt-2 sm:px-4">
+								<Banner tone="info" className="mx-auto max-w-3xl" onDismiss={dismissDemo} dismissLabel="Dismiss demo notice">
+									Demo workspace — scripted upstream, not a real model. Run{" "}
+									<code className="rounded bg-black/30 px-1 py-px font-mono text-[11px] text-fg">
+										anvil ui --cwd &lt;your project&gt;
+									</code>{" "}
+									for real work.
+								</Banner>
+							</div>
+						) : null}
+						{gap === undefined ? null : (
+							<div className="shrink-0 px-4 pt-3 sm:px-6">
+								<Banner
+									tone="warn"
+									className="mx-auto max-w-3xl"
+									action={
+										<Button variant="secondary" size="sm" onClick={() => void reload()}>
+											Reload
+										</Button>
+									}
+								>
+									The server no longer holds frames {gap.from}–{gap.to} of this run.
+								</Banner>
+							</div>
+						)}
+						<Timeline onPick={setDraft} />
+						<TodoStrip todos={todos} />
+						<Composer draft={draft} onDraft={setDraft} />
+					</>
 				)}
-				<Timeline onPick={setDraft} />
-				<TodoStrip todos={todos} />
-				<Composer draft={draft} onDraft={setDraft} />
-			</div>
-			<Panel />
+			</main>
+			{gateway ? null : <Panel />}
 		</div>
 	);
 }

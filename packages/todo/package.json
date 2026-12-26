@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/todo",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "The todo checklist of an Anvil run: the todo_write tool that replaces the whole list in one call, how a list is rendered, and reading the list back out of a session's messages.",

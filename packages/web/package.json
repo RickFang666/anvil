@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/web",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "web_fetch and web_search for an agent run: a page read as the text a reader would see, the host rules every hop of a fetch obeys, and a search behind Brave or an endpoint the project names.",

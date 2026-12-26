@@ -1,0 +1,10 @@
+{
+	"extends": "expo/tsconfig.base",
+	"compilerOptions": {
+		"strict": true,
+		"allowImportingTsExtensions": true,
+		"verbatimModuleSyntax": true,
+		"types": ["react"]
+	},
+	"include": ["App.tsx", "src/**/*.ts", "src/**/*.tsx"]
+}

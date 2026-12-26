@@ -3,13 +3,17 @@
  * refused. A run never gains authority from the run that delegated to it: an inherited mode is
  * narrowed to the ceiling, while a mode that is asked for above the ceiling is refused outright.
  * Rules narrow a mode further, or ask about a call the mode would allow on its own.
+ *
+ * `plan` is read-only for tools — it allows reads and refuses writes and commands — and exists so a
+ * run investigates and proposes a plan instead of making changes. Its authority ranks with
+ * read-only: a read-only ceiling narrows it to read-only, and no rule widens it.
  */
 
 import type { AgentTool } from "@anvil-agent/agent-core";
 import { errorResult } from "@anvil-agent/tools";
 import { describeRule, matchRule, type PolicyRule } from "./rules.ts";
 
-export const PERMISSION_MODES = ["read-only", "approval-required", "auto-edit", "full-access"] as const;
+export const PERMISSION_MODES = ["read-only", "plan", "approval-required", "auto-edit", "full-access"] as const;
 
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
 
@@ -83,11 +87,25 @@ const DENIAL_TEXT: Record<DenialReason, string> = {
 	rule_denied: "a rule forbids it",
 };
 
-function disposition(mode: PermissionMode, effect: ToolEffect): "allow" | "approve" | "deny" {
+/**
+ * What a mode does with a call of the given effect, before rules are consulted. `plan` allows reads
+ * only: a write or a command is refused outright, never offered for approval.
+ */
+export function disposition(mode: PermissionMode, effect: ToolEffect): "allow" | "approve" | "deny" {
 	if (effect === "read" || mode === "full-access") return "allow";
-	if (mode === "read-only") return "deny";
+	if (mode === "read-only" || mode === "plan") return "deny";
 	if (mode === "auto-edit" && effect === "write") return "allow";
 	return "approve";
+}
+
+/** What the model reads when the mode itself refuses a call; plan mode tells it to propose instead. */
+function modeDenialText(mode: PermissionMode, reason: DenialReason, effect: ToolEffect): string {
+	if (mode === "plan" && reason === "mode_read_only") {
+		return effect === "execute"
+			? "plan mode allows reads only; propose the command in your plan instead of running it"
+			: "plan mode allows reads only; propose the change in your plan instead of making it";
+	}
+	return DENIAL_TEXT[reason];
 }
 
 export function createPolicy(options: PolicyOptions): Policy {
@@ -147,7 +165,7 @@ export function applyPolicy(tool: AgentTool<any>, policy: Policy): AgentTool<any
 			};
 			return errorResult(
 				rule === undefined
-					? `The ${denial.effect} tool "${tool.name}" was refused in ${policy.mode} mode: ${DENIAL_TEXT[reason]}.`
+					? `The ${denial.effect} tool "${tool.name}" was refused in ${policy.mode} mode: ${modeDenialText(policy.mode, reason, denial.effect)}.`
 					: `The ${denial.effect} tool "${tool.name}" was refused by a rule that forbids ${denial.rule}.`,
 				denial,
 			);
@@ -181,20 +199,39 @@ function parseMode(value: string, label: string): PermissionMode {
 	return value;
 }
 
-function rank(mode: PermissionMode): number {
-	return PERMISSION_MODES.indexOf(mode);
+const MODE_RANK: Record<PermissionMode, number> = {
+	"read-only": 0,
+	plan: 0,
+	"approval-required": 1,
+	"auto-edit": 2,
+	"full-access": 3,
+};
+
+/**
+ * How wide a mode is, for ceilings. `plan` has the authority of read-only — it allows reads and
+ * refuses changes — so it ranks beside read-only rather than above it: a read-only ceiling narrows
+ * a plan run to read-only, and a plan ceiling narrows every wider mode to plan.
+ */
+export function modeRank(mode: PermissionMode): number {
+	return MODE_RANK[mode];
 }
 
 export function resolveMode(input: ResolveModeInput): ResolvedMode {
 	const ceiling = input.ceiling === undefined ? "full-access" : parseMode(input.ceiling, "ceiling");
 	if (input.requested !== undefined) {
 		const requested = parseMode(input.requested, "requested");
-		if (rank(requested) > rank(ceiling)) {
+		if (modeRank(requested) > modeRank(ceiling)) {
 			throw new Error(`permission mode "${requested}" is above the ceiling "${ceiling}"`);
 		}
+		// A read-only ceiling narrows plan to read-only: the same tool authority, without the plan prompt.
+		if (requested === "plan" && ceiling === "read-only") return { mode: "read-only" };
 		return { mode: requested };
 	}
 	const inherited = input.inherited === undefined ? "full-access" : parseMode(input.inherited, "inherited");
-	if (rank(inherited) > rank(ceiling)) return { mode: ceiling, clamped: { from: inherited, to: ceiling } };
+	// Plan and read-only share an authority rank, so a read-only ceiling has to narrow plan by name.
+	if (inherited === "plan" && ceiling === "read-only") {
+		return { mode: "read-only", clamped: { from: "plan", to: "read-only" } };
+	}
+	if (modeRank(inherited) > modeRank(ceiling)) return { mode: ceiling, clamped: { from: inherited, to: ceiling } };
 	return { mode: inherited };
 }

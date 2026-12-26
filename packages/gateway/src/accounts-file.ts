@@ -8,11 +8,24 @@
 
 import { readFile } from "node:fs/promises";
 import { isUpstreamProtocol, parseProviderOptions, UPSTREAM_PROTOCOLS } from "@anvil-agent/llm";
-import type { AccountLogin, AccountQuota, GatewayAccount, TokenCommand } from "./accounts.ts";
+import {
+	upstreamModel,
+	type AccountLogin,
+	type AccountQuota,
+	type GatewayAccount,
+	type GatewayGroups,
+	type GatewayGroupTarget,
+	type TokenCommand,
+} from "./accounts.ts";
+import { isRouteStrategy, ROUTE_STRATEGIES, type RouteStrategy } from "./pool.ts";
 import { isQuotaWindow, QUOTA_WINDOWS } from "./quota.ts";
 
 function fail(message: string): never {
 	throw new Error(`gateway accounts: ${message}`);
+}
+
+function fileFail(message: string): never {
+	throw new Error(`gateway file: ${message}`);
 }
 
 /** Windows editors write a byte order mark; JSON.parse does not accept one. */
@@ -242,20 +255,108 @@ function accountOf(
 	};
 }
 
-/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey | tokenCommand | login, options?, weight?, maxConcurrent?, quota?, aliases? } ] }`. */
-export function parseAccounts(text: string, env: Record<string, string | undefined> = process.env): GatewayAccount[] {
-	let parsed: unknown;
+function parseJson(text: string): unknown {
 	try {
-		parsed = JSON.parse(withoutBom(text));
+		return JSON.parse(withoutBom(text));
 	} catch {
 		fail("the file is not JSON");
 	}
+}
+
+function accountsFrom(parsed: unknown, env: Record<string, string | undefined>): GatewayAccount[] {
 	const accounts = typeof parsed === "object" && parsed !== null ? (parsed as { accounts?: unknown }).accounts : undefined;
 	if (!Array.isArray(accounts) || accounts.length === 0) fail('expected a non-empty "accounts" array');
 	const seen = new Set<string>();
 	return accounts.map((account, index) => accountOf(account, index, env, seen));
 }
 
+/** The accounts a JSON file describes: `{ "accounts": [ { id, provider, protocol, baseUrl, models, apiKeyEnv | apiKey | tokenCommand | login, options?, weight?, maxConcurrent?, quota?, aliases? } ] }`. */
+export function parseAccounts(text: string, env: Record<string, string | undefined> = process.env): GatewayAccount[] {
+	return accountsFrom(parseJson(text), env);
+}
+
 export async function loadAccounts(path: string, env: Record<string, string | undefined> = process.env): Promise<GatewayAccount[]> {
 	return parseAccounts(await readFile(path, "utf8"), env);
+}
+
+/** A routing group name is what follows `group/`: it starts with a letter or digit and holds no spaces. */
+const GROUP_NAME = /^[a-z0-9][a-z0-9._-]*$/i;
+
+/**
+ * The routing groups a file declares, checked against the accounts beside them: every target names
+ * an account in the file and a model that account serves, directly or under an alias.
+ */
+function groupsOf(value: unknown, accounts: readonly GatewayAccount[]): GatewayGroups | undefined {
+	if (value === undefined) return undefined;
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		fileFail("groups must be a map of group names to arrays of { account, model } targets");
+	}
+	const byId = new Map(accounts.map((account) => [account.id, account]));
+	const groups: GatewayGroups = {};
+	for (const [name, targets] of Object.entries(value as Record<string, unknown>)) {
+		if (!GROUP_NAME.test(name)) {
+			fileFail(
+				`group name ${JSON.stringify(name)} must start with a letter or digit and contain only letters, digits, ".", "_" or "-"`,
+			);
+		}
+		if (!Array.isArray(targets) || targets.length === 0) {
+			fileFail(`group "${name}" must be a non-empty array of { account, model } targets`);
+		}
+		groups[name] = targets.map((target, index): GatewayGroupTarget => {
+			const where = `group "${name}" target #${index + 1}`;
+			if (typeof target !== "object" || target === null || Array.isArray(target)) {
+				fileFail(`${where} must be { account, model }`);
+			}
+			const raw = target as { account?: unknown; model?: unknown };
+			if (typeof raw.account !== "string" || raw.account.length === 0) fileFail(`${where} needs an account id`);
+			if (typeof raw.model !== "string" || raw.model.length === 0) fileFail(`${where} needs a model id`);
+			const account = byId.get(raw.account);
+			if (account === undefined) fileFail(`${where} names account "${raw.account}", which is not in this file`);
+			if (upstreamModel(account, raw.model) === undefined) {
+				fileFail(`${where} names model "${raw.model}", which account "${raw.account}" does not serve`);
+			}
+			return { account: raw.account, model: raw.model };
+		});
+	}
+	return groups;
+}
+
+/**
+ * What `.anvil/gateway.json` holds: the accounts a gateway serves, and optionally the route strategy,
+ * cooldown and routing groups. Every top-level key beyond `accounts` is optional, so a file written
+ * before they existed keeps working.
+ */
+export interface GatewayFile {
+	accounts: GatewayAccount[];
+	route?: RouteStrategy;
+	cooldownSeconds?: number;
+	/** Ordered failover chains a client asks for as `group/<name>`. */
+	groups?: GatewayGroups;
+}
+
+/** Parse a gateway file: `{ route?, cooldownSeconds?, groups?, accounts: [ ... ] }`. */
+export function parseGatewayFile(text: string, env: Record<string, string | undefined> = process.env): GatewayFile {
+	const parsed = parseJson(text);
+	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) fail('expected a non-empty "accounts" array');
+	const raw = parsed as Record<string, unknown>;
+	const route = raw.route;
+	if (route !== undefined && !isRouteStrategy(route)) {
+		fileFail(`route ${JSON.stringify(route)} is not a route strategy; expected ${ROUTE_STRATEGIES.join(", ")}`);
+	}
+	const cooldownSeconds = raw.cooldownSeconds;
+	if (cooldownSeconds !== undefined && (typeof cooldownSeconds !== "number" || !Number.isFinite(cooldownSeconds) || cooldownSeconds < 0)) {
+		fileFail(`cooldownSeconds must be a finite number >= 0, got ${JSON.stringify(cooldownSeconds)}`);
+	}
+	const accounts = accountsFrom(parsed, env);
+	const groups = groupsOf(raw.groups, accounts);
+	return {
+		accounts,
+		...(route === undefined ? {} : { route: route as RouteStrategy }),
+		...(cooldownSeconds === undefined ? {} : { cooldownSeconds: cooldownSeconds as number }),
+		...(groups === undefined ? {} : { groups }),
+	};
+}
+
+export async function loadGatewayFile(path: string, env: Record<string, string | undefined> = process.env): Promise<GatewayFile> {
+	return parseGatewayFile(await readFile(path, "utf8"), env);
 }

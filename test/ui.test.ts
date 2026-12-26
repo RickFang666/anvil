@@ -171,6 +171,7 @@ describe("the web UI", () => {
 		expect(state.model).toBe("mock-anthropic");
 		expect(state.permissionMode).toBe("full-access");
 		expect(state.permissionModes).toContain("approval-required");
+		expect(state.permissionModes).toContain("plan");
 		expect(state.sessions).toEqual([]);
 	});
 

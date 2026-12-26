@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/ui",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "The local web UI that anvil ui serves: one page with the session list, the transcript, the event timeline and inline approvals, a JSON API, and a run streamed as server-sent events on 127.0.0.1:8788.",
@@ -10,7 +10,13 @@
 		"directory": "apps/ui"
 	},
 	"homepage": "https://github.com/RickFang666/anvil/tree/main/apps/ui",
-	"keywords": ["web-ui", "ui", "agent", "sessions", "server-sent-events"],
+	"keywords": [
+		"web-ui",
+		"ui",
+		"agent",
+		"sessions",
+		"server-sent-events"
+	],
 	"exports": {
 		".": {
 			"types": "./src/index.ts",
@@ -18,9 +24,12 @@
 		}
 	},
 	"dependencies": {
+		"@anvil-agent/acp-client": "workspace:*",
 		"@anvil-agent/agent-core": "workspace:*",
 		"@anvil-agent/ask": "workspace:*",
 		"@anvil-agent/checkpoints": "workspace:*",
+		"@anvil-agent/config": "workspace:*",
+		"@anvil-agent/gateway": "workspace:*",
 		"@anvil-agent/jobs": "workspace:*",
 		"@anvil-agent/llm": "workspace:*",
 		"@anvil-agent/policy": "workspace:*",

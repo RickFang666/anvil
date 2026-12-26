@@ -1,6 +1,6 @@
 {
 	"name": "anvil",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"private": true,
 	"type": "module",
 	"description": "Anvil - an agent tool that combines a model gateway, a minimal agent kernel, self-improving memory and worktree orchestration.",
@@ -13,6 +13,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p clients/web/tsconfig.json",
 		"build": "node scripts/build.mjs && pnpm -C clients/web build",
 		"build:client": "pnpm -C clients/web build",
+		"smoke": "node scripts/smoke-installed.mjs",
 		"test": "vitest run",
 		"anvil": "tsx apps/cli/bin/anvil.ts",
 		"mock-upstream": "node scripts/mock-upstream.mjs"

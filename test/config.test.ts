@@ -9,6 +9,7 @@ import {
 	initProject,
 	loadConfig,
 	parseConfig,
+	routeAgent,
 	runDoctor,
 } from "@anvil-agent/config";
 
@@ -121,7 +122,7 @@ describe("anvil init", () => {
 });
 
 describe("anvil doctor", () => {
-	it("checks node, the workspace, config, model access, git, the sandbox and mcp", async () => {
+	it("checks node, the workspace, config, the gateway, model access, agent routes, git, the sandbox and mcp", async () => {
 		const { cwd, home } = await workspace();
 		const checks = await runDoctor({ cwd, homeDir: home, env: {}, fetchImpl: noGateway });
 
@@ -129,7 +130,9 @@ describe("anvil doctor", () => {
 			"node",
 			"workspace",
 			"config",
+			"gateway",
 			"model",
+			"routes",
 			"git",
 			"sandbox",
 			"mcp",
@@ -137,12 +140,14 @@ describe("anvil doctor", () => {
 		expect(checks[0].status).toBe("ok");
 		expect(checks[1].status).toBe("ok");
 		expect(checks[2].detail).toContain("no config file");
-		expect(checks[3].status).toBe("warn");
+		expect(checks[3]).toMatchObject({ status: "warn", detail: expect.stringContaining("http://127.0.0.1:8787") });
+		expect(checks[4].status).toBe("warn");
+		expect(checks[5]).toMatchObject({ status: "warn", detail: expect.stringContaining("none routed") });
 		// Whether a sandbox exists depends on the machine, so the check may only warn about it.
-		expect(["ok", "warn"]).toContain(checks[5].status);
-		expect(checks[5].detail).not.toBe("");
+		expect(["ok", "warn"]).toContain(checks[7].status);
+		expect(checks[7].detail).not.toBe("");
 		expect(hasFailure(checks)).toBe(false);
-		expect(formatChecks(checks).split("\n")).toHaveLength(7);
+		expect(formatChecks(checks).split("\n")).toHaveLength(9);
 	});
 
 	it("fails without the provider key the config asks for", async () => {
@@ -182,6 +187,113 @@ describe("anvil doctor", () => {
 		const silent = await runDoctor({ cwd, homeDir: home, env: {}, fetchImpl: noGateway });
 		expect(silent.find((check) => check.name === "model")?.status).toBe("warn");
 		expect(hasFailure(silent)).toBe(false);
+	});
+
+	it("reports a gateway that answers /health and /v1/models, at the configured URL", async () => {
+		const { cwd, home } = await workspace();
+		const asked: string[] = [];
+		const gateway = async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
+			const url = String(input);
+			asked.push(url);
+			if (url.endsWith("/health")) return new Response(JSON.stringify({ ok: true }), { status: 200 });
+			return new Response(JSON.stringify({ data: [{ id: "a" }, { id: "b" }, { id: "c" }] }), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			});
+		};
+
+		const checks = await runDoctor({ cwd, homeDir: home, env: {}, fetchImpl: gateway });
+		expect(checks.find((check) => check.name === "gateway")).toMatchObject({
+			status: "ok",
+			detail: expect.stringContaining("http://127.0.0.1:8787"),
+		});
+		expect(checks.find((check) => check.name === "gateway")?.detail).toContain("3 model(s)");
+		// The gateway check asks /health then /v1/models; the model check reads the same list.
+		expect(asked).toEqual([
+			"http://127.0.0.1:8787/health",
+			"http://127.0.0.1:8787/v1/models",
+			"http://127.0.0.1:8787/v1/models",
+		]);
+
+		// The gateway URL in the config file is the one checked; an explicit option wins over it.
+		await mkdir(join(cwd, ".anvil"), { recursive: true });
+		await writeFile(join(cwd, ".anvil", "config.json"), '{"gatewayUrl":"http://127.0.0.1:9999/"}');
+		asked.length = 0;
+		const fromConfig = await runDoctor({ cwd, homeDir: home, env: {}, fetchImpl: gateway });
+		expect(fromConfig.find((check) => check.name === "gateway")).toMatchObject({
+			status: "ok",
+			detail: expect.stringContaining("http://127.0.0.1:9999"),
+		});
+		expect(asked).toEqual([
+			"http://127.0.0.1:9999/health",
+			"http://127.0.0.1:9999/v1/models",
+			"http://127.0.0.1:9999/v1/models",
+		]);
+
+		asked.length = 0;
+		const fromOption = await runDoctor({
+			cwd,
+			homeDir: home,
+			env: {},
+			gatewayUrl: "http://127.0.0.1:7777",
+			fetchImpl: gateway,
+		});
+		expect(fromOption.find((check) => check.name === "gateway")?.detail).toContain("http://127.0.0.1:7777");
+		expect(asked).toEqual([
+			"http://127.0.0.1:7777/health",
+			"http://127.0.0.1:7777/v1/models",
+			"http://127.0.0.1:7777/v1/models",
+		]);
+	});
+
+	it("warns when the gateway is not healthy or does not list its models", async () => {
+		const { cwd, home } = await workspace();
+		const unhealthy = await runDoctor({
+			cwd,
+			homeDir: home,
+			env: {},
+			fetchImpl: async () => new Response("down", { status: 503 }),
+		});
+		expect(unhealthy.find((check) => check.name === "gateway")).toMatchObject({
+			status: "warn",
+			detail: expect.stringContaining("503"),
+		});
+		expect(hasFailure(unhealthy)).toBe(false);
+
+		const noModels = await runDoctor({
+			cwd,
+			homeDir: home,
+			env: {},
+			fetchImpl: async (input: Parameters<typeof fetch>[0]) =>
+				String(input).endsWith("/health")
+					? new Response(JSON.stringify({ ok: true }), { status: 200 })
+					: new Response("nope", { status: 404 }),
+		});
+		expect(noModels.find((check) => check.name === "gateway")).toMatchObject({
+			status: "warn",
+			detail: expect.stringContaining("/v1/models"),
+		});
+		expect(hasFailure(noModels)).toBe(false);
+	});
+
+	it("lists the agents routed to Anvil, and says how to route one when none is", async () => {
+		const { cwd, home } = await workspace();
+		const before = await runDoctor({ cwd, homeDir: home, env: {}, fetchImpl: noGateway });
+		expect(before.find((check) => check.name === "routes")).toMatchObject({
+			status: "warn",
+			detail: expect.stringContaining("anvil route claude --model <id>"),
+		});
+
+		await routeAgent("claude", { url: "http://127.0.0.1:8787", model: "demo", home });
+		await routeAgent("codex", { url: "http://127.0.0.1:8787", model: "demo", home });
+		const after = await runDoctor({ cwd, homeDir: home, env: {}, fetchImpl: noGateway });
+		const routes = after.find((check) => check.name === "routes");
+		expect(routes?.status).toBe("ok");
+		expect(routes?.detail).toContain("Claude Code");
+		expect(routes?.detail).toContain("Codex CLI");
+		expect(routes?.detail).toContain("Gemini CLI");
+		expect(routes?.detail).toContain("OpenCode");
+		expect(routes?.detail).toMatch(/routed to Anvil: .*Claude Code/);
 	});
 
 	it("fails when a config file is broken", async () => {

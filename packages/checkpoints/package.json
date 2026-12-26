@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/checkpoints",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "File checkpoints for an agent run: a file is copied before a write or an edit changes it, so a session's changes can be undone and diffed without git.",

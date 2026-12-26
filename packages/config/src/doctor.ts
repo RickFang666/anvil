@@ -11,6 +11,7 @@ import { providerPreset } from "@anvil-agent/llm";
 import { loadMcpConfig } from "@anvil-agent/mcp";
 import { findSandbox, probeSandbox } from "@anvil-agent/sandbox";
 import { type AnvilConfig, loadConfig } from "./config.ts";
+import { agentRouteStatus, ROUTABLE_AGENTS } from "./route.ts";
 
 export type CheckStatus = "ok" | "warn" | "fail";
 
@@ -25,6 +26,8 @@ export interface DoctorOptions {
 	env?: Record<string, string | undefined>;
 	/** Where the user files live. Default: the home directory. */
 	homeDir?: string;
+	/** The gateway URL to check. Default: the config's `gatewayUrl`, else http://127.0.0.1:8787. */
+	gatewayUrl?: string;
 	/** Used to reach the gateway. Default: the global `fetch`. */
 	fetchImpl?: typeof fetch;
 	/** How long a network or subprocess check may take. Default: 3000 ms. */
@@ -33,6 +36,12 @@ export interface DoctorOptions {
 
 const DEFAULT_TIMEOUT_MS = 3000;
 const DEFAULT_GATEWAY_URL = "http://127.0.0.1:8787";
+const GATEWAY_HINT = 'start one with `anvil gateway`, or set "gatewayUrl" in .anvil/config.json if it runs elsewhere';
+
+/** Where the gateway should be: an explicit option wins over the config file, which wins over the default. */
+function gatewayUrlOf(config: AnvilConfig, options: DoctorOptions): string {
+	return (options.gatewayUrl ?? config.gatewayUrl ?? DEFAULT_GATEWAY_URL).replace(/\/+$/, "");
+}
 
 function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -57,6 +66,64 @@ async function checkWorkspace(cwd: string): Promise<Check> {
 	}
 }
 
+/** Whether a gateway answers at the configured URL: its health route, then the models it serves. */
+async function checkGateway(config: AnvilConfig, options: DoctorOptions, timeoutMs: number): Promise<Check> {
+	const url = gatewayUrlOf(config, options);
+	const fetchImpl = options.fetchImpl ?? fetch;
+	let health: Response;
+	try {
+		health = await fetchImpl(`${url}/health`, { signal: AbortSignal.timeout(timeoutMs) });
+	} catch {
+		return { name: "gateway", status: "warn", detail: `no gateway at ${url}; ${GATEWAY_HINT}` };
+	}
+	if (!health.ok) {
+		return { name: "gateway", status: "warn", detail: `gateway at ${url} answered HTTP ${health.status} on /health; ${GATEWAY_HINT}` };
+	}
+	let listed: Response;
+	try {
+		listed = await fetchImpl(`${url}/v1/models`, { signal: AbortSignal.timeout(timeoutMs) });
+	} catch {
+		return { name: "gateway", status: "warn", detail: `gateway at ${url} answered /health but not /v1/models; ${GATEWAY_HINT}` };
+	}
+	if (!listed.ok) {
+		return {
+			name: "gateway",
+			status: "warn",
+			detail: `gateway at ${url} answered HTTP ${listed.status} on /v1/models; ${GATEWAY_HINT}`,
+		};
+	}
+	let body: { data?: unknown };
+	try {
+		body = (await listed.json()) as { data?: unknown };
+	} catch {
+		return { name: "gateway", status: "warn", detail: `gateway at ${url} answered /v1/models with a body that is not JSON; ${GATEWAY_HINT}` };
+	}
+	const models = Array.isArray(body.data) ? body.data.length : 0;
+	return { name: "gateway", status: "ok", detail: `gateway at ${url} answers /health and serves ${models} model(s)` };
+}
+
+/** Which of the agents `anvil route` knows already point at Anvil, read from their own configuration files. */
+async function checkRoutes(options: DoctorOptions): Promise<Check> {
+	const routed: string[] = [];
+	const notRouted: string[] = [];
+	for (const agent of ROUTABLE_AGENTS) {
+		const status = await agentRouteStatus(agent.name, options.homeDir === undefined ? {} : { home: options.homeDir });
+		(status.routed ? routed : notRouted).push(status.title);
+	}
+	if (routed.length === 0) {
+		return {
+			name: "routes",
+			status: "warn",
+			detail: `none routed; point one with \`anvil route claude --model <id>\` (${ROUTABLE_AGENTS.map((agent) => agent.name).join(", ")})`,
+		};
+	}
+	return {
+		name: "routes",
+		status: "ok",
+		detail: `routed to Anvil: ${routed.join(", ")}${notRouted.length === 0 ? "" : `; not routed: ${notRouted.join(", ")}`}`,
+	};
+}
+
 async function checkModelAccess(
 	config: AnvilConfig,
 	options: DoctorOptions,
@@ -70,7 +137,7 @@ async function checkModelAccess(
 			? { name: "model", status: "fail", detail: `${preset.apiKeyEnv} is not set, so ${preset.id} cannot be reached` }
 			: { name: "model", status: "ok", detail: `${preset.id} (${preset.protocol}), key in ${preset.apiKeyEnv}` };
 	}
-	const url = (config.gatewayUrl ?? DEFAULT_GATEWAY_URL).replace(/\/+$/, "");
+	const url = gatewayUrlOf(config, options);
 	const fetchImpl = options.fetchImpl ?? fetch;
 	try {
 		const response = await fetchImpl(`${url}/v1/models`, { signal: AbortSignal.timeout(timeoutMs) });
@@ -113,7 +180,9 @@ export async function runDoctor(options: DoctorOptions): Promise<Check[]> {
 		checks.push({ name: "config", status: "fail", detail: message(error) });
 	}
 
+	checks.push(await checkGateway(config, options, timeoutMs));
 	checks.push(await checkModelAccess(config, options, timeoutMs));
+	checks.push(await checkRoutes(options));
 
 	const git = await gitVersion(timeoutMs);
 	checks.push(

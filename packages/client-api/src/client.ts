@@ -7,18 +7,34 @@ import { parseRunEvent, type RunEvent } from "./events.ts";
 import type { Transport } from "./transport.ts";
 import type {
 	Ack,
+	ApplyOnboardingInput,
+	ApplyOnboardingResult,
 	ApprovalAnswer,
 	Checkpoint,
 	CheckpointDiff,
 	Delegations,
 	DirListing,
 	FileText,
+	GatewayAgentsView,
+	GatewayConfigInput,
+	GatewayConfigSaveResult,
+	GatewayConfigView,
+	GatewayPoolRefreshResult,
+	GatewayPoolView,
+	GatewayReloadResult,
+	GatewayUsageView,
 	JobLog,
 	JobRecord,
 	JobView,
 	ModelList,
+	OnboardingView,
+	OutsideAgentChoice,
+	ProjectView,
+	ProjectsView,
 	QueuedMessageAck,
 	MessageMode,
+	RestoreAgentResult,
+	RouteAgentResult,
 	RunStarted,
 	RunSummary,
 	Schedule,
@@ -42,6 +58,24 @@ export interface ControlClient {
 	state(signal?: AbortSignal): Promise<ServerState>;
 	/** Starts a run and answers with the id to follow it by. */
 	startRun(input: StartRun, signal?: AbortSignal): Promise<RunStarted>;
+	/** The outside agents the workspace configured, which `startRun` may name with `agent`. */
+	agents(signal?: AbortSignal): Promise<{ agents: OutsideAgentChoice[] }>;
+	/** Adds a known outside agent to the project's configuration. */
+	addAgent(name: string, signal?: AbortSignal): Promise<{ ok: true; agents: OutsideAgentChoice[] }>;
+	/** Installs a known outside agent's CLI. */
+	installAgent(name: string, signal?: AbortSignal): Promise<{ ok: boolean; output?: string }>;
+	/** The projects the UI knows and which one is active. */
+	projects(signal?: AbortSignal): Promise<ProjectsView>;
+	/** Registers a directory as a project and switches the workspace to it. */
+	openProject(path: string, signal?: AbortSignal): Promise<{ project: ProjectView; projects: ProjectView[] }>;
+	/** Switches the workspace to a project already in the registry. */
+	selectProject(id: string, signal?: AbortSignal): Promise<{ project: ProjectView; projects: ProjectView[] }>;
+	/** Forgets a project that is not the active one. */
+	removeProject(id: string, signal?: AbortSignal): Promise<{ ok: true; projects: ProjectView[] }>;
+	/** What onboarding shows: locally found providers, known agents, the gateway and the active project. */
+	onboarding(signal?: AbortSignal): Promise<OnboardingView>;
+	/** Writes the chosen providers and agents into the project and starts or reloads the gateway. */
+	applyOnboarding(input: ApplyOnboardingInput, signal?: AbortSignal): Promise<ApplyOnboardingResult>;
 	/** The runs the server keeps, newest first. */
 	runs(signal?: AbortSignal): Promise<RunSummary[]>;
 	run(id: string, signal?: AbortSignal): Promise<RunSummary>;
@@ -92,20 +126,46 @@ export interface ControlClient {
 	models(signal?: AbortSignal): Promise<ModelList>;
 	gatewayHealth(signal?: AbortSignal): Promise<unknown>;
 	gatewayModels(signal?: AbortSignal): Promise<unknown>;
-	gatewayUsage(signal?: AbortSignal): Promise<unknown>;
-	gatewayPool(signal?: AbortSignal): Promise<unknown>;
+	gatewayUsage(signal?: AbortSignal): Promise<GatewayUsageView>;
+	gatewayPool(signal?: AbortSignal): Promise<GatewayPoolView>;
 	/** Refreshes the key of one pooled account, or of all of them. */
-	refreshPool(id?: string, signal?: AbortSignal): Promise<unknown>;
+	refreshPool(id?: string, signal?: AbortSignal): Promise<GatewayPoolRefreshResult>;
+	/** The gateway's config file as the console shows it, with provider presets and whether it is running. */
+	gatewayConfig(signal?: AbortSignal): Promise<GatewayConfigView>;
+	/** Saves the gateway config file, applying it live when the gateway is running. */
+	saveGatewayConfig(input: GatewayConfigInput, signal?: AbortSignal): Promise<GatewayConfigSaveResult>;
+	/** The agents that can be routed through the gateway, whether each is routed, and the models it serves. */
+	gatewayAgents(signal?: AbortSignal): Promise<GatewayAgentsView>;
+	/** Points one agent's own configuration at the gateway with the given model. */
+	routeGatewayAgent(name: string, model: string, signal?: AbortSignal): Promise<RouteAgentResult>;
+	/** Puts back what a route changed in one agent's configuration. */
+	restoreGatewayAgent(name: string, signal?: AbortSignal): Promise<RestoreAgentResult>;
+	/** Asks the running gateway to re-read its config file. */
+	reloadGateway(signal?: AbortSignal): Promise<GatewayReloadResult>;
 }
 
 /** The control API as one object, over whatever transport reaches the server. */
 export function createClient(transport: Transport): ControlClient {
 	const get = <T>(path: string, signal?: AbortSignal): Promise<T> => transport.json("GET", path, undefined, signal) as Promise<T>;
 	const post = <T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> => transport.json("POST", path, body, signal) as Promise<T>;
+	const put = <T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> => transport.json("PUT", path, body, signal) as Promise<T>;
 
 	return {
 		state: (signal) => get("/api/state", signal),
 		startRun: (input, signal) => post("/api/runs", input, signal),
+		agents: (signal) => get("/api/agents", signal),
+		addAgent: (name, signal) => post("/api/agents/add", { name }, signal),
+		installAgent: (name, signal) => post("/api/agents/install", { name }, signal),
+		projects: (signal) => get("/api/projects", signal),
+		openProject: (path, signal) => post("/api/projects", { path }, signal),
+		selectProject: (id, signal) => post("/api/projects/select", { id }, signal),
+		removeProject: (id, signal) =>
+			transport.json("DELETE", `/api/projects/${segment(id)}`, undefined, signal) as Promise<{
+				ok: true;
+				projects: ProjectView[];
+			}>,
+		onboarding: (signal) => get("/api/onboarding", signal),
+		applyOnboarding: (input, signal) => post("/api/onboarding/apply", input, signal),
 		runs: (signal) => get("/api/runs", signal),
 		run: (id, signal) => get(`/api/runs/${segment(id)}`, signal),
 		followRun: async (id, since, onEvent, signal) => {
@@ -157,5 +217,11 @@ export function createClient(transport: Transport): ControlClient {
 		gatewayUsage: (signal) => get("/api/gateway/usage", signal),
 		gatewayPool: (signal) => get("/api/gateway/pool", signal),
 		refreshPool: (id, signal) => post("/api/gateway/pool/refresh", id === undefined ? {} : { id }, signal),
+		gatewayConfig: (signal) => get("/api/gateway/config", signal),
+		saveGatewayConfig: (input, signal) => put("/api/gateway/config", input, signal),
+		gatewayAgents: (signal) => get("/api/gateway/agents", signal),
+		routeGatewayAgent: (name, model, signal) => post(`/api/gateway/agents/${segment(name)}/route`, { model }, signal),
+		restoreGatewayAgent: (name, signal) => post(`/api/gateway/agents/${segment(name)}/restore`, undefined, signal),
+		reloadGateway: (signal) => post("/api/gateway/reload", undefined, signal),
 	};
 }

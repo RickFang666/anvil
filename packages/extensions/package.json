@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/extensions",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "Loads the extension modules in .anvil/extensions: each one may add tools, a section of the system prompt and a hook that observes agent events.",

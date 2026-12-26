@@ -42,6 +42,14 @@ describe("cli refusals", () => {
 		expect(lines(stderr)).toEqual(["[anvil] anvil events needs a session id or file"]);
 	}, 20_000);
 
+	it("says what is missing when no gateway answers and no provider is configured", () => {
+		const { status, stderr } = anvil(["run", "--prompt", "hi", "--gateway", "http://127.0.0.1:9", "--model", "mock-anthropic"]);
+		expect(status).toBe(1);
+		expect(lines(stderr)).toEqual([
+			"[anvil] no model configured: no gateway answers at http://127.0.0.1:9. Start one with `anvil gateway --upstream <url>`, set \"provider\" in .anvil/config.json, pass --provider, or run `anvil demo` for a turn with no key",
+		]);
+	}, 20_000);
+
 	it("prints the stack as well when --debug asks for it", () => {
 		const { status, stderr } = anvil(["run", "--prompt", "hi", "--sandbox", "bogus", "--debug"]);
 		expect(status).toBe(1);

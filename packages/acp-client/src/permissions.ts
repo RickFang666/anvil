@@ -38,7 +38,7 @@ export function effectOf(kind: unknown): ToolEffect {
 /** The same verdicts the policy gate gives Anvil's own tools. */
 export function disposition(mode: PermissionMode, effect: ToolEffect): "allow" | "approve" | "deny" {
 	if (effect === "read" || mode === "full-access") return "allow";
-	if (mode === "read-only") return "deny";
+	if (mode === "read-only" || mode === "plan") return "deny";
 	if (mode === "auto-edit" && effect === "write") return "allow";
 	return "approve";
 }

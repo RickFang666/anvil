@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/cli",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "The anvil command: an agent kernel with a protocol-translating model gateway, with commands for the gateway, one-shot and interactive runs, sessions, checkpoints, MCP, ACP and the local web UI.",
@@ -10,7 +10,14 @@
 		"directory": "apps/cli"
 	},
 	"homepage": "https://github.com/RickFang666/anvil/tree/main/apps/cli",
-	"keywords": ["cli", "agent", "gateway", "llm", "mcp", "acp"],
+	"keywords": [
+		"cli",
+		"agent",
+		"gateway",
+		"llm",
+		"mcp",
+		"acp"
+	],
 	"bin": {
 		"anvil": "./bin/anvil.ts"
 	},
@@ -38,9 +45,10 @@
 		"@anvil-agent/server": "workspace:*",
 		"@anvil-agent/session": "workspace:*",
 		"@anvil-agent/subagents": "workspace:*",
-		"@anvil-agent/tools": "workspace:*",
 		"@anvil-agent/todo": "workspace:*",
-		"@anvil-agent/ui": "workspace:*"
+		"@anvil-agent/tools": "workspace:*",
+		"@anvil-agent/ui": "workspace:*",
+		"@anvil-agent/worktrees": "workspace:*"
 	},
 	"files": [
 		"dist"

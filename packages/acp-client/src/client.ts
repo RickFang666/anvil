@@ -42,6 +42,12 @@ export interface OutsidePromptInput {
 	onToolCallUpdate?: (call: OutsideToolCall) => void;
 	/** Called for every permission that was decided, however it was decided. */
 	onPermission?: (permission: OutsidePermission) => void;
+	/**
+	 * Called with the absolute path of a file the agent is about to write, after the policy allows the
+	 * write and before the file is changed, so a host can checkpoint it. A rejection stops the write
+	 * and is reported to the agent as its failure.
+	 */
+	beforeWrite?: (absolutePath: string) => Promise<void> | void;
 	logger?: (message: string) => void;
 }
 
@@ -88,7 +94,7 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 	};
 	// Read-only never writes and never runs a command; every other mode may, and asks first when the
 	// mode does not allow the call on its own.
-	const mayWrite = input.mode !== "read-only";
+	const mayWrite = input.mode !== "read-only" && input.mode !== "plan";
 	const terminals = createTerminalHost({
 		cwd: input.cwd,
 		mode: input.mode,
@@ -143,6 +149,7 @@ export async function promptOutsideAgent(input: OutsidePromptInput): Promise<Out
 					if (decision === "deny") {
 						throw new AcpError(INVALID_REQUEST, "the run that delegated refused this write");
 					}
+					await input.beforeWrite?.(path);
 					await writeFile(path, record.content, "utf-8");
 					return {};
 				}

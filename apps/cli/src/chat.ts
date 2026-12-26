@@ -56,7 +56,7 @@ export const CHAT_COMMANDS: readonly ChatCommand[] = [
 	{ name: "/exit", description: "leave the chat" },
 ];
 
-const PERMISSION_MODES = "read-only|approval-required|auto-edit|full-access";
+const PERMISSION_MODES = "read-only|plan|approval-required|auto-edit|full-access";
 
 function statusLine(result: RunResult, model: string): string {
 	const { usage } = result;

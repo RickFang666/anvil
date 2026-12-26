@@ -66,6 +66,19 @@ export interface GatewayAccount {
 	quota?: AccountQuota;
 }
 
+/** One step of a routing group's failover chain: an account and the model it sends upstream. */
+export interface GatewayGroupTarget {
+	account: string;
+	model: string;
+}
+
+/**
+ * Routing groups by name: each is an ordered failover chain of targets. A client that asks for
+ * `group/<name>` tries the targets in order and records usage under the account and upstream model
+ * that answered, so a group may span accounts, providers and models.
+ */
+export type GatewayGroups = Record<string, GatewayGroupTarget[]>;
+
 /**
  * The model this account sends upstream for the name a client asked for, or undefined when it
  * serves that name neither itself nor under an alias.

@@ -20,8 +20,8 @@ export class ApiError extends Error {
 }
 
 export interface Transport {
-	/** One request that answers with JSON. */
-	json(method: "GET" | "POST", path: string, body?: unknown, signal?: AbortSignal): Promise<unknown>;
+	/** One request that answers with JSON. A `POST` or `PUT` carries `body` as JSON. */
+	json(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, signal?: AbortSignal): Promise<unknown>;
 	/** One stream of frames from the sequence `since` on, until the server ends it or `signal` aborts it. */
 	stream(path: string, since: number, onFrame: (frame: SseFrame) => void, signal: AbortSignal): Promise<void>;
 }
@@ -67,13 +67,15 @@ export function httpTransport(options: HttpOptions): Transport {
 
 	return {
 		async json(method, path, body, signal) {
+			// A GET has no body to send; POST and PUT both hand the server JSON.
+			const sendsBody = method === "POST" || method === "PUT";
 			const response = await fetchOf(`${base}${path}`, {
 				method,
 				headers: {
 					...headers("application/json"),
-					...(method === "POST" ? { "content-type": "application/json" } : {}),
+					...(sendsBody ? { "content-type": "application/json" } : {}),
 				},
-				...(method === "POST" ? { body: JSON.stringify(body ?? {}) } : {}),
+				...(sendsBody ? { body: JSON.stringify(body ?? {}) } : {}),
 				...(signal === undefined ? {} : { signal }),
 			});
 			if (!response.ok) return await refused(response);

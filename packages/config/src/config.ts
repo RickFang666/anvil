@@ -164,7 +164,7 @@ function check(kind: Kind, value: unknown, key: string, source: string): unknown
 		case "permission":
 			return typeof value === "string" && isPermissionMode(value)
 				? value
-				: fail("read-only, approval-required, auto-edit, or full-access");
+				: fail("read-only, plan, approval-required, auto-edit, or full-access");
 		case "sandbox":
 			return value === "off" || value === "auto" || value === "required"
 				? value

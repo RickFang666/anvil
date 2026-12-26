@@ -5,8 +5,17 @@
 
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import {
+	buildHandoffPrompt,
+	type HandoffMessage,
+	promptOutsideAgent,
+	transcriptToHandoff,
+	type OutsideAgentConfig,
+	type OutsideToolCall,
+} from "@anvil-agent/acp-client";
 import type { AgentEvent } from "@anvil-agent/agent-core";
 import { parseAnswer, type AskRequest } from "@anvil-agent/ask";
+import { loadConfig } from "@anvil-agent/config";
 import type { ImageContent, UserMessage } from "@anvil-agent/llm";
 import {
 	type ApprovalDecision,
@@ -16,7 +25,8 @@ import {
 	type PermissionMode,
 } from "@anvil-agent/policy";
 import type { DomainEvent } from "@anvil-agent/protocol";
-import { runPrompt } from "@anvil-agent/server";
+import { recordOutsideRun, runPrompt } from "@anvil-agent/server";
+import { type ExportedSession, loadExport, resolveSessionFile, SessionError } from "@anvil-agent/session";
 import { decodeId, HttpError, ID, json, readJson, send, sendFrame, sseHead } from "../http.ts";
 import type { RunFrame, RunRecord } from "../registry.ts";
 import type { ApiContext } from "./context.ts";
@@ -135,8 +145,11 @@ async function start(ctx: ApiContext, req: IncomingMessage, res: ServerResponse)
 	const body = await readJson(req);
 	const prompt = body.prompt;
 	if (typeof prompt !== "string" || prompt.trim().length === 0) throw new HttpError(400, "prompt is required");
-	const resume = optionalId(body.resume, "resume");
-	const fork = optionalId(body.fork, "fork");
+	const agentName = optionalText(body.agent, "agent");
+	// The kernel continues a session by id; a handoff to an outside agent may also name the session
+	// file itself, so only the kernel's resume and fork are held to the id shape.
+	const resume = agentName === undefined ? optionalId(body.resume, "resume") : optionalText(body.resume, "resume");
+	const fork = agentName === undefined ? optionalId(body.fork, "fork") : optionalText(body.fork, "fork");
 	if (resume !== undefined && fork !== undefined) {
 		throw new HttpError(400, "resume and fork cannot be combined: resume continues a session, fork starts a new one");
 	}
@@ -148,6 +161,24 @@ async function start(ctx: ApiContext, req: IncomingMessage, res: ServerResponse)
 	}
 	const images = imagesOf(body.images);
 	const permissionMode = mode as PermissionMode | undefined;
+
+	// An outside agent run is a run of its own: it cannot resume or fork an Anvil session. Naming a
+	// session with `resume` or `fork` hands that conversation over as context instead, and the run
+	// is recorded as a new session of its own.
+	if (agentName !== undefined) {
+		const source = resume ?? fork;
+		let outsidePrompt = prompt;
+		if (source !== undefined) {
+			const previous = await handoffContext(ctx, source, fork === undefined ? undefined : forkEntry);
+			outsidePrompt = buildHandoffPrompt(previous, prompt);
+		}
+		await startOutside(ctx, res, {
+			prompt: outsidePrompt,
+			name: agentName,
+			...(permissionMode === undefined ? {} : { permissionMode }),
+		});
+		return;
+	}
 
 	if (resume !== undefined) {
 		const busy = ctx.registry.busy(resume);
@@ -179,22 +210,7 @@ async function execute(ctx: ApiContext, record: RunRecord, input: StartInput): P
 	const push = (event: string, data: unknown): void => {
 		ctx.registry.push(record, event, data);
 	};
-	const approve = async (request: ApprovalRequest): Promise<ApprovalDecision> => {
-		const id = randomUUID();
-		push("approval", { id, tool: request.tool, effect: request.effect, mode: request.mode, params: request.params });
-		const sessionId = record.sessionId;
-		if (sessionId !== undefined && ctx.sessionApprovals.get(sessionId)?.has(`${request.tool}:${request.effect}`) === true) {
-			push("approval-resolved", { id, decision: "allow", scope: "session", auto: true });
-			return "allow";
-		}
-		try {
-			return await new Promise<ApprovalDecision>((settle) => {
-				record.approvals.set(id, { settle, tool: request.tool, effect: request.effect });
-			});
-		} finally {
-			record.approvals.delete(id);
-		}
-	};
+	const approve = approvalWaiter(ctx, record, push);
 	const ask = async (request: AskRequest): Promise<string | undefined> => {
 		const id = randomUUID();
 		push("ask", {
@@ -250,6 +266,227 @@ async function execute(ctx: ApiContext, record: RunRecord, input: StartInput): P
 		});
 		push("result", result);
 		ctx.registry.finish(record, "done", { sessionId: result.sessionId });
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		push("error", { message });
+		ctx.registry.finish(record, record.controller.signal.aborted ? "cancelled" : "error", { error: message });
+	} finally {
+		ctx.registry.settle(record);
+	}
+}
+
+/**
+ * Emits an approval frame and waits for the person at the client to answer it through the approval
+ * route. A run that is cancelled, or a server that closes, resolves the waiting approval to deny.
+ */
+function approvalWaiter(
+	ctx: ApiContext,
+	record: RunRecord,
+	push: (event: string, data: unknown) => void,
+): (request: ApprovalRequest) => Promise<ApprovalDecision> {
+	return async (request) => {
+		const id = randomUUID();
+		push("approval", { id, tool: request.tool, effect: request.effect, mode: request.mode, params: request.params });
+		const sessionId = record.sessionId;
+		if (sessionId !== undefined && ctx.sessionApprovals.get(sessionId)?.has(`${request.tool}:${request.effect}`) === true) {
+			push("approval-resolved", { id, decision: "allow", scope: "session", auto: true });
+			return "allow";
+		}
+		if (record.controller.signal.aborted) {
+			push("approval-resolved", { id, decision: "deny", scope: "once" });
+			return "deny";
+		}
+		try {
+			return await new Promise<ApprovalDecision>((settle) => {
+				const onAbort = (): void => {
+					if (!record.approvals.delete(id)) return;
+					push("approval-resolved", { id, decision: "deny", scope: "once" });
+					settle("deny");
+				};
+				record.controller.signal.addEventListener("abort", onAbort, { once: true });
+				record.approvals.set(id, {
+					tool: request.tool,
+					effect: request.effect,
+					settle: (decision) => {
+						record.controller.signal.removeEventListener("abort", onAbort);
+						settle(decision);
+					},
+				});
+			});
+		} finally {
+			record.approvals.delete(id);
+		}
+	};
+}
+
+interface OutsideStart {
+	prompt: string;
+	name: string;
+	agent: OutsideAgentConfig;
+	mode: PermissionMode;
+}
+
+/**
+ * The conversation a handoff carries: the named session's transcript flattened to role and text,
+ * with each tool call shortened to `[tool: <name>]`. `target` is a session id in the workspace's
+ * session directory or a path to a session file; `entryId` picks another branch than the leaf.
+ */
+async function handoffContext(ctx: ApiContext, target: string, entryId: string | undefined): Promise<HandoffMessage[]> {
+	let file: string;
+	try {
+		file = await resolveSessionFile(ctx.sessionDir, target);
+	} catch {
+		throw new HttpError(404, `no session "${target}" to hand off from`);
+	}
+	let exported: ExportedSession;
+	try {
+		exported = await loadExport(file, { ...(entryId === undefined ? {} : { entryId }), events: false });
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		// An entry that is not on the session's branch is the caller's mistake; anything else is a session we cannot read.
+		if (error instanceof SessionError && entryId !== undefined && message.startsWith(`entry ${entryId} `)) {
+			throw new HttpError(400, message);
+		}
+		throw new HttpError(404, `could not read session "${target}": ${message}`);
+	}
+	return transcriptToHandoff(exported.transcript);
+}
+
+/** Tool statuses an outside agent reports once a call is over. */
+const TOOL_ENDED = new Set(["completed", "failed", "cancelled"]);
+
+/**
+ * Starts a run that drives one configured outside agent over ACP. It looks the agent up in the
+ * project's configuration and runs it in the registry like any other run, so the same frames,
+ * approvals, cancellation and session list work for it.
+ */
+async function startOutside(
+	ctx: ApiContext,
+	res: ServerResponse,
+	input: { prompt: string; name: string; permissionMode?: PermissionMode },
+): Promise<void> {
+	const { config } = await loadConfig(ctx.cwd, ctx.home === undefined ? {} : { homeDir: ctx.home });
+	const configured = config.agents ?? {};
+	const agent = configured[input.name];
+	if (agent === undefined) {
+		const names = Object.keys(configured);
+		throw new HttpError(
+			400,
+			names.length === 0
+				? `agent "${input.name}" is not configured; no outside agents are configured in .anvil/config.json`
+				: `agent "${input.name}" is not configured; configured agents: ${names.join(", ")}`,
+		);
+	}
+	// The request beats the server's mode; without either, the project's own mode is the ceiling.
+	const mode = input.permissionMode ?? ctx.run.permissionMode ?? config.permission ?? "approval-required";
+	const record = ctx.registry.create({
+		prompt: input.prompt,
+		permissionMode: mode,
+	});
+	void executeOutside(ctx, record, { prompt: input.prompt, name: input.name, agent, mode });
+	json(res, 201, { runId: record.id });
+}
+
+async function executeOutside(ctx: ApiContext, record: RunRecord, input: OutsideStart): Promise<void> {
+	const push = (event: string, data: unknown): void => {
+		ctx.registry.push(record, event, data);
+	};
+	const approve = approvalWaiter(ctx, record, push);
+	const openTools = new Map<string, { title: string; startedAt: number }>();
+	const endTool = (call: OutsideToolCall): void => {
+		const open = openTools.get(call.id);
+		if (open === undefined) return;
+		openTools.delete(call.id);
+		push("tool", {
+			phase: "end",
+			toolCallId: call.id,
+			toolName: call.title,
+			result: call.status,
+			isError: call.status === "failed",
+			durationMs: Date.now() - open.startedAt,
+		});
+	};
+	// A run that starts with a prompt shows it in the client, like a run of Anvil's own agent does.
+	push("domain", { type: "run.started", prompt: input.prompt, timestamp: Date.now() });
+	try {
+		const outside = await recordOutsideRun({
+			dir: ctx.sessionDir,
+			cwd: ctx.cwd,
+			name: input.name,
+			prompt: input.prompt,
+			mode: input.mode,
+			events: true,
+			run: (callbacks) =>
+				promptOutsideAgent({
+					agent: input.agent,
+					cwd: ctx.cwd,
+					prompt: input.prompt,
+					mode: input.mode,
+					approve,
+					...(ctx.run.rules === undefined ? {} : { rules: ctx.run.rules }),
+					signal: record.controller.signal,
+					onTextDelta: (delta) => push("text", { delta }),
+					logger: (message) => ctx.logger?.(`agent ${input.name}: ${message}`),
+					onToolCall: (call) => {
+						callbacks.onToolCall(call);
+						openTools.set(call.id, { title: call.title, startedAt: Date.now() });
+						push("tool", { phase: "start", toolCallId: call.id, toolName: call.title });
+						// Some agents report a call that is already over in one notification.
+						if (TOOL_ENDED.has(call.status)) {
+							endTool(call);
+							callbacks.onToolCallUpdate(call);
+						}
+					},
+					onToolCallUpdate: (call) => {
+						callbacks.onToolCallUpdate(call);
+						if (TOOL_ENDED.has(call.status)) endTool(call);
+					},
+					onPermission: (permission) => {
+						callbacks.onPermission(permission);
+						if (permission.decision !== "deny") return;
+						push("domain", {
+							type: "policy.denied",
+							tool: permission.title,
+							effect: permission.effect,
+							mode: input.mode,
+							reason: "the run that delegated refused it",
+							timestamp: Date.now(),
+							...(permission.rule === undefined ? {} : { rule: permission.rule }),
+						});
+					},
+					// The record checkpoints a file the agent is about to write, so undo can put it back.
+					beforeWrite: callbacks.beforeWrite,
+				}),
+		});
+		// A call the agent never closed did not finish: the client sees it ended rather than spinning.
+		for (const [id, open] of openTools) {
+			push("tool", {
+				phase: "end",
+				toolCallId: id,
+				toolName: open.title,
+				result: { status: "abandoned" },
+				isError: true,
+				durationMs: Date.now() - open.startedAt,
+			});
+		}
+		openTools.clear();
+		const { result, sessionId } = outside;
+		const cancelled = record.controller.signal.aborted || result.stopReason === "cancelled";
+		push("domain", {
+			type: "run.finished",
+			stopReason: result.stopReason,
+			timestamp: Date.now(),
+			...(result.error === undefined ? {} : { error: result.error }),
+		});
+		push("result", {
+			stopReason: result.stopReason,
+			text: result.text,
+			...(result.error === undefined ? {} : { error: result.error }),
+		});
+		ctx.registry.finish(record, cancelled ? "cancelled" : result.error !== undefined ? "error" : "done", {
+			sessionId,
+			...(result.error === undefined ? {} : { error: result.error }),
+		});
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		push("error", { message });

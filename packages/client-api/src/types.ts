@@ -12,6 +12,75 @@ export interface ServerState {
 	permissionMode: string;
 	permissionModes: string[];
 	sessions: SessionSummary[];
+	/** The project the workspace belongs to, when the server keeps a project registry. */
+	project?: ProjectView;
+	/** True when the UI runs in demo mode with a built-in mock model. */
+	demo?: boolean;
+}
+
+/** One project the UI knows: a directory with a name, when it was last opened, and whether it is active. */
+export interface ProjectView {
+	id: string;
+	name: string;
+	path: string;
+	lastOpenedAt: number;
+	isCurrent: boolean;
+}
+
+/** What `GET /api/projects` answers: the active project and every project the UI remembers. */
+export interface ProjectsView {
+	current: ProjectView;
+	projects: ProjectView[];
+}
+
+/** Where a locally discovered provider came from. */
+export type ProviderSource = "cc-switch" | "claude-code" | "codex" | "gemini" | "opencode" | "env";
+
+/**
+ * One provider discovery found on this machine, as onboarding shows it. `hasKey` says a key exists;
+ * the key and the name of its variable are never sent.
+ */
+export interface DiscoveredProviderView {
+	id: string;
+	label: string;
+	source: ProviderSource;
+	protocol: string;
+	baseUrl: string;
+	models: string[];
+	defaultModel?: string;
+	isCurrent?: boolean;
+	hasKey: boolean;
+}
+
+/** One outside agent Anvil knows, and whether its command is installed and the project configured it. */
+export interface AgentChoiceView {
+	name: string;
+	title: string;
+	installed: boolean;
+	configured: boolean;
+}
+
+/** What `GET /api/onboarding` answers: what is configured, what was found, and what still needs setup. */
+export interface OnboardingView {
+	needsSetup: boolean;
+	gateway: { url?: string; running: boolean; auto: boolean };
+	providers: DiscoveredProviderView[];
+	agents: AgentChoiceView[];
+	project: ProjectView;
+}
+
+/** What `POST /api/onboarding/apply` takes: the providers to pool, agents to add, and the model to use. */
+export interface ApplyOnboardingInput {
+	providerIds: string[];
+	agents?: string[];
+	model?: string;
+}
+
+/** What `POST /api/onboarding/apply` answers: the onboarding view after the change, and the model chosen. */
+export interface ApplyOnboardingResult {
+	ok: true;
+	onboarding: OnboardingView;
+	model: string;
 }
 
 /** One run the server keeps: what it was asked, how it stands and which frames it still holds. */
@@ -51,8 +120,34 @@ export interface StartRun {
 	fork?: string;
 	forkEntry?: string;
 	model?: string;
+	/**
+	 * Name of an outside agent configured in the workspace's `.anvil/config.json` under `agents`.
+	 * When set, the run drives that agent over ACP instead of Anvil's own agent; `resume`, `fork`
+	 * and `model` do not apply to it.
+	 */
+	agent?: string;
 	permissionMode?: string;
 	images?: ImageInput[];
+}
+
+/** One outside agent a workspace configured, as `GET /api/agents` lists it. */
+export interface OutsideAgentChoice {
+	name: string;
+	description?: string;
+	/** Human-readable name of the agent, when the server lists the presets it knows. */
+	title?: string;
+	/** True when the project's `.anvil/config.json` configures this agent. */
+	configured?: boolean;
+	/** True when the agent is installed and can be started. */
+	installed?: boolean;
+	/** True when the agent's own CLI is installed. */
+	cliInstalled?: boolean;
+	/** How to install the agent, in the agent's own words. */
+	install?: string;
+	/** The same install as a command to run. */
+	installCommand?: { command: string; args: string[] };
+	/** How to sign in to the agent, in the agent's own words. */
+	signIn?: string;
 }
 
 /** A tool call the run asks to have approved. */
@@ -284,4 +379,234 @@ export interface Schedule {
 /** The `{ ok: true }` a request that changes nothing answers with. */
 export interface Ack {
 	ok?: boolean;
+}
+
+/** What an account may spend in one window, as the config view names the window. */
+export interface GatewayQuotaView {
+	window?: string;
+	windowSeconds?: number;
+	maxTokens?: number;
+	maxRequests?: number;
+}
+
+/**
+ * One upstream account as the gateway console shows it: what it serves and how it is
+ * authenticated, never a key. `hasKey` and `hasInlineKey` say whether a key exists, not what it is.
+ */
+export interface GatewayAccountView {
+	id: string;
+	provider: string;
+	protocol: string;
+	baseUrl: string;
+	models: string[];
+	aliases?: Record<string, string>;
+	apiKeyEnv?: string;
+	/** Whether `apiKeyEnv` names a variable that is set in the environment the server runs in. */
+	hasKey: boolean;
+	/** Whether the file carries an inline `apiKey`; the value itself is never sent. */
+	hasInlineKey: boolean;
+	auth?: "x-api-key" | "bearer" | "x-goog-api-key";
+	headers?: Record<string, string>;
+	weight?: number;
+	maxConcurrent?: number;
+	quota?: GatewayQuotaView;
+	tokenCommand?: { command: string; args: string[] };
+	login?: { deviceUrl: string; tokenUrl: string; clientId: string; scope?: string };
+}
+
+/** What a provider needs to start an account: where it answers, in which protocol, and the key variable it reads. */
+export interface ProviderPresetView {
+	id: string;
+	protocol: string;
+	baseUrl: string;
+	apiKeyEnv: string;
+	auth?: string;
+	headers?: Record<string, string>;
+}
+
+/** One step of a routing group's failover chain: an account and the model it sends upstream. */
+export interface GatewayGroupTarget {
+	account: string;
+	model: string;
+}
+
+/** A routing group as the console shows it: a name clients ask for as `group/<name>` and its ordered targets. */
+export interface GatewayGroupView {
+	name: string;
+	targets: GatewayGroupTarget[];
+}
+
+/** The gateway config file as `GET /api/gateway/config` shows it. */
+export interface GatewayConfigView {
+	/** Absolute path of `.anvil/gateway.json`. */
+	file: string;
+	exists: boolean;
+	gatewayUrl?: string;
+	running: boolean;
+	route: string;
+	cooldownSeconds: number;
+	accounts: GatewayAccountView[];
+	/** Ordered failover chains a client asks for as `group/<name>`. */
+	groups: GatewayGroupView[];
+	presets: ProviderPresetView[];
+}
+
+/**
+ * One account as a save sends it: the view's fields plus an inline key when one is being set.
+ * `hasKey` and `hasInlineKey` are ignored on save, and an empty or missing `apiKey` keeps the
+ * environment key or the inline key the file already had.
+ */
+export interface GatewayAccountInput extends Omit<GatewayAccountView, "hasKey" | "hasInlineKey"> {
+	hasKey?: boolean;
+	hasInlineKey?: boolean;
+	apiKey?: string;
+}
+
+/**
+ * What `PUT /api/gateway/config` takes. Omitted `route`, `cooldownSeconds` and `groups` keep the
+ * file's values; an empty `groups` array removes every group.
+ */
+export interface GatewayConfigInput {
+	route?: string;
+	cooldownSeconds?: number;
+	accounts: GatewayAccountInput[];
+	groups?: GatewayGroupView[];
+}
+
+/** What a save answers: the config as it now stands, and whether the running gateway picked it up. */
+export interface GatewayConfigSaveResult {
+	config: GatewayConfigView;
+	applied: boolean;
+}
+
+/** One agent that can be pointed at the gateway, and whether its configuration files already point there. */
+export interface AgentRouteView {
+	name: string;
+	title: string;
+	files: string[];
+	routed: boolean;
+}
+
+/** What `GET /api/gateway/agents` shows: the models the gateway serves and each routable agent's state. */
+export interface GatewayAgentsView {
+	gatewayUrl?: string;
+	running: boolean;
+	models: string[];
+	agents: AgentRouteView[];
+}
+
+/** What routing an agent wrote, in the agent's own words. */
+export interface AgentRouteResult {
+	files: { file: string; backup?: string; created: boolean }[];
+	settings: string[];
+	notes: string[];
+}
+
+/** What restoring an agent put back and what it removed. */
+export interface AgentRestoreResult {
+	restored: { file: string; backup: string }[];
+	removed: string[];
+}
+
+/** What `POST /api/gateway/agents/:name/route` answers. */
+export interface RouteAgentResult {
+	result: AgentRouteResult;
+	agents: AgentRouteView[];
+}
+
+/** What `POST /api/gateway/agents/:name/restore` answers. */
+export interface RestoreAgentResult {
+	result: AgentRestoreResult;
+	agents: AgentRouteView[];
+}
+
+/** What `POST /api/gateway/reload` answers: whether the gateway picked up its config, and why not. */
+export interface GatewayReloadResult {
+	applied: boolean;
+	message?: string;
+}
+
+/** What the gateway has spent, in totals or for one account and model. */
+export interface GatewayUsageTotals {
+	attempts: number;
+	requests: number;
+	failures: number;
+	inputTokens: number;
+	outputTokens: number;
+	cacheReadTokens: number;
+	cacheWriteTokens: number;
+	totalTokens: number;
+}
+
+/** One account and model's spend. */
+export interface GatewayUsageEntry extends GatewayUsageTotals {
+	accountId: string;
+	provider: string;
+	protocol: string;
+	model: string;
+	lastUsedAt?: number;
+}
+
+/** What `GET /api/gateway/usage` answers. */
+export interface GatewayUsageView {
+	since: number;
+	totals: GatewayUsageTotals;
+	entries: GatewayUsageEntry[];
+}
+
+/** One account of the routing pool, as `GET /api/gateway/pool` shows it. */
+export interface GatewayPoolAccountView {
+	id: string;
+	provider: string;
+	weight: number;
+	maxConcurrent?: number;
+	inFlight: number;
+	/** Epoch milliseconds until which the account is benched; `0` when it is not. */
+	coolingUntil: number;
+	lastStatus?: number;
+}
+
+/** What may be said about one account's key: never the key itself. */
+export interface GatewayTokenView {
+	id: string;
+	refreshes: number;
+	refreshedAt?: number;
+	lastError?: string;
+	signedIn?: boolean;
+	expiresAt?: number;
+}
+
+/** What one account has spent in the quota window it is in right now. */
+export interface GatewayQuotaStateView {
+	accountId: string;
+	windowMs: number;
+	resetsAt: number;
+	tokens: number;
+	requests: number;
+	maxTokens?: number;
+	maxRequests?: number;
+	spent: boolean;
+}
+
+/** What `GET /api/gateway/pool` answers. */
+export interface GatewayPoolView {
+	strategy: string;
+	cooldownMs: number;
+	accounts: GatewayPoolAccountView[];
+	tokens: GatewayTokenView[];
+	quotas: GatewayQuotaStateView[];
+	/** The routing groups the gateway serves, each with its targets in the order they are tried. */
+	groups: GatewayGroupView[];
+}
+
+/** What one account's key refresh did. */
+export interface GatewayTokenRefresh {
+	id: string;
+	ok: boolean;
+	error?: string;
+}
+
+/** What `POST /api/gateway/pool/refresh` answers. */
+export interface GatewayPoolRefreshResult {
+	refreshed: GatewayTokenRefresh[];
 }

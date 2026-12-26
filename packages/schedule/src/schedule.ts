@@ -95,7 +95,7 @@ function entryOf(value: unknown, file: string, index: number): ScheduleEntry {
 	const permission = record.permission;
 	if (permission !== undefined && (typeof permission !== "string" || !isPermissionMode(permission))) {
 		throw new ScheduleError(
-			`${file}: entry "${id}" has an unknown permission "${String(permission)}"; known modes: read-only, approval-required, auto-edit, full-access`,
+			`${file}: entry "${id}" has an unknown permission "${String(permission)}"; known modes: read-only, plan, approval-required, auto-edit, full-access`,
 		);
 	}
 	const enabled = record.enabled;

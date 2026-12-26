@@ -321,6 +321,80 @@ function requireAgent(name: string): RoutableAgent {
 	return agent;
 }
 
+/** Where an installed agent stands: the files a route would write, and whether they already point at Anvil. */
+export interface AgentRouteStatus {
+	name: string;
+	title: string;
+	/** The agent's own configuration files, absolute. */
+	files: string[];
+	/** Whether any of those files carries the marker a route writes for this agent. */
+	routed: boolean;
+}
+
+/**
+ * Whether a file carries the marker a route writes for this agent. Each agent gets its own check, so
+ * an unrelated mention of "anvil" in someone's settings does not read as routed.
+ */
+function holdsAnvilMarker(name: string, text: string): boolean {
+	switch (name) {
+		case "claude": {
+			try {
+				const parsed: unknown = JSON.parse(text);
+				const env = isRecord(parsed) && isRecord(parsed.env) ? parsed.env : undefined;
+				return env?.ANTHROPIC_AUTH_TOKEN === "anvil";
+			} catch {
+				return /"ANTHROPIC_AUTH_TOKEN"\s*:\s*"anvil"/.test(text);
+			}
+		}
+		case "codex":
+			return text.split(/\r?\n/).some(isAnvilProviderHeader);
+		case "gemini":
+			// The settings file only names the auth type; the .env is where the route leaves its marker.
+			return text.split(/\r?\n/).some((line) => /^\s*(?:export\s+)?GEMINI_API_KEY\s*=\s*"?anvil"?\s*$/.test(line));
+		case "opencode": {
+			try {
+				const parsed: unknown = JSON.parse(text);
+				return isRecord(parsed) && isRecord(parsed.provider) && isRecord(parsed.provider.anvil);
+			} catch {
+				return /"anvil"\s*:/.test(text);
+			}
+		}
+		default:
+			return false;
+	}
+}
+
+/**
+ * Whether an installed agent is currently routed through Anvil, read from the files a route writes.
+ * A file that is missing, unreadable or unparseable counts as not routed: this never throws for it.
+ * When `url` is given, the file must also name that gateway, so a route left pointing at an old
+ * gateway does not count.
+ */
+export async function agentRouteStatus(
+	name: string,
+	options: { home?: string; url?: string } = {},
+): Promise<AgentRouteStatus> {
+	const agent = requireAgent(name);
+	const home = options.home ?? homedir();
+	const files = agent.files(home);
+	const wanted = options.url?.replace(/\/+$/, "");
+	let routed = false;
+	for (const file of files) {
+		let text: string;
+		try {
+			text = await readFile(file, "utf8");
+		} catch {
+			continue;
+		}
+		if (wanted !== undefined && wanted.length > 0 && !text.includes(wanted)) continue;
+		if (holdsAnvilMarker(agent.name, text)) {
+			routed = true;
+			break;
+		}
+	}
+	return { name: agent.name, title: agent.title, files, routed };
+}
+
 /** Write the agent's own configuration so its requests reach the gateway, keeping what was there. */
 export async function routeAgent(name: string, options: RouteOptions): Promise<RouteResult> {
 	const agent = requireAgent(name);

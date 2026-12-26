@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/protocol",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "Shared domain types for Anvil with no dependencies: the session tree, the domain event envelope and the routing decisions of the model gateway.",

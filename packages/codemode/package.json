@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/codemode",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "A code tool for an agent run: one tool call runs a small JavaScript program against the run's own tools, so a multi-step job costs one model turn.",

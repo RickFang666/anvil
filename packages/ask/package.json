@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/ask",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "The ask_user tool: a run stops to ask one question, and the answer comes back as the tool result of the same turn.",

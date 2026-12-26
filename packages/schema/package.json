@@ -1,6 +1,6 @@
 {
 	"name": "@anvil-agent/schema",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "JSON Schema validation without eval: builders that return plain schemas typed with the values they accept, and a compiler that turns a schema into a fast validator whose errors say what failed and where.",

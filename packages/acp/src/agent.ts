@@ -15,7 +15,7 @@ import {
 	type ApprovalRequest,
 	type Approver,
 	isPermissionMode,
-	PERMISSION_MODES,
+	modeRank,
 	type PermissionMode,
 } from "@anvil-agent/policy";
 import { runPrompt, type RunOptions, type RunResult } from "@anvil-agent/server";
@@ -183,7 +183,7 @@ export function createAcpAgent(options: AcpAgentOptions): AcpHandlers {
 
 	const assertWithinCeiling = (mode: PermissionMode): void => {
 		const ceiling = run.permissionCeiling;
-		if (ceiling !== undefined && PERMISSION_MODES.indexOf(mode) > PERMISSION_MODES.indexOf(ceiling)) {
+		if (ceiling !== undefined && modeRank(mode) > modeRank(ceiling)) {
 			throw new AcpError(INVALID_PARAMS, `permission mode "${mode}" is above the ceiling "${ceiling}"`);
 		}
 	};

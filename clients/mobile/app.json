@@ -1,0 +1,28 @@
+{
+	"expo": {
+		"name": "Anvil",
+		"slug": "anvil",
+		"version": "0.1.1",
+		"scheme": "anvil",
+		"orientation": "portrait",
+		"userInterfaceStyle": "dark",
+		"backgroundColor": "#09090b",
+		"ios": {
+			"supportsTablet": true,
+			"bundleIdentifier": "dev.anvil.mobile",
+			"infoPlist": {
+				"NSAppTransportSecurity": {
+					"NSAllowsLocalNetworking": true,
+					"NSAllowsArbitraryLoads": true
+				}
+			}
+		},
+		"android": {
+			"package": "dev.anvil.mobile",
+			"usesCleartextTraffic": true
+		},
+		"web": {
+			"bundler": "metro"
+		}
+	}
+}

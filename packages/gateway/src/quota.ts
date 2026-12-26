@@ -65,6 +65,17 @@ export class QuotaLedger {
 		}
 	}
 
+	/**
+	 * Point the ledger at a new set of accounts, as a reload does: every account's quota is taken
+	 * from the list, and what each account id has spent stays as it was.
+	 */
+	setAccounts(accounts: readonly GatewayAccount[]): void {
+		this.#quotas.clear();
+		for (const account of accounts) {
+			if (account.quota !== undefined) this.#quotas.set(account.id, account.quota);
+		}
+	}
+
 	/** Count one attempt: a response the gateway forwarded, and the tokens it reported. */
 	apply(record: UsageRecord): void {
 		const quota = this.#quotas.get(record.accountId);

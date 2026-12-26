@@ -12,12 +12,13 @@ import {
 	probeOutsideAgent,
 	signInToOutsideAgent,
 } from "@anvil-agent/acp-client";
-import { type AnvilConfig, commandsDir, fetchPriceSource, formatChecks, hasFailure, initProject, loadCommands, loadConfig, PRICE_SOURCE_URL, priceTableFile, readPriceTable, renderCommand, restoreAgent, routeAgent, ROUTABLE_AGENTS, routableAgent, runDoctor, setOutsideAgent, writePriceTable, type PriceTable, type PromptCommand } from "@anvil-agent/config";
+import { type AnvilConfig, commandsDir, discoveredSources, fetchPriceSource, formatChecks, hasFailure, initProject, loadCommands, loadConfig, PRICE_SOURCE_URL, priceTableFile, readPriceTable, renderCommand, restoreAgent, routeAgent, ROUTABLE_AGENTS, routableAgent, runDoctor, setOutsideAgent, writePriceTable, type PriceTable, type PromptCommand } from "@anvil-agent/config";
 import { diffCheckpoints, type CheckpointStore, checkpointDir, createCheckpointStore } from "@anvil-agent/checkpoints";
 import {
 	defaultAccounts,
 	isRouteStrategy,
 	loadAccounts,
+	loadGatewayFile,
 	quotaWindowName,
 	ROUTE_STRATEGIES,
 	saveLoginRecord,
@@ -51,18 +52,22 @@ import {
 import { runPrompt, type RunBudget, type RunModelCost, type RunOptions, type RunResult } from "@anvil-agent/server";
 import { loadSubagents, subagentsDir } from "@anvil-agent/subagents";
 import { startUi } from "@anvil-agent/ui";
+import { runOutsideAgent } from "../src/agents-run.ts";
+import { runShip } from "../src/ship.ts";
 import { CHAT_COMMANDS, chat } from "../src/chat.ts";
 import { runDemo } from "../src/demo.ts";
+import { discoverCommand } from "../src/discover.ts";
+import { auditCommand, policyCommand } from "../src/audit.ts";
 import { eventFileFor, importSession, listDelegations, listSessions, loadExport, parseImport, readEvents, renderJson, renderMarkdown, resolveSessionFile, searchSessions, transcriptUsage, watchDelegations, createSessionTools, type DelegationRecord, type TranscriptUsage } from "@anvil-agent/session";
 import { createWorkspace, createWorkspaceTools, readImageFile } from "@anvil-agent/tools";
 import { renderTodos, todoSummary, todosFromMessages } from "@anvil-agent/todo";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 const USAGE = `anvil - agent kernel with a protocol-translating model gateway
 
 Usage:
-  anvil demo
+  anvil demo [--ui [--port 8788] [--open]]
   anvil gateway [--port 8787] [--host 127.0.0.1] [--upstream http://127.0.0.1:8799]
               [--cwd <dir>] [--accounts <file>] [--usage-file <file>] [--no-usage-file]
               [--tokens-file <file>] [--no-tokens-file]
@@ -79,8 +84,8 @@ Usage:
               [--no-lsp-follow] [--no-checkpoints] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
-              [--permission read-only|approval-required|auto-edit|full-access]
-              [--permission-ceiling read-only|approval-required|auto-edit|full-access]
+              [--permission read-only|plan|approval-required|auto-edit|full-access]
+              [--permission-ceiling read-only|plan|approval-required|auto-edit|full-access]
               [--sandbox off|auto|required]
               [--thinking enabled|disabled] [--thinking-budget <tokens>] [--safe-prompt true|false]
               [--random-seed <n>] [--parallel-tool-calls true|false] [--cached-content <name>]
@@ -102,8 +107,8 @@ Usage:
               [--no-delegate] [--no-mcp] [--no-lsp] [--no-lsp-follow] [--budget-tokens <tokens>] [--budget-cost <usd>]
               [--max-retries <n>] [--no-retry] [--no-hooks] [--no-web] [--image <file>]
               [--cost-input <usd-per-million>] [--cost-output <usd-per-million>]
-              [--permission read-only|approval-required|auto-edit|full-access]
-              [--permission-ceiling read-only|approval-required|auto-edit|full-access]
+              [--permission read-only|plan|approval-required|auto-edit|full-access]
+              [--permission-ceiling read-only|plan|approval-required|auto-edit|full-access]
               [--sandbox off|auto|required]
               [--thinking enabled|disabled] [--thinking-budget <tokens>] [--safe-prompt true|false]
               [--random-seed <n>] [--parallel-tool-calls true|false] [--cached-content <name>]
@@ -120,18 +125,21 @@ Usage:
   anvil import <file> [--cwd <dir>] [--session-dir <dir>] [--no-events] [--json]
   anvil checkpoints [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--json]
   anvil diff [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--json]
+  anvil ship [<session>] [--cwd <dir>] [--worktree <dir>] [--message <text>] [--title <text>] [--body <text>]
+              [--base <branch>] [--no-push] [--dry-run] [--session-dir <dir>]
   anvil undo [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--id <n>]
-  anvil ui [--cwd <dir>] [--port 8788] [--host 127.0.0.1] [--token <token>] [--assets <dir>] [--gateway http://127.0.0.1:8787]
-          [--provider <id>] [--model mock-anthropic] [--permission read-only|approval-required|auto-edit|full-access]
-  anvil mcp [--cwd <dir>] [--session-dir <dir>] [--permission read-only|approval-required|auto-edit|full-access]
+  anvil ui [--cwd <dir>] [--port 8788] [--host 127.0.0.1] [--token <token>] [--pair] [--assets <dir>] [--gateway http://127.0.0.1:8787]
+          [--provider <id>] [--model mock-anthropic] [--permission read-only|plan|approval-required|auto-edit|full-access]
+  anvil mcp [--cwd <dir>] [--session-dir <dir>] [--permission read-only|plan|approval-required|auto-edit|full-access]
           [--no-sessions] [--no-commands]
   anvil acp [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--provider <id>] [--model mock-anthropic]
           [--protocol anthropic-messages|openai-chat-completions|openai-responses|gemini-generate-content|bedrock-converse|cohere-chat|mistral-chat] [--session-dir <dir>]
-          [--permission read-only|approval-required|auto-edit|full-access]
-          [--permission-ceiling read-only|approval-required|auto-edit|full-access]
+          [--permission read-only|plan|approval-required|auto-edit|full-access]
+          [--permission-ceiling read-only|plan|approval-required|auto-edit|full-access]
   anvil providers
   anvil prices [--cwd <dir>] [--sync] [--source <url>] [--provider <id[,id]>] [--json]
   anvil agents [--cwd <dir>] [--json]
+  anvil agents run <name> --prompt "<text>" [--cwd <dir>] [--permission <mode>] [--session-dir <dir>] [--no-events]
   anvil agents add <preset> [--as <name>] [--cwd <dir>]
   anvil agents install <preset>
   anvil agents login <preset>
@@ -139,8 +147,13 @@ Usage:
   anvil lsp [--cwd <dir>] [--json]
   anvil route <claude|codex|gemini|opencode> [--gateway http://127.0.0.1:8787] [--model <id>] [--home <dir>] [--restore]
   anvil config [--cwd <dir>] [--json]
-  anvil init [--cwd <dir>]
-  anvil doctor [--cwd <dir>] [--json]
+  anvil discover [--json] [--home <dir>] [--import] [--id <id>] [--cwd <dir>]
+  anvil init [--cwd <dir>] [--home <dir>] [--discover] [--no-discover]
+  anvil doctor [--cwd <dir>] [--gateway http://127.0.0.1:8787] [--json]
+  anvil audit [--cwd <dir>] [--session <id|file>] [--since <iso|Nd|Nh>] [--session-dir <dir>] [--json] [--fail-on-deny]
+  anvil policy templates [--json]
+  anvil policy init --template <id> [--template <id>...] [--cwd <dir>] [--replace] [--json]
+  anvil policy test --tool <name> [--path <path>] [--command <cmd>] [--mode <mode>] [--cwd <dir>] [--home <dir>] [--json] [--fail-on-deny]
 
 Global flags:
   --debug    print the stack as well when a command refuses to run (or set ANVIL_DEBUG=1)
@@ -265,17 +278,21 @@ function modelCostFlags(flags: Record<string, string>): RunModelCost | undefined
 async function gateway(flags: Record<string, string>): Promise<void> {
 	const port = Number(flags.port ?? "8787");
 	if (!Number.isInteger(port) || port < 0) throw new Error(`invalid --port ${flags.port}`);
-	const route = flags.route;
-	if (route !== undefined && !isRouteStrategy(route)) {
-		throw new Error(`invalid --route ${route}; expected ${ROUTE_STRATEGIES.join(", ")}`);
+	const routeFlag = flags.route;
+	if (routeFlag !== undefined && !isRouteStrategy(routeFlag)) {
+		throw new Error(`invalid --route ${routeFlag}; expected ${ROUTE_STRATEGIES.join(", ")}`);
 	}
-	const cooldown = flags.cooldown;
-	if (cooldown !== undefined && !/^\d+(\.\d+)?$/.test(cooldown)) throw new Error(`invalid --cooldown ${cooldown}`);
+	const cooldownFlag = flags.cooldown;
+	if (cooldownFlag !== undefined && !/^\d+(\.\d+)?$/.test(cooldownFlag)) throw new Error(`invalid --cooldown ${cooldownFlag}`);
 	const cwd = resolve(flags.cwd ?? process.cwd());
 	const upstream = flags.upstream ?? "http://127.0.0.1:8799";
 	const accountsPath = flags.accounts === undefined ? join(cwd, ".anvil", "gateway.json") : resolve(flags.accounts);
-	const accounts =
-		flags.accounts !== undefined || existsSync(accountsPath) ? await loadAccounts(accountsPath) : defaultAccounts(upstream);
+	// The accounts file may also carry the pool's route and cooldown; a flag still wins over the file.
+	const fromFile = flags.accounts !== undefined || existsSync(accountsPath);
+	const file = fromFile ? await loadGatewayFile(accountsPath) : undefined;
+	const accounts = file?.accounts ?? defaultAccounts(upstream);
+	const route = routeFlag ?? file?.route;
+	const cooldown = cooldownFlag ?? (file?.cooldownSeconds === undefined ? undefined : String(file.cooldownSeconds));
 	const usageFile =
 		flags["no-usage-file"] === "true"
 			? undefined
@@ -296,15 +313,32 @@ async function gateway(flags: Record<string, string>): Promise<void> {
 		...(tokensFile === undefined ? {} : { tokensFile }),
 		...(route === undefined ? {} : { strategy: route }),
 		...(cooldown === undefined ? {} : { cooldownMs: Number(cooldown) * 1000 }),
+		...(file?.groups === undefined ? {} : { groups: file.groups }),
+		// A file-backed gateway re-reads its accounts on `POST /admin/reload`, so the console applies an edit live.
+		...(fromFile
+			? {
+					reload: async () => {
+						const next = await loadGatewayFile(accountsPath);
+						// A flag the gateway was started with still wins over what the file says after an edit.
+						const nextRoute = routeFlag ?? next.route ?? "order";
+						const nextCooldown = cooldownFlag !== undefined ? Number(cooldownFlag) : (next.cooldownSeconds ?? 30);
+						// `groups` is always present so removing every group from the file clears the old ones.
+						return { accounts: next.accounts, strategy: nextRoute, cooldownMs: nextCooldown * 1000, groups: next.groups ?? {} };
+					},
+				}
+			: {}),
 		logger: (message) => console.log(`[gateway] ${message}`),
 	});
 	console.log(`[gateway] listening on ${url}, upstream ${upstream}`);
 	console.log(`[gateway] accounts: ${accounts.map((account) => `${account.id} (${account.protocol})`).join(", ")}`);
 	console.log(`[gateway] pool: ${route ?? "order"}${cooldown === undefined ? "" : `, cooldown ${cooldown}s`}`);
+	if (fromFile) console.log("[gateway] reload: POST /admin/reload re-reads the accounts file");
 	const aliases = accounts.flatMap((account) =>
 		Object.entries(account.aliases ?? {}).map(([name, model]) => `${name} -> ${model} (${account.id})`),
 	);
 	if (aliases.length > 0) console.log(`[gateway] aliases: ${aliases.join(", ")}`);
+	const groupNames = Object.keys(file?.groups ?? {});
+	if (groupNames.length > 0) console.log(`[gateway] groups: ${groupNames.map((name) => `group/${name}`).join(", ")}`);
 	const minting = accounts.filter((account) => account.tokenCommand !== undefined);
 	if (minting.length > 0) console.log(`[gateway] token commands: ${minting.map((account) => account.id).join(", ")}`);
 	const signingIn = accounts.filter((account) => account.login !== undefined);
@@ -496,10 +530,29 @@ function terminalAsker(): { ask: Asker; close: () => void } | undefined {
 	return { ask, close: () => rl.close() };
 }
 
+/**
+ * A run with neither `provider` nor a reachable gateway fails on its first request with a bare
+ * `fetch failed`. Say in one line what is missing before anything starts.
+ */
+async function requireModel(options: Omit<RunOptions, "prompt">): Promise<void> {
+	if (options.provider !== undefined || options.gatewayUrl === undefined) return;
+	const url = `${options.gatewayUrl.replace(/\/+$/, "")}/health`;
+	try {
+		const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
+		if (response.ok) return;
+	} catch {
+		// Not answering is the case this message is for.
+	}
+	throw new Error(
+		`no model configured: no gateway answers at ${options.gatewayUrl}. Start one with \`anvil gateway --upstream <url>\`, set "provider" in .anvil/config.json, pass --provider, or run \`anvil demo\` for a turn with no key`,
+	);
+}
+
 async function runTurn(flags: Record<string, string>, repeated: Record<string, string[]>): Promise<RunResult | undefined> {
 	const prompt = flags.prompt;
 	if (prompt === undefined || prompt === "true") throw new Error("--prompt is required");
 	const options = await runOptionsOf(flags, repeated);
+	await requireModel(options);
 	const terminal = options.ask === false ? undefined : terminalAsker();
 	const result = await runPrompt({
 		...options,
@@ -617,6 +670,7 @@ async function startBackgroundRun(flags: Record<string, string>): Promise<void> 
 /** One session, one turn per line: the terminal in front of `runPrompt`. */
 async function chatCommand(flags: Record<string, string>, repeated: Record<string, string[]>): Promise<void> {
 	const { resume, ...options } = await runOptionsOf(flags, repeated);
+	await requireModel(options);
 	const commands = await loadCommands(resolve(flags.cwd ?? process.cwd()));
 	const rl = createInterface({
 		input: process.stdin,
@@ -1197,11 +1251,16 @@ async function ui(flags: Record<string, string>): Promise<void> {
 		port,
 		...(flags.host === undefined ? {} : { host: flags.host }),
 		...(flags.token === undefined ? {} : { token: flags.token }),
+		...(flags.pair === "true" ? { pair: true } : {}),
 		...(assets === undefined ? {} : { assets: { dir: resolve(assets) } }),
 		logger: (message) => console.log(`[ui] ${message}`),
 	});
 	console.log(`[ui] open ${server.url} in a browser`);
 	if (server.client) console.log(`[ui] the client is at ${server.url}/app/`);
+	if (server.pair !== undefined) {
+		const minutes = Math.max(1, Math.round((server.pair.expiresAt - Date.now()) / 60_000));
+		console.log(`[ui] pair: ${server.pair.code} (valid ${minutes} min) at ${server.url}/app/`);
+	}
 }
 
 const SESSIONS_URI = "anvil://sessions";
@@ -1674,6 +1733,23 @@ async function syncPrices(cwd: string, flags: Record<string, string>): Promise<v
 	}
 }
 
+/** Deliver the work a session produced: commit, push and open a pull request (or print the gh command). */
+async function shipCommand(positionals: readonly string[], flags: Record<string, string>): Promise<void> {
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	await runShip({
+		cwd,
+		...(positionals[1] === undefined ? {} : { session: positionals[1] }),
+		sessionDir: sessionDirOf(flags),
+		...(flags.worktree === undefined ? {} : { worktree: flags.worktree }),
+		...(flags.message === undefined ? {} : { message: flags.message }),
+		...(flags.title === undefined ? {} : { title: flags.title }),
+		...(flags.body === undefined ? {} : { body: flags.body }),
+		...(flags.base === undefined ? {} : { base: flags.base }),
+		...(flags["no-push"] === "true" ? { push: false } : {}),
+		...(flags["dry-run"] === "true" ? { dryRun: true } : {}),
+	});
+}
+
 /** Point an agent that is already installed at Anvil's gateway, or put its own configuration back. */
 async function routeCommand(positionals: readonly string[], flags: Record<string, string>): Promise<void> {
 	const names = ROUTABLE_AGENTS.map((agent) => agent.name).join(", ");
@@ -1740,9 +1816,20 @@ async function agentsCommand(positionals: readonly string[], flags: Record<strin
 		await checkAgents(cwd, positionals[1], flags);
 		return;
 	}
+	if (action === "run") {
+		await runOutsideAgent({
+			cwd,
+			name: positionals[1],
+			prompt: flags.prompt,
+			permission: modeFlag(flags, "permission"),
+			sessionDir: sessionDirOf(flags),
+			events: flags["no-events"] !== "true",
+		});
+		return;
+	}
 	if (action !== undefined) {
 		throw new Error(
-			`unknown agents command "${action}"; try "anvil agents install", "anvil agents login", "anvil agents add" or "anvil agents check"`,
+			`unknown agents command "${action}"; try "anvil agents run", "anvil agents install", "anvil agents login", "anvil agents add" or "anvil agents check"`,
 		);
 	}
 
@@ -1914,16 +2001,49 @@ async function configCommand(flags: Record<string, string>): Promise<void> {
 	console.log(JSON.stringify(config, null, 2));
 }
 
-/** Write the starter files of a project, keeping whatever is already there. */
+/** Write the starter files of a project, keeping whatever is already there; import local providers when discovery finds any. */
 async function initCommand(flags: Record<string, string>): Promise<void> {
-	const { created, skipped } = await initProject(resolve(flags.cwd ?? process.cwd()));
-	for (const file of created) console.log(`created ${file}`);
-	for (const file of skipped) console.log(`kept ${file}`);
+	if (flags.home === "true") throw new Error("--home needs a directory");
+	const cwd = resolve(flags.cwd ?? process.cwd());
+	const home = flags.home === undefined ? undefined : resolve(flags.home);
+	const discover = flags["no-discover"] !== "true";
+	const result = await initProject(cwd, {
+		discover,
+		...(home === undefined ? {} : { home }),
+		// --discover also switches an existing config's model to the discovered one.
+		...(flags.discover === "true" ? { adoptModel: true } : {}),
+	});
+	for (const file of result.created) console.log(`created ${file}`);
+	for (const file of result.skipped) console.log(`kept ${file}`);
+	if (!discover) return;
+	const found = result.discovered ?? [];
+	if (found.length === 0) {
+		console.log(
+			"[anvil] no local providers found in cc-switch, Claude Code, Codex, Gemini CLI, OpenCode or the environment; kept the mock-anthropic starter",
+		);
+		return;
+	}
+	const imported = result.imported ?? [];
+	if (imported.length === 0) {
+		console.log(
+			`[anvil] discovered ${found.length} provider(s) from ${discoveredSources(found)}, but none has model ids to import; kept the mock-anthropic starter`,
+		);
+		return;
+	}
+	console.log(
+		`[anvil] discovered ${found.length} provider(s) from ${discoveredSources(found)}; wrote .anvil/gateway.json${result.model === undefined ? "" : ` (model ${result.model})`}`,
+	);
+	if (result.model === undefined && flags.discover !== "true") {
+		console.log("[anvil] kept the model already named in .anvil/config.json; pass --discover to switch a mock-anthropic starter to the discovered model");
+	}
 }
 
 /** Check what this workspace needs before a run can work. */
 async function doctorCommand(flags: Record<string, string>): Promise<void> {
-	const checks = await runDoctor({ cwd: resolve(flags.cwd ?? process.cwd()) });
+	const checks = await runDoctor({
+		cwd: resolve(flags.cwd ?? process.cwd()),
+		...(flags.gateway === undefined ? {} : { gatewayUrl: flags.gateway }),
+	});
 	console.log(flags.json === "true" ? JSON.stringify(checks, null, 2) : formatChecks(checks));
 	if (hasFailure(checks)) process.exitCode = 1;
 }
@@ -1976,6 +2096,8 @@ async function main(): Promise<void> {
 		await checkpointsCommand(flags);
 	} else if (command === "diff") {
 		await diffCommand(flags);
+	} else if (command === "ship") {
+		await shipCommand(positionals, flags);
 	} else if (command === "undo") {
 		await undoCommand(flags);
 	} else if (command === "ui") {
@@ -1996,12 +2118,18 @@ async function main(): Promise<void> {
 		await routeCommand(positionals, flags);
 	} else if (command === "config") {
 		await configCommand(flags);
+	} else if (command === "discover") {
+		await discoverCommand(flags, repeated);
 	} else if (command === "init") {
 		await initCommand(flags);
 	} else if (command === "doctor") {
 		await doctorCommand(flags);
+	} else if (command === "audit") {
+		await auditCommand(positionals, flags);
+	} else if (command === "policy") {
+		await policyCommand(positionals, flags, repeated);
 	} else if (command === "demo") {
-		await runDemo();
+		await runDemo(flags);
 	} else {
 		console.error(`unknown command: ${command}\n\n${USAGE}`);
 		process.exitCode = 1;

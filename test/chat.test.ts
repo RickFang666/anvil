@@ -162,7 +162,7 @@ describe("anvil chat", () => {
 			"/usage",
 		]);
 
-		expect(output).toContain("usage: /permission read-only|approval-required|auto-edit|full-access");
+		expect(output).toContain("usage: /permission read-only|plan|approval-required|auto-edit|full-access");
 		expect(output).toContain("permission mode is now read-only");
 		expect(output).toContain("[anvil] 0 turn(s) · 0 tokens · $0.0000");
 		expect(output).toContain("denied write (write): mode_read_only");

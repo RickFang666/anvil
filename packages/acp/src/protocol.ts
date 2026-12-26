@@ -96,6 +96,7 @@ export function renderPrompt(blocks: unknown): string {
 
 const MODE_NAMES: Record<PermissionMode, string> = {
 	"read-only": "Read only",
+	plan: "Plan",
 	"approval-required": "Approval required",
 	"auto-edit": "Auto edit",
 	"full-access": "Full access",
@@ -103,6 +104,7 @@ const MODE_NAMES: Record<PermissionMode, string> = {
 
 const MODE_DESCRIPTIONS: Record<PermissionMode, string> = {
 	"read-only": "No writes, no commands",
+	plan: "Investigate and propose a plan; no writes or commands",
 	"approval-required": "Ask before every mutating tool",
 	"auto-edit": "Auto-approve file edits, ask for everything else",
 	"full-access": "No permission prompts",

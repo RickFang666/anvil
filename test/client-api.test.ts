@@ -176,6 +176,42 @@ describe("http transport", () => {
 		expect(error.body).toEqual({ error: "session s1 is already running", runningRunId: "r2" });
 	});
 
+	it("sends a PUT with a JSON body and its content type", async () => {
+		const answered = { ok: true, status: 200, statusText: "OK", text: async () => '{"applied":true}' } as unknown as Response;
+		const { asked, fetch } = fetchOf(() => answered);
+		const transport = httpTransport({ base: "http://127.0.0.1:8788", token: "secret", fetch });
+		const input = { route: "weighted", cooldownSeconds: 10, accounts: [{ id: "a", models: ["m"] }] };
+		expect(await transport.json("PUT", "/api/gateway/config", input)).toEqual({ applied: true });
+		expect(asked[0]?.url).toBe("http://127.0.0.1:8788/api/gateway/config");
+		expect(asked[0]?.init.method).toBe("PUT");
+		const headers = asked[0]?.init.headers as Record<string, string>;
+		expect(headers["content-type"]).toBe("application/json");
+		expect(headers.authorization).toBe("Bearer secret");
+		expect(asked[0]?.init.body).toBe(JSON.stringify(input));
+	});
+
+	it("sends a GET without a body or content type", async () => {
+		const { asked, fetch } = fetchOf(() => response(['{"ok":true}']));
+		const transport = httpTransport({ base: "http://127.0.0.1:8788", fetch });
+		await transport.json("GET", "/api/gateway/config", { ignored: true });
+		expect(asked[0]?.init.method).toBe("GET");
+		expect((asked[0]?.init.headers as Record<string, string>)["content-type"]).toBeUndefined();
+		expect(asked[0]?.init.body).toBeUndefined();
+	});
+
+	it("sends a DELETE without a body or content type", async () => {
+		const answered = { ok: true, status: 200, statusText: "OK", text: async () => '{"ok":true}' } as unknown as Response;
+		const { asked, fetch } = fetchOf(() => answered);
+		const transport = httpTransport({ base: "http://127.0.0.1:8788", token: "secret", fetch });
+		expect(await transport.json("DELETE", "/api/projects/p1")).toEqual({ ok: true });
+		expect(asked[0]?.url).toBe("http://127.0.0.1:8788/api/projects/p1");
+		expect(asked[0]?.init.method).toBe("DELETE");
+		const headers = asked[0]?.init.headers as Record<string, string>;
+		expect(headers["content-type"]).toBeUndefined();
+		expect(headers.authorization).toBe("Bearer secret");
+		expect(asked[0]?.init.body).toBeUndefined();
+	});
+
 	it("reads the frames of a stream from the sequence it was given", async () => {
 		const { asked, fetch } = fetchOf(() =>
 			response(['id: 4\nevent: text\ndata: {"delta":"hi"}\n\n', "id: 5\nevent: end\ndata: {}\n\n"]),
@@ -279,5 +315,133 @@ describe("control client", () => {
 		const seen: unknown[] = [];
 		await client.followRun("r1", 0, (event, seq) => seen.push([seq, event]), new AbortController().signal);
 		expect(seen).toEqual([[7, { kind: "text", delta: "hi" }]]);
+	});
+
+	it("reads the gateway config and the routable agents", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.gatewayConfig();
+		await client.gatewayAgents();
+		expect(calls).toEqual([
+			{ method: "GET", path: "/api/gateway/config", body: undefined },
+			{ method: "GET", path: "/api/gateway/agents", body: undefined },
+		]);
+	});
+
+	it("saves the gateway config with a PUT, routing groups included", async () => {
+		const { calls, transport } = recorder({ config: {}, applied: true });
+		const client = createClient(transport);
+		const input = {
+			route: "weighted",
+			cooldownSeconds: 15,
+			accounts: [
+				{
+					id: "anthropic",
+					provider: "anthropic",
+					protocol: "anthropic-messages",
+					baseUrl: "https://api.anthropic.com",
+					models: ["claude-sonnet-4-5"],
+					apiKeyEnv: "ANTHROPIC_API_KEY",
+				},
+			],
+			groups: [
+				{
+					name: "fast",
+					targets: [
+						{ account: "anthropic", model: "claude-sonnet-4-5" },
+						{ account: "anthropic", model: "claude-haiku-4-5" },
+					],
+				},
+			],
+		};
+		await client.saveGatewayConfig(input);
+		expect(calls).toEqual([{ method: "PUT", path: "/api/gateway/config", body: input }]);
+	});
+
+	it("routes, restores and reloads through the gateway routes", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.routeGatewayAgent("claude", "claude-sonnet-4-5");
+		await client.routeGatewayAgent("co dex", "m 1");
+		await client.restoreGatewayAgent("gemini");
+		await client.reloadGateway();
+		expect(calls).toEqual([
+			{ method: "POST", path: "/api/gateway/agents/claude/route", body: { model: "claude-sonnet-4-5" } },
+			{ method: "POST", path: "/api/gateway/agents/co%20dex/route", body: { model: "m 1" } },
+			{ method: "POST", path: "/api/gateway/agents/gemini/restore", body: undefined },
+			{ method: "POST", path: "/api/gateway/reload", body: undefined },
+		]);
+	});
+
+	it("starts a run through a configured outside agent and lists the agents", async () => {
+		const { calls, transport } = recorder({ agents: [{ name: "claude", description: "Claude Code over ACP" }] });
+		const client = createClient(transport);
+		await client.startRun({ prompt: "fix the tests", agent: "claude", permissionMode: "approval-required" });
+		const listed = await client.agents();
+		expect(listed).toEqual({ agents: [{ name: "claude", description: "Claude Code over ACP" }] });
+		expect(calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/runs",
+				body: { prompt: "fix the tests", agent: "claude", permissionMode: "approval-required" },
+			},
+			{ method: "GET", path: "/api/agents", body: undefined },
+		]);
+	});
+
+	it("lists, opens, selects and removes projects", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.projects();
+		await client.openProject("C:\\work\\app");
+		await client.selectProject("abc123");
+		await client.removeProject("id with space");
+		expect(calls).toEqual([
+			{ method: "GET", path: "/api/projects", body: undefined },
+			{ method: "POST", path: "/api/projects", body: { path: "C:\\work\\app" } },
+			{ method: "POST", path: "/api/projects/select", body: { id: "abc123" } },
+			{ method: "DELETE", path: "/api/projects/id%20with%20space", body: undefined },
+		]);
+	});
+
+	it("reads onboarding and applies a provider choice", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.onboarding();
+		await client.applyOnboarding({ providerIds: ["p1", "p2"], agents: ["codex"], model: "m" });
+		expect(calls).toEqual([
+			{ method: "GET", path: "/api/onboarding", body: undefined },
+			{
+				method: "POST",
+				path: "/api/onboarding/apply",
+				body: { providerIds: ["p1", "p2"], agents: ["codex"], model: "m" },
+			},
+		]);
+	});
+
+	it("adds and installs a known outside agent", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.addAgent("codex");
+		await client.installAgent("claude");
+		expect(calls).toEqual([
+			{ method: "POST", path: "/api/agents/add", body: { name: "codex" } },
+			{ method: "POST", path: "/api/agents/install", body: { name: "claude" } },
+		]);
+	});
+
+	it("keeps the gateway pool routes and passes an optional account id", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.gatewayUsage();
+		await client.gatewayPool();
+		await client.refreshPool();
+		await client.refreshPool("acct-a");
+		expect(calls).toEqual([
+			{ method: "GET", path: "/api/gateway/usage", body: undefined },
+			{ method: "GET", path: "/api/gateway/pool", body: undefined },
+			{ method: "POST", path: "/api/gateway/pool/refresh", body: {} },
+			{ method: "POST", path: "/api/gateway/pool/refresh", body: { id: "acct-a" } },
+		]);
 	});
 });

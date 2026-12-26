@@ -92,6 +92,13 @@ Use the read, write, edit, and bash tools to inspect and change files, and glob 
 Read before you edit, keep changes minimal, and answer with a short summary of what you did once the
 work is done.`;
 
+/** Appended to the system prompt of a run in plan mode: read, investigate, propose — do not change. */
+const PLAN_MODE_PROMPT = `# Plan mode
+
+You are in plan mode: investigate with read-only tools and answer with a concrete step-by-step plan —
+files to change, commands to run, risks — instead of making changes. Do not write files or run commands:
+tools that would write or execute are refused, so propose the change in your plan instead.`;
+
 /** What a run may spend before it stops. Either limit may be left out. */
 export interface RunBudget {
 	/** Stop once the run has spent this many tokens. */
@@ -435,6 +442,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 	const sandbox = await planRunSandbox(sandboxMode, workspace.root, permissionMode);
 	const tools: AgentTool<any>[] = [...createWorkspaceTools(workspace, options.host, { sandbox })];
 	const promptSections: string[] = [options.systemPrompt ?? SYSTEM_PROMPT];
+	if (permissionMode === "plan") promptSections.push(PLAN_MODE_PROMPT);
 	const todos: TodoItem[] = options.todos === false ? [] : todosFromMessages(session.messages());
 	if (options.todos !== false) {
 		tools.push(
@@ -566,6 +574,9 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 
 	const worktrees: string[] = [];
 	const agents = options.agents ?? {};
+	// An outside agent has no system prompt of ours to explain plan mode, so plan mode hands it
+	// read-only authority: no file writes and no terminals.
+	const outsideMode: PermissionMode = permissionMode === "plan" ? "read-only" : permissionMode;
 	if (options.delegate !== false && (await insideRepository(options.cwd))) {
 		const profiles: readonly SubagentProfile[] =
 			options.subagents === false
@@ -643,7 +654,7 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 											agent: input.agent,
 											cwd: input.cwd,
 											prompt: input.prompt,
-											mode: permissionMode,
+											mode: outsideMode,
 											...(approve === undefined ? {} : { approve }),
 											...(options.rules === undefined ? {} : { rules: options.rules }),
 											...(input.signal === undefined ? {} : { signal: input.signal }),
@@ -985,7 +996,7 @@ async function planRunSandbox(
 	permissionMode: PermissionMode,
 ): Promise<SandboxPlan> {
 	if (mode === "off") return { kind: "none", args: [], reason: "sandboxing is off" };
-	const writeWorkspace = permissionMode !== "read-only";
+	const writeWorkspace = permissionMode !== "read-only" && permissionMode !== "plan";
 	let gitDir: string | undefined;
 	if (writeWorkspace) {
 		try {
