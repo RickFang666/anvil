@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Clock, FolderGit2, LoaderCircle, MessageSquare, MessagesSquare, Network, Plus, Search, SearchX, X } from "lucide-react";
+import { Clock, FolderGit2, FolderPlus, LoaderCircle, MessageSquare, MessagesSquare, Network, Plus, Search, SearchX, X } from "lucide-react";
 import type { SessionMatch, SessionSummary } from "@anvil-agent/client-api";
 import { client } from "../client.ts";
 import { useStore } from "../store.ts";
@@ -41,7 +41,8 @@ export function Sidebar() {
 	const sessionId = useStore((state) => state.conversation.sessionId);
 	const cwd = useStore((state) => state.server?.cwd);
 	const openSession = useStore((state) => state.openSession);
-	const newSession = useStore((state) => state.newSession);
+	const setNewThreadOpen = useStore((state) => state.setNewThreadOpen);
+	const setAddProjectOpen = useStore((state) => state.setAddProjectOpen);
 	const setPage = useStore((state) => state.setPage);
 	const setPaletteOpen = useStore((state) => state.setPaletteOpen);
 	const page = useStore((state) => state.page);
@@ -59,9 +60,9 @@ export function Sidebar() {
 		setPage("chat");
 		void openSession(id);
 	};
+	// "New thread" opens the launcher: project, executor, worktree and an optional first message.
 	const create = () => {
-		setPage("chat");
-		newSession();
+		setNewThreadOpen(true);
 	};
 
 	const workingIds = useMemo(() => {
@@ -163,7 +164,7 @@ export function Sidebar() {
 	return (
 		<aside className="fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col border-r border-line bg-surface-1 shadow-dialog lg:static lg:z-auto lg:max-w-none lg:shadow-none">
 			<div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-3">
-				<span className="text-[13px] font-semibold tracking-tight text-fg">Sessions</span>
+				<span className="text-[13px] font-semibold tracking-tight text-fg">Threads</span>
 				{sessions.length === 0 ? null : (
 					<span className="rounded-full border border-line bg-surface-2 px-1.5 py-px font-mono text-[10px] leading-4 text-fg-subtle tabular-nums">
 						{sessions.length}
@@ -177,13 +178,24 @@ export function Sidebar() {
 					className="ml-auto"
 				/>
 				<Button size="sm" variant="secondary" icon={Plus} onClick={create} title="New thread (Ctrl+N)">
-					New
+					New thread
 				</Button>
-				<IconButton label="Close sessions sidebar" icon={X} onClick={close} className="lg:hidden" />
+				<IconButton label="Close threads sidebar" icon={X} onClick={close} className="lg:hidden" />
 			</div>
 
-			<div className="shrink-0 px-3 pt-3">
-				<ProjectSwitcher />
+			<div className="flex shrink-0 items-center gap-1.5 px-3 pt-3">
+				<div className="min-w-0 flex-1">
+					<ProjectSwitcher />
+				</div>
+				<IconButton
+					label="Add project"
+					tooltip="Add project — open a folder or create a new one"
+					icon={FolderPlus}
+					variant="secondary"
+					size="md"
+					onClick={() => setAddProjectOpen(true)}
+					className="shrink-0"
+				/>
 			</div>
 
 			<div className="shrink-0 px-3 pt-2 pb-2">
@@ -198,8 +210,8 @@ export function Sidebar() {
 								setQuery("");
 							}
 						}}
-						placeholder="Search sessions"
-						aria-label="Search sessions"
+						placeholder="Search threads"
+						aria-label="Search threads"
 						aria-busy={searching}
 						className={cn("pl-8", query === "" ? "pr-2.5" : "pr-8")}
 					/>
@@ -223,25 +235,30 @@ export function Sidebar() {
 				) : null}
 			</div>
 
-			<nav aria-label="Sessions" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+			<nav aria-label="Threads" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
 				{groups.length === 0 ? (
 					sessions.length === 0 ? (
 						<EmptyState
 							size="sm"
 							icon={MessagesSquare}
-							title="No sessions yet"
-							description="Start a conversation and it shows up here."
+							title="No threads yet"
+							description="Start a thread in this project and it shows up here."
 							action={
-								<Button variant="secondary" size="sm" icon={Plus} onClick={create}>
-									New session
-								</Button>
+								<div className="flex flex-wrap items-center justify-center gap-1.5">
+									<Button variant="primary" size="sm" icon={Plus} onClick={create}>
+										New thread
+									</Button>
+									<Button variant="secondary" size="sm" icon={FolderPlus} onClick={() => setAddProjectOpen(true)}>
+										Add project
+									</Button>
+								</div>
 							}
 						/>
 					) : (
 						<EmptyState
 							size="sm"
 							icon={SearchX}
-							title="No matching sessions"
+							title="No matching threads"
 							description={`Nothing matches “${needle}”.`}
 							action={
 								<Button variant="ghost" size="sm" onClick={() => setQuery("")}>

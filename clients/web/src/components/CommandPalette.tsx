@@ -6,6 +6,7 @@ import {
 	Clock,
 	CornerDownLeft,
 	FolderOpen,
+	FolderPlus,
 	MessageSquare,
 	Network,
 	Plus,
@@ -119,14 +120,27 @@ export function CommandPalette() {
 				run: () => {
 					const s = state();
 					s.setPage("chat");
-					s.newSession();
+					s.setNewThreadOpen(true);
+				},
+			},
+			{
+				id: "action:add-project",
+				group: "Actions",
+				label: "Add project…",
+				hint: "Open a folder or create a new project",
+				icon: FolderPlus,
+				keywords: "add project new folder create project repo workspace open",
+				run: () => {
+					const s = state();
+					s.setPage("chat");
+					s.setAddProjectOpen(true);
 				},
 			},
 			{
 				id: "action:project",
 				group: "Actions",
-				label: "Open project…",
-				hint: "Switch to or open a folder",
+				label: "Switch project…",
+				hint: "Pick from recent projects or open a folder",
 				icon: FolderOpen,
 				keywords: "project folder open switch browse workspace repo",
 				run: () => {

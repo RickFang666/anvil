@@ -4,7 +4,9 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { resolve } from "node:path";
 import {
 	buildHandoffPrompt,
 	type HandoffMessage,
@@ -26,7 +28,7 @@ import {
 } from "@anvil-agent/policy";
 import type { DomainEvent } from "@anvil-agent/protocol";
 import { recordOutsideRun, runPrompt } from "@anvil-agent/server";
-import { type ExportedSession, loadExport, resolveSessionFile, SessionError } from "@anvil-agent/session";
+import { type ExportedSession, loadExport, resolveSessionFile, Session, SessionError } from "@anvil-agent/session";
 import { createSessionWorktree, repoRoot } from "@anvil-agent/worktrees";
 import { decodeId, HttpError, ID, json, readJson, send, sendFrame, sseHead } from "../http.ts";
 import type { RunFrame, RunRecord, RunWorktree } from "../registry.ts";
@@ -36,6 +38,8 @@ const HEARTBEAT_MS = 15_000;
 
 interface StartInput {
 	prompt: string;
+	/** Title of the session a new thread starts, when the person named it. */
+	title?: string;
 	resume?: string;
 	fork?: string;
 	forkEntry?: string;
@@ -45,6 +49,13 @@ interface StartInput {
 	/** Directory the run works in when it is not the workspace: the run's own worktree. */
 	cwd?: string;
 	worktree?: RunWorktree;
+}
+
+/** Whether two directories name the same place, ignoring case on Windows. */
+function sameDir(left: string, right: string): boolean {
+	const a = resolve(left);
+	const b = resolve(right);
+	return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
 }
 
 export async function handleRuns(ctx: ApiContext, req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
@@ -172,6 +183,7 @@ async function start(ctx: ApiContext, req: IncomingMessage, res: ServerResponse)
 		throw new HttpError(400, "resume and fork cannot be combined: resume continues a session, fork starts a new one");
 	}
 	const forkEntry = optionalText(body.forkEntry, "forkEntry");
+	const title = optionalText(body.title, "title");
 	const model = optionalText(body.model, "model");
 	const mode = body.permissionMode;
 	if (mode !== undefined && (typeof mode !== "string" || !isPermissionMode(mode))) {
@@ -209,6 +221,20 @@ async function start(ctx: ApiContext, req: IncomingMessage, res: ServerResponse)
 	// `worktree: true` gives the run a checkout of its own on an `anvil/...` branch, so its edits never
 	// touch the main checkout until someone commits and merges them.
 	const runWorktree = worktree === true ? await createRunWorktree(ctx) : undefined;
+	// A thread that ran in a worktree keeps working in it on every later message: resuming a session
+	// whose recorded directory is another checkout runs there, not back in the main one.
+	let resumedCwd: string | undefined;
+	if (resume !== undefined && worktree !== true) {
+		try {
+			const previous = await Session.open(await resolveSessionFile(ctx.sessionDir, resume));
+			const recorded = previous.meta().cwd;
+			if (recorded !== undefined && recorded !== "" && !sameDir(recorded, ctx.cwd) && existsSync(recorded)) {
+				resumedCwd = recorded;
+			}
+		} catch {
+			// A session that cannot be opened is reported by the run itself.
+		}
+	}
 
 	const record = ctx.registry.create({
 		prompt,
@@ -219,13 +245,18 @@ async function start(ctx: ApiContext, req: IncomingMessage, res: ServerResponse)
 	});
 	void execute(ctx, record, {
 		prompt,
+		...(title === undefined ? {} : { title }),
 		...(resume === undefined ? {} : { resume }),
 		...(fork === undefined ? {} : { fork }),
 		...(forkEntry === undefined ? {} : { forkEntry }),
 		...(model === undefined ? {} : { model }),
 		...(permissionMode === undefined ? {} : { permissionMode }),
 		...(images === undefined ? {} : { images }),
-		...(runWorktree === undefined ? {} : { cwd: runWorktree.path, worktree: runWorktree }),
+		...(runWorktree !== undefined
+			? { cwd: runWorktree.path, worktree: runWorktree }
+			: resumedCwd !== undefined
+				? { cwd: resumedCwd }
+				: {}),
 	});
 	json(res, 201, { runId: record.id });
 }
@@ -273,6 +304,7 @@ async function execute(ctx: ApiContext, record: RunRecord, input: StartInput): P
 			// directory. Checkpoints are off there: the store would live inside the worktree and be
 			// committed with the branch, and undo reads checkpoints from the workspace root.
 			...(input.cwd === undefined ? {} : { cwd: input.cwd, sessionDir: ctx.sessionDir, checkpoints: false }),
+			...(input.title === undefined ? {} : { title: input.title }),
 			prompt: input.prompt,
 			...(input.resume === undefined ? {} : { resume: input.resume }),
 			...(input.fork === undefined ? {} : { fork: input.fork }),

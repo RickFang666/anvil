@@ -5,8 +5,9 @@
  */
 
 import { realpathSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { resolveSessionFile, Session, SessionError } from "@anvil-agent/session";
 import {
 	commitWorktree,
@@ -14,6 +15,7 @@ import {
 	openPullRequest,
 	pushWorktree,
 	repoRoot,
+	runCommand,
 	worktreeStatus,
 	type WorktreeStatus,
 } from "@anvil-agent/worktrees";
@@ -28,6 +30,65 @@ export interface GitStatusView {
 	worktree?: boolean;
 	clean?: boolean;
 	changed?: { path: string; status: string; added: number; removed: number }[];
+}
+
+/** One changed file with its unified patch, as `GET /api/git/diff` answers it. */
+export interface GitDiffFileView {
+	path: string;
+	status: string;
+	added: number;
+	removed: number;
+	patch: string;
+	created: boolean;
+	deleted: boolean;
+}
+
+/** What `GET /api/git/diff` answers: every uncommitted change with its patch, or that there is no repo. */
+export interface GitDiffView {
+	repo: boolean;
+	files: GitDiffFileView[];
+}
+
+/** A unified patch for a file git does not track yet: every line added. */
+function untrackedPatch(path: string, content: string): string {
+	const body = content.endsWith("\n") ? content.slice(0, -1) : content;
+	const lines = body === "" ? [] : body.split("\n");
+	if (lines.length === 0) return `--- /dev/null\n+++ b/${path}\n`;
+	return `--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join("\n")}\n`;
+}
+
+/** Every uncommitted change in a checkout with its unified patch, so a worktree run's review shows its diff. */
+export async function diffOf(dir: string): Promise<GitDiffView> {
+	const root = await repoRoot(dir).catch(() => undefined);
+	if (root === undefined) return { repo: false, files: [] };
+	const status = await worktreeStatus(root).catch(() => undefined);
+	if (status === undefined) return { repo: false, files: [] };
+	const files: GitDiffFileView[] = [];
+	for (const change of status.changed) {
+		let patch = "";
+		if (change.status === "untracked") {
+			try {
+				const content = await readFile(join(root, change.path), "utf8");
+				// A binary file has no text patch to show; its entry still counts in the change list.
+				if (!content.includes("\u0000")) patch = untrackedPatch(change.path, content);
+			} catch {
+				patch = "";
+			}
+		} else {
+			const result = await runCommand("git", ["diff", "HEAD", "--", change.path], { cwd: root }).catch(() => undefined);
+			if (result !== undefined && result.code === 0) patch = result.stdout;
+		}
+		files.push({
+			path: change.path,
+			status: change.status,
+			added: change.added,
+			removed: change.removed,
+			patch,
+			created: change.status === "untracked",
+			deleted: change.status === "deleted",
+		});
+	}
+	return { repo: true, files };
 }
 
 function canonicalPath(path: string): string {
@@ -127,6 +188,12 @@ export async function handleGit(ctx: ApiContext, req: IncomingMessage, res: Serv
 	if (path === "/api/git/status" && req.method === "GET") {
 		const dir = await directoryFor(ctx, sessionOf(url.searchParams.get("session")));
 		json(res, 200, await statusOf(dir));
+		return true;
+	}
+
+	if (path === "/api/git/diff" && req.method === "GET") {
+		const dir = await directoryFor(ctx, sessionOf(url.searchParams.get("session")));
+		json(res, 200, await diffOf(dir));
 		return true;
 	}
 

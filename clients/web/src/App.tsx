@@ -1,9 +1,11 @@
 import { useEffect } from "react";
+import { AddProjectDialog } from "./components/AddProjectDialog.tsx";
 import { AutomationsView } from "./components/AutomationsView.tsx";
 import { CommandPalette } from "./components/CommandPalette.tsx";
 import { Composer } from "./components/Composer.tsx";
 import { GatewayView } from "./components/GatewayView.tsx";
 import { Header } from "./components/Header.tsx";
+import { NewThreadDialog } from "./components/NewThreadDialog.tsx";
 import { OnboardingView } from "./components/OnboardingView.tsx";
 import { Panel } from "./components/Panel.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -44,6 +46,7 @@ export function App() {
 	const dismissBlocked = useStore((state) => state.dismissProjectSwitchBlocked);
 	const openRunningTask = useStore((state) => state.openRunningTask);
 	const stopRunningTask = useStore((state) => state.stopRunningTask);
+	const newThreadOpen = useStore((state) => state.newThreadOpen);
 
 	const chat = page === "chat";
 	const gateway = page === "gateway";
@@ -71,7 +74,7 @@ export function App() {
 					event.preventDefault();
 					state.setPaletteOpen(false);
 					state.setPage("chat");
-					state.newSession();
+					state.setNewThreadOpen(true);
 				} else if (key === "b") {
 					event.preventDefault();
 					state.toggleSidebar();
@@ -206,6 +209,8 @@ export function App() {
 			</main>
 			{chat ? <Panel /> : null}
 			<CommandPalette />
+			<AddProjectDialog />
+			{newThreadOpen ? <NewThreadDialog /> : null}
 		</div>
 	);
 }

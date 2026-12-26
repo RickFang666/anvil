@@ -110,9 +110,9 @@ export const OUTSIDE_AGENT_PRESETS: readonly OutsideAgentPreset[] = [
 		signInCommand: { command: "opencode", args: ["auth", "login"] },
 		docs: "https://opencode.ai/docs/cli/commands/",
 	},
-	// The presets below follow the launch specs of Orca (src/main/<agent>/*-acp-launch-spec.ts and
-	// src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.ts): the exact ACP
-	// command, arguments and environment each CLI needs, plus how to install and sign in to it.
+	// The presets below were checked against each agent's own CLI help and ACP documentation: the
+	// exact ACP command, arguments and environment each CLI needs, plus how to install and sign in
+	// to it.
 	{
 		name: "qwen",
 		title: "Qwen Code",

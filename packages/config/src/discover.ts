@@ -83,7 +83,14 @@ const ANTHROPIC_TIER_ALIASES: readonly (readonly [alias: string, envKey: string]
 const PLACEHOLDER_MODELS = new Set(["default", "none", "null", "undefined", "n/a", "placeholder", "your-model"]);
 
 /** What `.anvil/.gitignore` must list so the gateway's local files never reach a commit. */
-const GATEWAY_IGNORE_LINES = ["gateway.json", "gateway-usage.jsonl", "gateway-tokens.json", "devices.json"];
+const GATEWAY_IGNORE_LINES = [
+	"gateway.json",
+	"gateway-usage.jsonl",
+	"gateway-tokens.json",
+	"devices.json",
+	"checkpoints/",
+	"worktrees/",
+];
 
 /** The full starter ignore list, written when `.anvil/.gitignore` does not exist yet. */
 const STARTER_IGNORE_LINES = ["sessions/", "jobs/", "schedule-state.json", ...GATEWAY_IGNORE_LINES];

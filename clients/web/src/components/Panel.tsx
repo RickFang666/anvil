@@ -26,6 +26,7 @@ import {
 import type {
 	CheckpointDiff,
 	DelegationRecord,
+	GitDiffResult,
 	GitPrResult,
 	GitStatus,
 	PendingDelegation,
@@ -138,6 +139,7 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 	const [loadError, setLoadError] = useState<string>();
 	const [tick, setTick] = useState(0);
 	const [git, setGit] = useState<GitStatus>();
+	const [gitDiff, setGitDiff] = useState<GitDiffResult>();
 	const [gitTick, setGitTick] = useState(0);
 
 	const [busy, setBusy] = useState<CommitBusy>();
@@ -169,6 +171,7 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 		setPr(undefined);
 		setFlash(undefined);
 		setGit(undefined);
+		setGitDiff(undefined);
 		setDiffs(undefined);
 		setLoadError(undefined);
 		touched.current = false;
@@ -226,6 +229,15 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 				if (!cancelled) setGit(undefined);
 			},
 		);
+		// The uncommitted changes with their patches: worktree runs keep no checkpoints, so this is their diff.
+		client.gitDiff(sessionId, controller.signal).then(
+			(next) => {
+				if (!cancelled) setGitDiff(next);
+			},
+			() => {
+				if (!cancelled) setGitDiff(undefined);
+			},
+		);
 		return () => {
 			cancelled = true;
 			controller.abort();
@@ -250,6 +262,19 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 	if (diffs === undefined && loadError === undefined) return <Loading label="Loading changes…" className="py-10" />;
 
 	const list = diffs ?? [];
+	// A worktree run keeps no checkpoints, so the uncommitted git changes stand in for its diff.
+	const gitFiles: CheckpointDiff[] | undefined =
+		gitDiff?.repo === true
+			? gitDiff.files.map((file) => ({
+					path: file.path,
+					tool: "git",
+					patch: file.patch,
+					added: file.added,
+					removed: file.removed,
+					created: file.created,
+					deleted: file.deleted,
+				}))
+			: undefined;
 	const repo = git?.repo === true;
 	const clean = git?.clean === true;
 	const branch = git?.branch ?? "";
@@ -414,7 +439,16 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 			{loadError === undefined ? null : <ErrorNote onRetry={() => setTick((value) => value + 1)}>{loadError}</ErrorNote>}
 
 			{diffs === undefined ? null : list.length === 0 ? (
-				(git?.changed?.length ?? 0) > 0 ? (
+				(gitFiles?.length ?? 0) > 0 ? (
+					// Worktree runs keep no checkpoints (the store would live inside the worktree), so the
+					// uncommitted git changes with their patches are what this thread has to ship.
+					<div className="flex flex-col gap-1.5">
+						<p className="px-0.5 text-[11px] text-fg-subtle">Uncommitted changes in this checkout (git diff):</p>
+						{(gitFiles ?? []).map((diff) => (
+							<ChangeCard key={diff.path} diff={diff} sessionId={sessionId} />
+						))}
+					</div>
+				) : (git?.changed?.length ?? 0) > 0 ? (
 					// Worktree runs keep no checkpoints (the store would live inside the worktree), so the
 					// files git reports as uncommitted are what this thread has to ship.
 					<div className="flex flex-col gap-1.5">

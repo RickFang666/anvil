@@ -1,14 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Check, ChevronsUpDown, FolderGit2, FolderOpen, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown, FolderGit2, FolderOpen, FolderPlus, Trash2 } from "lucide-react";
 import { ApiError, type ProjectView } from "@anvil-agent/client-api";
-import { messageOf } from "../hooks.ts";
+import { hasFolderPicker, messageOf, pickFolder } from "../hooks.ts";
 import { useStore } from "../store.ts";
 import { Badge, Button, ConfirmDialog, IconButton, Input, Spinner, cn } from "./ui.tsx";
-
-/** The Tauri command the desktop shell answers with a folder path, or null when the picker is cancelled. */
-type TauriWindow = Window & {
-	__TAURI__?: { core?: { invoke?: (command: string, args?: Record<string, unknown>) => Promise<unknown> } };
-};
 
 /** The palette tick this switcher last answered, kept across mounts so reopening the sidebar does not reopen the popover. */
 let handledSwitcherTick = 0;
@@ -44,6 +39,7 @@ export function ProjectSwitcher() {
 	const selectProject = useStore((state) => state.selectProject);
 	const removeProject = useStore((state) => state.removeProject);
 	const refreshProjects = useStore((state) => state.refreshProjects);
+	const setAddProjectOpen = useStore((state) => state.setAddProjectOpen);
 	const switcherTick = useStore((state) => state.projectSwitcherTick);
 
 	const [open, setOpen] = useState(false);
@@ -160,17 +156,15 @@ export function ProjectSwitcher() {
 	// no picker, so the button just puts the cursor in the path field.
 	const browse = async () => {
 		if (busy !== undefined) return;
-		const invoke = (window as TauriWindow).__TAURI__?.core?.invoke;
-		if (typeof invoke !== "function") {
+		if (!hasFolderPicker()) {
 			inputRef.current?.focus();
 			return;
 		}
 		setError(undefined);
 		setBusy("browse");
 		try {
-			const picked = await invoke("pick_folder");
-			if (typeof picked !== "string" || picked.trim() === "") return;
-			const target = picked.trim();
+			const target = await pickFolder();
+			if (target === undefined) return;
 			setPath(target);
 			await openProject(target);
 			setPath("");
@@ -233,7 +227,7 @@ export function ProjectSwitcher() {
 						<p className="px-2 pt-1.5 pb-1.5 text-[10px] font-medium tracking-wider text-fg-subtle uppercase">Recent projects</p>
 						{projects.length === 0 ? (
 							<p className="px-2 pb-2 text-xs leading-relaxed text-fg-subtle">
-								No recent projects yet. Open a folder below to start one.
+								No recent projects yet. Open a folder below, or create a new project.
 							</p>
 						) : (
 							<ul className="flex flex-col gap-0.5">
@@ -350,6 +344,21 @@ export function ProjectSwitcher() {
 								{error}
 							</p>
 						)}
+						<div className="mt-2 flex items-center justify-between gap-2 border-t border-line/70 pt-2">
+							<span className="text-[11px] text-fg-subtle">Starting something new?</span>
+							<Button
+								variant="ghost"
+								size="xs"
+								icon={FolderPlus}
+								onClick={() => {
+									setOpen(false);
+									setAddProjectOpen(true);
+								}}
+								title="Create a new project folder — with a git repository unless unticked"
+							>
+								New project…
+							</Button>
+						</div>
 					</form>
 				</div>
 			) : null}

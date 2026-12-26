@@ -84,7 +84,7 @@ export interface ApplyOnboardingResult {
 }
 
 /** What `.anvil/.gitignore` keeps out of git: secrets and per-machine state. */
-const GITIGNORE_ENTRIES = ["gateway.json", "gateway-usage.jsonl", "gateway-tokens.json", "devices.json"];
+const GITIGNORE_ENTRIES = ["gateway.json", "gateway-usage.jsonl", "gateway-tokens.json", "devices.json", "checkpoints/", "worktrees/"];
 
 function messageOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);

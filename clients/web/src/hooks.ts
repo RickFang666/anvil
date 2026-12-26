@@ -156,6 +156,37 @@ export function samePath(left: string, right: string): boolean {
 	return windows && a.toLowerCase() === b.toLowerCase();
 }
 
+/** The Tauri command the desktop shell answers with a folder path, or null when the picker is cancelled. */
+type TauriWindow = Window & {
+	__TAURI__?: { core?: { invoke?: (command: string, args?: Record<string, unknown>) => Promise<unknown> } };
+};
+
+/** Whether the desktop shell's native folder picker is available (false in a browser). */
+export function hasFolderPicker(): boolean {
+	return typeof (window as TauriWindow).__TAURI__?.core?.invoke === "function";
+}
+
+/**
+ * Opens the desktop shell's native folder picker and resolves to the chosen folder, or undefined
+ * in a browser (where there is no picker) or when the person cancels.
+ */
+export async function pickFolder(): Promise<string | undefined> {
+	const invoke = (window as TauriWindow).__TAURI__?.core?.invoke;
+	if (typeof invoke !== "function") return undefined;
+	const picked = await invoke("pick_folder");
+	return typeof picked === "string" && picked.trim() !== "" ? picked.trim() : undefined;
+}
+
+/** The parent folder of a path, or "" when it has none (a drive root or a bare name). */
+export function parentDir(path: string): string {
+	const clean = path.replace(/[\\/]+$/, "");
+	const cut = Math.max(clean.lastIndexOf("\\"), clean.lastIndexOf("/"));
+	if (cut < 0) return "";
+	// Keep "C:\" whole rather than turning it into "C:".
+	const parent = clean.slice(0, cut);
+	return /^[A-Za-z]:$/.test(parent) ? `${parent}\\` : parent;
+}
+
 /** The message of anything that was thrown, for a banner. */
 export function messageOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);

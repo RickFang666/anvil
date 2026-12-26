@@ -12,11 +12,13 @@ import type {
 	ApprovalAnswer,
 	Checkpoint,
 	CheckpointDiff,
+	CreateProjectInput,
 	Delegations,
 	DirListing,
 	FileText,
 	GatewayAgentsView,
 	GitCommitResult,
+	GitDiffResult,
 	GitPrInput,
 	GitPrResult,
 	GitPushResult,
@@ -35,6 +37,7 @@ import type {
 	NeedsYouView,
 	OnboardingView,
 	OutsideAgentChoice,
+	ProjectCreated,
 	ProjectView,
 	ProjectsView,
 	QueuedMessageAck,
@@ -77,6 +80,8 @@ export interface ControlClient {
 	projects(signal?: AbortSignal): Promise<ProjectsView>;
 	/** Registers a directory as a project and switches the workspace to it. */
 	openProject(path: string, signal?: AbortSignal): Promise<{ project: ProjectView; projects: ProjectView[] }>;
+	/** Creates a new folder under a parent folder (a git repository unless `git` is false) and opens it as the active project. */
+	createProject(input: CreateProjectInput, signal?: AbortSignal): Promise<ProjectCreated>;
 	/** Switches the workspace to a project already in the registry. */
 	selectProject(id: string, signal?: AbortSignal): Promise<{ project: ProjectView; projects: ProjectView[] }>;
 	/** Forgets a project that is not the active one. */
@@ -143,6 +148,8 @@ export interface ControlClient {
 	scheduleSetEnabled(id: string, enabled: boolean, signal?: AbortSignal): Promise<Schedule>;
 	/** The git status of the workspace, or of the session's directory (its worktree) when named. */
 	gitStatus(session?: string, signal?: AbortSignal): Promise<GitStatus>;
+	/** Every uncommitted change with its unified patch, for the workspace or the session named. */
+	gitDiff(session?: string, signal?: AbortSignal): Promise<GitDiffResult>;
 	/** Stages everything in the session's directory and commits it with `message`. */
 	gitCommit(message: string, session?: string, signal?: AbortSignal): Promise<GitCommitResult>;
 	/** Pushes the session's branch to origin. */
@@ -187,6 +194,7 @@ export function createClient(transport: Transport): ControlClient {
 		installAgent: (name, signal) => post("/api/agents/install", { name }, signal),
 		projects: (signal) => get("/api/projects", signal),
 		openProject: (path, signal) => post("/api/projects", { path }, signal),
+		createProject: (input, signal) => post("/api/projects/create", input, signal),
 		selectProject: (id, signal) => post("/api/projects/select", { id }, signal),
 		removeProject: (id, signal) =>
 			transport.json("DELETE", `/api/projects/${segment(id)}`, undefined, signal) as Promise<{
@@ -249,6 +257,8 @@ export function createClient(transport: Transport): ControlClient {
 		scheduleSetEnabled: (id, enabled, signal) => post(`/api/schedule/${segment(id)}/enabled`, { enabled }, signal),
 		gitStatus: (session, signal) =>
 			get(session === undefined ? "/api/git/status" : `/api/git/status?session=${segment(session)}`, signal),
+		gitDiff: (session, signal) =>
+			get(session === undefined ? "/api/git/diff" : `/api/git/diff?session=${segment(session)}`, signal),
 		gitCommit: (message, session, signal) =>
 			post("/api/git/commit", session === undefined ? { message } : { message, session }, signal),
 		gitPush: (session, signal) => post("/api/git/push", session === undefined ? {} : { session }, signal),

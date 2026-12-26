@@ -53,7 +53,7 @@ export function Header() {
 	const panel = useStore((state) => state.panel);
 	const toggleSidebar = useStore((state) => state.toggleSidebar);
 	const togglePanel = useStore((state) => state.togglePanel);
-	const newSession = useStore((state) => state.newSession);
+	const setNewThreadOpen = useStore((state) => state.setNewThreadOpen);
 	const reload = useStore((state) => state.reload);
 	const stop = useStore((state) => state.stop);
 	const needsYou = useStore((state) => state.needsYou);
@@ -67,7 +67,7 @@ export function Header() {
 	const setForkFrom = useStore((state) => state.setForkFrom);
 
 	const chat = page === "chat";
-	const title = sessions.find((session) => session.id === sessionId)?.title ?? sessionId ?? "New session";
+	const title = sessions.find((session) => session.id === sessionId)?.title ?? sessionId ?? "New thread";
 	// Following a run, or a run working elsewhere: both read as Working.
 	const active = runId !== undefined || status === "running";
 	const workingElsewhere = !active && runs.some((run) => run.status === "running");
@@ -104,7 +104,7 @@ export function Header() {
 	return (
 		<>
 			<header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-surface-0/90 px-2.5 backdrop-blur sm:px-3">
-				<IconButton label="Toggle sessions sidebar" tooltip="Sessions (Ctrl+B)" icon={PanelLeft} onClick={toggleSidebar} />
+				<IconButton label="Toggle threads sidebar" tooltip="Threads (Ctrl+B)" icon={PanelLeft} onClick={toggleSidebar} />
 
 				<div className="hidden items-center gap-2 lg:flex">
 					<span className="flex size-6 items-center justify-center rounded-[7px] border border-accent/30 bg-accent/12">
@@ -212,7 +212,12 @@ export function Header() {
 									else setForkFrom({ sessionId, title });
 								}}
 							/>
-							<IconButton label="Start a new session" tooltip="New thread (Ctrl+N)" icon={Plus} onClick={newSession} />
+							<IconButton
+								label="Start a new thread"
+								tooltip="New thread (Ctrl+N)"
+								icon={Plus}
+								onClick={() => setNewThreadOpen(true)}
+							/>
 							<IconButton label="Reload the session" icon={RefreshCw} onClick={() => void reload()} />
 							<IconButton
 								label="Toggle side panel"

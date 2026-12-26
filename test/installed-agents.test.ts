@@ -199,7 +199,7 @@ describe("the outside-agent presets", () => {
 		["opencode", "opencode", ["acp"]],
 	];
 
-	// Commands and arguments taken from Orca's per-agent ACP launch specs.
+	// Commands and arguments as each agent's own CLI documents them.
 	const ADDED: [string, string, string[], string][] = [
 		["qwen", "qwen", ["--acp"], "qwen"],
 		["kimi", "kimi", ["acp"], "kimi"],

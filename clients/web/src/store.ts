@@ -7,6 +7,7 @@ import {
 	type ApplyOnboardingInput,
 	type ApprovalScope,
 	type Conversation,
+	type CreateProjectInput,
 	type MessageMode,
 	type ModelList,
 	type NeedsYouItem,
@@ -96,6 +97,20 @@ function annotationId(): string {
 export interface SendResult {
 	ok: boolean;
 	error?: string;
+}
+
+/**
+ * What the New thread dialog hands to `startThread`: an optional name, executor and first message.
+ * A thread with no first message opens as an empty conversation with the composer ready.
+ */
+export interface NewThreadInput {
+	title?: string;
+	prompt?: string;
+	/** The outside agent to drive, or undefined for Anvil's own agent. */
+	agent?: string;
+	model?: string;
+	/** Start in a new git worktree on its own branch (Anvil's own agent only). */
+	worktree?: boolean;
 }
 
 function stored(key: string): string | undefined {
@@ -263,10 +278,18 @@ interface ClientState {
 	forkFrom?: ForkFrom;
 	/** Whether the next new run starts in its own git worktree (Anvil's own agent only). Reset after a send. */
 	worktreeNext: boolean;
+	/** Title the next new thread starts with, when the person named it in the New thread dialog. */
+	pendingTitle?: string;
+	/** Whether the New thread dialog is open. */
+	newThreadOpen: boolean;
 	/** Whether the command palette is open. */
 	paletteOpen: boolean;
 	/** Whether the Needs you inbox is open. */
 	needsYouOpen: boolean;
+	/** Whether the Add project dialog is open. */
+	addProjectOpen: boolean;
+	/** Set when Add project was opened from the New thread dialog: adding a project reopens that dialog. */
+	newThreadAfterAddProject: boolean;
 	/** Bumped when the palette asks for the project switcher to open. */
 	projectSwitcherTick: number;
 	/** Bumped when the palette asks for the executor picker to open. */
@@ -285,6 +308,8 @@ interface ClientState {
 	refreshProjects(): Promise<void>;
 	/** Switches the server to the project at `path` and starts a fresh session in it. */
 	openProject(path: string): Promise<void>;
+	/** Creates a new folder under a parent folder and opens it as the active project. */
+	createProject(input: CreateProjectInput): Promise<void>;
 	/** Switches the server to a recent project and starts a fresh session in it. */
 	selectProject(id: string): Promise<void>;
 	/** Drops a project from the recent list. Its files are not touched. */
@@ -299,6 +324,8 @@ interface ClientState {
 	dismissDemo(): void;
 	openSession(id: string): Promise<void>;
 	newSession(): void;
+	/** Starts a fresh thread in the current project, optionally with a name, executor and first message. */
+	startThread(input: NewThreadInput): Promise<SendResult>;
 	reload(): Promise<void>;
 	send(text: string, mode?: MessageMode): Promise<SendResult>;
 	/** Steers a queued follow-up into the run now. */
@@ -340,6 +367,8 @@ interface ClientState {
 	setWorktreeNext(value: boolean): void;
 	setPaletteOpen(open: boolean): void;
 	setNeedsYouOpen(open: boolean): void;
+	setAddProjectOpen(open: boolean): void;
+	setNewThreadOpen(open: boolean): void;
 	requestProjectSwitcher(): void;
 	openExecutorPicker(): void;
 	dismissProjectSwitchBlocked(): void;
@@ -556,6 +585,8 @@ async function enterProject(project: ProjectView, projects: ProjectView[]): Prom
 		notice: undefined,
 		forkFrom: undefined,
 		worktreeNext: false,
+		pendingTitle: undefined,
+		newThreadAfterAddProject: false,
 		projectSwitchBlocked: undefined,
 		needsYouOpen: false,
 	});
@@ -589,6 +620,9 @@ export const useStore = create<ClientState>((set, get) => ({
 	worktreeNext: false,
 	paletteOpen: false,
 	needsYouOpen: false,
+	addProjectOpen: false,
+	newThreadOpen: false,
+	newThreadAfterAddProject: false,
 	projectSwitcherTick: 0,
 	executorPickerTick: 0,
 	...(stored(MODEL_KEY) === undefined ? {} : { model: stored(MODEL_KEY) }),
@@ -729,6 +763,19 @@ export const useStore = create<ClientState>((set, get) => ({
 		}
 	},
 
+	async createProject(input) {
+		try {
+			const { project, projects } = await client.createProject(input);
+			await enterProject(project, projects);
+		} catch (error) {
+			const message = messageOf(error);
+			if (error instanceof ApiError && error.status === 409 && /run is still active/i.test(message)) {
+				set({ projectSwitchBlocked: { message } });
+			}
+			throw error;
+		}
+	},
+
 	async selectProject(id) {
 		try {
 			const { project, projects } = await client.selectProject(id);
@@ -809,6 +856,7 @@ export const useStore = create<ClientState>((set, get) => ({
 			conversation: emptyConversation(),
 			forkFrom: undefined,
 			worktreeNext: false,
+			pendingTitle: undefined,
 			projectSwitchBlocked: undefined,
 		});
 		try {
@@ -849,9 +897,37 @@ export const useStore = create<ClientState>((set, get) => ({
 			loading: false,
 			// A fork picked before "New thread" stays: the new thread is where its prompt is sent.
 			worktreeNext: false,
+			pendingTitle: undefined,
 			projectSwitchBlocked: undefined,
 		});
 		syncUrl(undefined);
+	},
+
+	async startThread(input) {
+		detach();
+		const agent = input.agent;
+		// A worktree is a git branch of its own, which only Anvil's own agent can work in.
+		const worktree = input.worktree === true && agent === undefined;
+		set({
+			conversation: emptyConversation(),
+			runId: undefined,
+			reconnecting: false,
+			queued: [],
+			recordedExecutor: undefined,
+			notice: undefined,
+			loading: false,
+			forkFrom: undefined,
+			projectSwitchBlocked: undefined,
+			agent,
+			...(input.model === undefined ? {} : { model: input.model }),
+			worktreeNext: worktree,
+			pendingTitle: input.title?.trim() || undefined,
+		});
+		syncUrl(undefined);
+		const prompt = input.prompt?.trim() ?? "";
+		if (prompt === "") return { ok: true };
+		// send() reads the picked executor, worktree flag and title from the state just set.
+		return get().send(prompt);
 	},
 
 	async reload() {
@@ -894,8 +970,11 @@ export const useStore = create<ClientState>((set, get) => ({
 					: { resume: state.conversation.sessionId };
 			// A worktree is a git branch of its own, which only Anvil's own agent can work in.
 			const worktree = state.worktreeNext && state.agent === undefined ? { worktree: true } : {};
+			// A name typed in the New thread dialog titles the thread only when it starts fresh.
+			const title = fork === undefined && state.conversation.sessionId === undefined ? state.pendingTitle : undefined;
 			const { runId } = await client.startRun({
 				prompt: trimmed,
+				...(title === undefined ? {} : { title }),
 				...(state.agent === undefined
 					? state.model === undefined
 						? {}
@@ -908,8 +987,12 @@ export const useStore = create<ClientState>((set, get) => ({
 				...worktree,
 				...(state.permissionMode === undefined ? {} : { permissionMode: state.permissionMode }),
 			});
-			if (fork !== undefined || state.worktreeNext) {
-				set({ ...(fork === undefined ? {} : { forkFrom: undefined }), ...(state.worktreeNext ? { worktreeNext: false } : {}) });
+			if (fork !== undefined || state.worktreeNext || title !== undefined) {
+				set({
+					...(fork === undefined ? {} : { forkFrom: undefined }),
+					...(state.worktreeNext ? { worktreeNext: false } : {}),
+					...(title === undefined ? {} : { pendingTitle: undefined }),
+				});
 			}
 			attach(runId);
 			return { ok: true };
@@ -1134,6 +1217,14 @@ export const useStore = create<ClientState>((set, get) => ({
 
 	setNeedsYouOpen(open) {
 		set({ needsYouOpen: open });
+	},
+
+	setAddProjectOpen(open) {
+		set({ addProjectOpen: open });
+	},
+
+	setNewThreadOpen(open) {
+		set({ newThreadOpen: open });
 	},
 
 	requestProjectSwitcher() {

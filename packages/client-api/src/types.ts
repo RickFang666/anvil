@@ -33,6 +33,20 @@ export interface ProjectsView {
 	projects: ProjectView[];
 }
 
+/** What `POST /api/projects/create` takes: a new folder under an existing parent, initialized as a git repo unless `git` is false. */
+export interface CreateProjectInput {
+	parent: string;
+	name: string;
+	git?: boolean;
+}
+
+/** What `POST /api/projects/create` answers: the new active project and whether git was initialized. */
+export interface ProjectCreated {
+	project: ProjectView;
+	projects: ProjectView[];
+	gitInitialized?: boolean;
+}
+
 /** Where a locally discovered provider came from. */
 export type ProviderSource = "cc-switch" | "claude-code" | "codex" | "gemini" | "opencode" | "env";
 
@@ -122,6 +136,8 @@ export interface ImageInput {
 /** What a run is started with. Only the prompt is required. */
 export interface StartRun {
 	prompt: string;
+	/** Title of the thread a new session starts with, when the person named it. */
+	title?: string;
 	resume?: string;
 	fork?: string;
 	forkEntry?: string;
@@ -480,6 +496,23 @@ export interface GitStatus {
 	worktree?: boolean;
 	clean?: boolean;
 	changed?: GitChangedFile[];
+}
+
+/** One uncommitted file with its unified patch, as `GET /api/git/diff` answers it. */
+export interface GitDiffFile {
+	path: string;
+	status: string;
+	added: number;
+	removed: number;
+	patch: string;
+	created: boolean;
+	deleted: boolean;
+}
+
+/** What `GET /api/git/diff` answers: every uncommitted change with its patch, or that there is no repo. */
+export interface GitDiffResult {
+	repo: boolean;
+	files: GitDiffFile[];
 }
 
 /** What `POST /api/git/commit` answers: the commit it made. */

@@ -27,6 +27,6 @@ Modifications: import specifiers rewritten to `@anvil-agent/*`; pi request attri
 (`PI_ATTRIBUTION`, client `pi-agent-core`) replaced with Anvil equivalents, see
 `packages/llm/src/identity.ts`.
 
-No code was taken from T3 Code, Orca, Magpie, OpenCode or Hermes Agent; their
-designs informed Anvil's architecture only. Their names, logos and word marks are
-not used.
+Apart from the files listed above, Anvil contains no third-party source code. Other agent tools
+named in `docs/COMPARISON.md` are referenced for feature comparison only; their names, logos and
+word marks are not used.

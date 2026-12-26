@@ -10,6 +10,7 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename, dirname, join, resolve } from "node:path";
 import { createWorkspace } from "@anvil-agent/tools";
+import { runCommand } from "@anvil-agent/worktrees";
 import { decodeId, HttpError, json, readJson } from "../http.ts";
 import { RunRegistry } from "../registry.ts";
 import type { ApiContext } from "./context.ts";
@@ -267,6 +268,38 @@ export class Projects {
 		return { project: viewOf(record, true), projects: this.listViews() };
 	}
 
+	/**
+	 * Makes a new directory under an existing parent folder, initializes a git repository in it when
+	 * asked (the default), and opens it as the active project. A name that is a path or already taken
+	 * is refused, so a typo never lands a project somewhere unexpected.
+	 */
+	async create(request: { parent: string; name: string; git?: boolean }): Promise<ProjectSelection & { gitInitialized: boolean }> {
+		const name = request.name.trim();
+		if (name === "") throw new HttpError(400, "a project name is required");
+		if (name === "." || name === ".." || /[\\/]/.test(name)) {
+			throw new HttpError(400, `invalid project name "${name}": use a single folder name, not a path`);
+		}
+		const parentText = request.parent.trim();
+		if (parentText === "") throw new HttpError(400, "a parent folder is required");
+		const parent = resolve(this.#ctx.cwd, parentText);
+		const parentInfo = await stat(parent).catch(() => undefined);
+		if (parentInfo === undefined || !parentInfo.isDirectory()) {
+			throw new HttpError(400, `parent folder does not exist: ${parent}`);
+		}
+		const target = join(parent, name);
+		const existing = await stat(target).catch(() => undefined);
+		if (existing !== undefined) throw new HttpError(409, `${target} already exists; open it instead`);
+		await mkdir(target);
+		let gitInitialized = false;
+		if (request.git !== false) {
+			const result = await runCommand("git", ["init", "-q"], { cwd: target }).catch(() => undefined);
+			gitInitialized = result?.code === 0;
+		}
+		await this.#activate(target);
+		const record = await this.store.touchCurrent(target);
+		return { project: viewOf(record, true), projects: this.listViews(), gitInitialized };
+	}
+
 	/** Switches the workspace to a project already in the registry. */
 	async select(id: string): Promise<ProjectSelection> {
 		const record = this.store.get(id);
@@ -332,6 +365,18 @@ export async function handleProjects(ctx: ApiContext, req: IncomingMessage, res:
 			return true;
 		}
 		return false;
+	}
+
+	if (path === "/api/projects/create" && req.method === "POST") {
+		const body = await readJson(req);
+		const parent = body.parent;
+		const name = body.name;
+		if (typeof parent !== "string") throw new HttpError(400, "parent must be a folder path");
+		if (typeof name !== "string" || name.trim().length === 0) throw new HttpError(400, "a project name is required");
+		const git = body.git;
+		if (git !== undefined && typeof git !== "boolean") throw new HttpError(400, "git must be true or false");
+		json(res, 200, await projects.create({ parent, name, ...(git === undefined ? {} : { git }) }));
+		return true;
 	}
 
 	if (path === "/api/projects/select" && req.method === "POST") {
