@@ -3,14 +3,17 @@
  * events. It binds to the loopback interface, only opens a session whose id looks like one, reads a
  * request body up to a fixed limit, and cancels a run when the browser goes away. The control API
  * under `/api` is what a desktop or a phone drives, so it wants a token as soon as it leaves
- * loopback, and it serves the client's own files under `/app/` when it is given a directory.
+ * loopback, and it serves the client's own files under `/app/`: the ones it is given, or the ones
+ * the package ships.
  */
 
 import { randomUUID, timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { extname, join, resolve, sep } from "node:path";
+import { dirname, extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { AgentEvent } from "@anvil-agent/agent-core";
 import type { Message } from "@anvil-agent/llm";
 import {
@@ -49,7 +52,7 @@ export interface UiOptions {
 	/** Default: 127.0.0.1. Anything else needs a token. */
 	host?: string;
 	logger?: (message: string) => void;
-	/** A directory whose files are served under `/app/`, for a client that ships its own page. */
+	/** A directory whose files are served under `/app/`. Default: the client this package ships. */
 	assets?: { dir: string };
 	/** What every request must carry, as `Authorization: Bearer <token>` or `?token=<token>`. */
 	token?: string;
@@ -58,6 +61,8 @@ export interface UiOptions {
 export interface UiServer {
 	url: string;
 	port: number;
+	/** True when the client is served under `/app/`. */
+	client: boolean;
 	close(): Promise<void>;
 }
 
@@ -139,6 +144,15 @@ function sameToken(left: string, right: string): boolean {
 	const presented = Buffer.from(left);
 	const expected = Buffer.from(right);
 	return presented.length === expected.length && timingSafeEqual(presented, expected);
+}
+
+/** The client this package ships: beside the sources, or above the built ones. */
+function bundledClient(): string | undefined {
+	const here = dirname(fileURLToPath(import.meta.url));
+	for (const dir of [join(here, "..", "client"), join(here, "..", "..", "client")]) {
+		if (existsSync(join(dir, "index.html"))) return dir;
+	}
+	return undefined;
 }
 
 async function serveAsset(res: ServerResponse, dir: string, requestPath: string): Promise<void> {
@@ -300,14 +314,16 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 		}
 	};
 
+	const clientDir = options.assets?.dir ?? bundledClient();
+
 	const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
 		const url = new URL(req.url ?? "/", "http://localhost");
 		const path = url.pathname;
 
 		// The client's own files are what a browser loads before it can carry a token, and they hold no
 		// workspace data: every route under /api still wants one.
-		if (options.assets !== undefined && req.method === "GET" && (path === "/app" || path.startsWith("/app/"))) {
-			return await serveAsset(res, options.assets.dir, path.slice("/app".length));
+		if (clientDir !== undefined && req.method === "GET" && (path === "/app" || path.startsWith("/app/"))) {
+			return await serveAsset(res, clientDir, path.slice("/app".length));
 		}
 
 		authorize(req, url);
@@ -387,6 +403,7 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 	return {
 		url,
 		port,
+		client: clientDir !== undefined,
 		close: () =>
 			new Promise<void>((closed, failed) => {
 				for (const settle of pending.values()) settle("deny");

@@ -11,7 +11,8 @@
 	"packageManager": "pnpm@12.21.0",
 	"scripts": {
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p clients/web/tsconfig.json",
-		"build": "node scripts/build.mjs",
+		"build": "node scripts/build.mjs && pnpm -C clients/web build",
+		"build:client": "pnpm -C clients/web build",
 		"test": "vitest run",
 		"anvil": "tsx apps/cli/bin/anvil.ts",
 		"mock-upstream": "node scripts/mock-upstream.mjs"

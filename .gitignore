@@ -3,6 +3,7 @@ dist/
 coverage/
 .tmp-*/
 .anvil/
+apps/ui/client/
 *.log
 *.log
 .DS_Store

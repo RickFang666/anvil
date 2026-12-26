@@ -1201,7 +1201,7 @@ async function ui(flags: Record<string, string>): Promise<void> {
 		logger: (message) => console.log(`[ui] ${message}`),
 	});
 	console.log(`[ui] open ${server.url} in a browser`);
-	if (assets !== undefined) console.log(`[ui] the client is at ${server.url}/app/`);
+	if (server.client) console.log(`[ui] the client is at ${server.url}/app/`);
 }
 
 const SESSIONS_URI = "anvil://sessions";

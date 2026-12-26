@@ -7,10 +7,10 @@ The Anvil client in the browser: six screens over the control API of `anvil ui`,
 ```
 pnpm install
 pnpm -C clients/web build
-pnpm anvil ui --cwd <a project> --assets clients/web/dist
+pnpm anvil ui --cwd <a project>
 ```
 
-`anvil ui` then serves the client at `http://127.0.0.1:8788/app/`, and `pnpm -C clients/web dev` serves it from Vite with `/api` proxied to a server on port 8788.
+The build lands in `apps/ui/client`, which `anvil ui` serves at `http://127.0.0.1:8788/app/`; `--assets <dir>` serves another build, and `pnpm -C clients/web dev` serves the client from Vite with `/api` proxied to a server on port 8788.
 
 ## What is in it
 

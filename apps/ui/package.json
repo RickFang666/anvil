@@ -32,7 +32,8 @@
 		"@anvil-agent/tools": "workspace:*"
 	},
 	"files": [
-		"dist"
+		"dist",
+		"client"
 	],
 	"publishConfig": {
 		"access": "public",
