@@ -349,6 +349,15 @@ importers:
       '@anvil-agent/agent-core':
         specifier: workspace:*
         version: link:../../packages/agent-core
+      '@anvil-agent/ask':
+        specifier: workspace:*
+        version: link:../../packages/ask
+      '@anvil-agent/checkpoints':
+        specifier: workspace:*
+        version: link:../../packages/checkpoints
+      '@anvil-agent/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
       '@anvil-agent/llm':
         specifier: workspace:*
         version: link:../../packages/llm
@@ -358,12 +367,21 @@ importers:
       '@anvil-agent/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@anvil-agent/schedule':
+        specifier: workspace:*
+        version: link:../../packages/schedule
       '@anvil-agent/server':
         specifier: workspace:*
         version: link:../../packages/server
       '@anvil-agent/session':
         specifier: workspace:*
         version: link:../../packages/session
+      '@anvil-agent/todo':
+        specifier: workspace:*
+        version: link:../../packages/todo
+      '@anvil-agent/tools':
+        specifier: workspace:*
+        version: link:../../packages/tools
 
   packages/acp:
     dependencies:

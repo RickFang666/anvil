@@ -1,13 +1,16 @@
 /**
- * A local web UI in front of the kernel: one page, a small JSON API, and a run streamed as
- * server-sent events. It binds to the loopback interface, only opens a session whose id looks like
- * one, reads a request body up to a fixed limit, and cancels a run when the browser goes away.
+ * A local web UI in front of the kernel: one page, a JSON API, and a run streamed as server-sent
+ * events. It binds to the loopback interface, only opens a session whose id looks like one, reads a
+ * request body up to a fixed limit, and cancels a run when the browser goes away. The control API
+ * under `/api` is what a desktop or a phone drives, so it wants a token as soon as it leaves
+ * loopback, and it serves the client's own files under `/app/` when it is given a directory.
  */
 
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join, resolve } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 import type { AgentEvent } from "@anvil-agent/agent-core";
 import type { Message } from "@anvil-agent/llm";
 import {
@@ -20,7 +23,17 @@ import {
 import type { DomainEvent } from "@anvil-agent/protocol";
 import { runPrompt, type RunOptions } from "@anvil-agent/server";
 import { eventFileFor, listSessions, readEvents, resolveSessionFile, Session, SessionError } from "@anvil-agent/session";
+import { createWorkspace } from "@anvil-agent/tools";
+import { asset, decodeId, HttpError, json, readJson, send, sseHead } from "./http.ts";
 import { APP_CSS, APP_JS, PAGE_HTML } from "./page.ts";
+import { RunRegistry } from "./registry.ts";
+import { handleCheckpoints } from "./routes/checkpoints.ts";
+import type { ApiContext } from "./routes/context.ts";
+import { handleFiles } from "./routes/files.ts";
+import { handleGateway } from "./routes/gateway.ts";
+import { handleJobs } from "./routes/jobs.ts";
+import { handleRuns } from "./routes/runs.ts";
+import { handleSessions } from "./routes/sessions.ts";
 
 /** Everything a run needs except the prompt; a request may still name a model and a permission mode. */
 export type UiRunOptions = Omit<
@@ -33,9 +46,13 @@ export interface UiOptions {
 	run: UiRunOptions;
 	/** Default: 8788. */
 	port?: number;
-	/** Default: 127.0.0.1. */
+	/** Default: 127.0.0.1. Anything else needs a token. */
 	host?: string;
 	logger?: (message: string) => void;
+	/** A directory whose files are served under `/app/`, for a client that ships its own page. */
+	assets?: { dir: string };
+	/** What every request must carry, as `Authorization: Bearer <token>` or `?token=<token>`. */
+	token?: string;
 }
 
 export interface UiServer {
@@ -63,18 +80,22 @@ export interface UiMessage {
 	error?: string;
 }
 
-const SESSION_ID = /^[A-Za-z0-9-]+$/;
-const BODY_LIMIT = 1_000_000;
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'";
-
-class HttpError extends Error {
-	readonly status: number;
-
-	constructor(status: number, message: string) {
-		super(message);
-		this.status = status;
-	}
-}
+const ASSET_TYPES: Record<string, string> = {
+	".html": "text/html; charset=utf-8",
+	".js": "text/javascript; charset=utf-8",
+	".mjs": "text/javascript; charset=utf-8",
+	".css": "text/css; charset=utf-8",
+	".json": "application/json; charset=utf-8",
+	".map": "application/json; charset=utf-8",
+	".svg": "image/svg+xml",
+	".png": "image/png",
+	".jpg": "image/jpeg",
+	".webp": "image/webp",
+	".ico": "image/x-icon",
+	".wasm": "application/wasm",
+	".woff2": "font/woff2",
+	".txt": "text/plain; charset=utf-8",
+};
 
 function toUiMessage(message: Message): UiMessage {
 	if (message.role === "user") {
@@ -114,74 +135,67 @@ function toUiMessage(message: Message): UiMessage {
 	return { role: "system", text, timestamp: message.timestamp };
 }
 
-function decodeId(raw: string): string {
-	let id: string;
+function sameToken(left: string, right: string): boolean {
+	const presented = Buffer.from(left);
+	const expected = Buffer.from(right);
+	return presented.length === expected.length && timingSafeEqual(presented, expected);
+}
+
+async function serveAsset(res: ServerResponse, dir: string, requestPath: string): Promise<void> {
+	let decoded: string;
 	try {
-		id = decodeURIComponent(raw);
+		decoded = decodeURIComponent(requestPath);
 	} catch {
-		throw new HttpError(400, "not a session id");
+		throw new HttpError(400, "not a path");
 	}
-	if (!SESSION_ID.test(id)) throw new HttpError(400, "not a session id");
-	return id;
-}
-
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
-	const chunks: Buffer[] = [];
-	let size = 0;
-	for await (const chunk of req) {
-		const buffer = chunk as Buffer;
-		size += buffer.length;
-		if (size > BODY_LIMIT) throw new HttpError(413, "the request body is too large");
-		chunks.push(buffer);
-	}
-	const text = Buffer.concat(chunks).toString("utf-8");
-	if (text.trim().length === 0) return {};
-	let parsed: unknown;
+	if (decoded.includes("\0")) throw new HttpError(400, "not a path");
+	const root = resolve(dir);
+	const name = decoded.length === 0 || decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
+	const target = resolve(root, name);
+	if (target !== root && !target.startsWith(root + sep)) throw new HttpError(403, "outside the asset directory");
+	let body: Buffer;
 	try {
-		parsed = JSON.parse(text);
+		body = await readFile(target);
 	} catch {
-		throw new HttpError(400, "the request body is not JSON");
+		throw new HttpError(404, `no asset ${name}`);
 	}
-	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-		throw new HttpError(400, "the request body must be a JSON object");
-	}
-	return parsed as Record<string, unknown>;
-}
-
-function json(res: ServerResponse, status: number, body: unknown): void {
-	res.writeHead(status, {
-		"content-type": "application/json; charset=utf-8",
-		"cache-control": "no-store",
-		"x-content-type-options": "nosniff",
-	});
-	res.end(JSON.stringify(body));
-}
-
-function asset(res: ServerResponse, contentType: string, body: string): void {
-	res.writeHead(200, {
-		"content-type": contentType,
-		"cache-control": "no-store",
-		"x-content-type-options": "nosniff",
-		"content-security-policy": CSP,
-		"referrer-policy": "no-referrer",
-	});
-	res.end(body);
+	asset(res, ASSET_TYPES[extname(target).toLowerCase()] ?? "application/octet-stream", body);
 }
 
 /** Starts the UI server. The returned `close` cancels every run still in flight. */
 export async function startUi(options: UiOptions): Promise<UiServer> {
 	const { run } = options;
-	const sessionDir = run.sessionDir ?? join(resolve(run.cwd), ".anvil", "sessions");
+	const cwd = resolve(run.cwd);
+	const sessionDir = run.sessionDir ?? join(cwd, ".anvil", "sessions");
 	const pending = new Map<string, (decision: ApprovalDecision) => void>();
+	const registry = new RunRegistry();
+	const ctx: ApiContext = {
+		cwd,
+		sessionDir,
+		workspace: createWorkspace(cwd),
+		run,
+		registry,
+		...(options.logger === undefined ? {} : { logger: options.logger }),
+	};
 
-	const send = (res: ServerResponse, event: string, data: unknown): void => {
-		let payload: string;
-		try {
-			payload = JSON.stringify(data ?? null);
-		} catch {
-			payload = JSON.stringify({ unserializable: true });
+	const host = options.host ?? "127.0.0.1";
+	const loopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
+	if (!loopback && options.token === undefined) {
+		throw new Error(`a token is required when the UI is not bound to loopback (host ${host})`);
+	}
+	const origins = new Set<string>();
+
+	const authorize = (req: IncomingMessage, url: URL): void => {
+		const token = options.token;
+		const header = req.headers.authorization;
+		const bearer = typeof header === "string" && header.startsWith("Bearer ") ? header.slice("Bearer ".length) : undefined;
+		const presented = bearer ?? url.searchParams.get("token") ?? undefined;
+		const trusted = token !== undefined && presented !== undefined && sameToken(presented, token);
+		if (token !== undefined && !trusted) throw new HttpError(401, "a token is required");
+		const origin = req.headers.origin;
+		if (origin !== undefined && !trusted && !origins.has(origin)) {
+			throw new HttpError(403, "a request from another origin is refused");
 		}
-		res.write(`event: ${event}\ndata: ${payload}\n\n`);
 	};
 
 	const sessionView = async (id: string): Promise<Record<string, unknown>> => {
@@ -213,16 +227,11 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 			throw new HttpError(400, `permissionMode must be one of ${PERMISSION_MODES.join(", ")}`);
 		}
 		const resume = body.resume;
-		if (resume !== undefined && (typeof resume !== "string" || !SESSION_ID.test(resume))) {
+		if (resume !== undefined && (typeof resume !== "string" || !/^[A-Za-z0-9-]+$/.test(resume))) {
 			throw new HttpError(400, "resume must be a session id");
 		}
 
-		res.writeHead(200, {
-			"content-type": "text/event-stream; charset=utf-8",
-			"cache-control": "no-store, no-transform",
-			connection: "keep-alive",
-			"x-accel-buffering": "no",
-		});
+		sseHead(res);
 		const controller = new AbortController();
 		let finished = false;
 		res.on("close", () => {
@@ -294,23 +303,32 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 	const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
 		const url = new URL(req.url ?? "/", "http://localhost");
 		const path = url.pathname;
+		authorize(req, url);
 
 		if (req.method === "GET" && path === "/") return asset(res, "text/html; charset=utf-8", PAGE_HTML);
 		if (req.method === "GET" && path === "/app.css") return asset(res, "text/css; charset=utf-8", APP_CSS);
 		if (req.method === "GET" && path === "/app.js") return asset(res, "text/javascript; charset=utf-8", APP_JS);
+		if (options.assets !== undefined && req.method === "GET" && (path === "/app" || path.startsWith("/app/"))) {
+			return await serveAsset(res, options.assets.dir, path.slice("/app".length));
+		}
 
 		if (req.method === "GET" && path === "/api/state") {
 			return json(res, 200, {
-				cwd: resolve(run.cwd),
+				cwd,
 				model: run.model,
 				permissionMode: run.permissionMode ?? "full-access",
 				permissionModes: PERMISSION_MODES,
 				sessions: await listSessions(sessionDir),
 			});
 		}
-		if (req.method === "GET" && path === "/api/sessions") {
-			return json(res, 200, await listSessions(sessionDir));
-		}
+
+		if (await handleRuns(ctx, req, res, url)) return;
+		if (await handleSessions(ctx, req, res, url)) return;
+		if (await handleCheckpoints(ctx, req, res, url)) return;
+		if (await handleGateway(ctx, req, res, url)) return;
+		if (await handleFiles(ctx, req, res, url)) return;
+		if (await handleJobs(ctx, req, res, url)) return;
+
 		const session = /^\/api\/sessions\/([^/]+)(\/events)?$/.exec(path);
 		if (req.method === "GET" && session !== null) {
 			const id = decodeId(session[1] ?? "");
@@ -351,13 +369,16 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 		});
 	});
 
-	const host = options.host ?? "127.0.0.1";
 	await new Promise<void>((listening, failed) => {
 		server.once("error", failed);
 		server.listen(options.port ?? 8788, host, () => listening());
 	});
 	const { port } = server.address() as AddressInfo;
-	const url = `http://${host}:${port}`;
+	origins.add(`http://${host}:${port}`);
+	if (loopback) {
+		for (const name of ["localhost", "127.0.0.1", "[::1]"]) origins.add(`http://${name}:${port}`);
+	}
+	const url = `http://${host.includes(":") ? `[${host}]` : host}:${port}`;
 	options.logger?.(`listening on ${url}`);
 	return {
 		url,
@@ -366,6 +387,7 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 			new Promise<void>((closed, failed) => {
 				for (const settle of pending.values()) settle("deny");
 				pending.clear();
+				registry.close();
 				server.closeAllConnections();
 				server.close((error) => (error === undefined ? closed() : failed(error)));
 			}),

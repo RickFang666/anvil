@@ -19,11 +19,17 @@
 	},
 	"dependencies": {
 		"@anvil-agent/agent-core": "workspace:*",
+		"@anvil-agent/ask": "workspace:*",
+		"@anvil-agent/checkpoints": "workspace:*",
+		"@anvil-agent/jobs": "workspace:*",
 		"@anvil-agent/llm": "workspace:*",
 		"@anvil-agent/policy": "workspace:*",
 		"@anvil-agent/protocol": "workspace:*",
+		"@anvil-agent/schedule": "workspace:*",
 		"@anvil-agent/server": "workspace:*",
-		"@anvil-agent/session": "workspace:*"
+		"@anvil-agent/session": "workspace:*",
+		"@anvil-agent/todo": "workspace:*",
+		"@anvil-agent/tools": "workspace:*"
 	},
 	"files": [
 		"dist"
