@@ -255,7 +255,8 @@ gateway.
   process has nothing to enforce with on Windows, so a plan there is `none`. Codex CLI still leads:
   its boundary is on by default in its presets and covers Windows too.
 - **No installed desktop or mobile application, and no IDE extension of its own.** `anvil ui`
-  serves a six-screen client in the browser under `/app/`, and an editor can drive Anvil over ACP,
+  serves its conversation client in the browser under `/app/`, `clients/desktop` wraps it in a Tauri 2
+  window that still has to be built from source, and an editor can drive Anvil over ACP,
   but nothing ships as an installed app yet.
 - **A thin host of agents.** `delegate` can hand a worktree to another vendor's agent over ACP, and
   that agent reads, writes and runs commands through Anvil under the delegating run's policy.

@@ -28,6 +28,37 @@ anvil demo
 [docs/QUICKSTART.zh-CN.md](docs/QUICKSTART.zh-CN.md) 从一把密钥讲到多个账户前面的网关、把已安装的
 agent 指向它，以及它花掉多少的账本。
 
+## 客户端
+
+`anvil ui` 提供的是一段对话，而不是一块仪表盘。一个会话就是一条线程：回答随流到达，接连而来的工具调用
+折叠成一组，展开就能看到参数、补丁与结果；审批与提问就地回答；运行干活时发去的消息，要么让它转向，要么
+等这一轮结束。
+
+![客户端里的一个会话：展开的工具调用，旁边是它改了什么](docs/screenshots/client.png)
+
+| 新会话 | 工作区的文件 |
+| --- | --- |
+| ![空会话，以及可以起步的任务](docs/screenshots/client-empty.png) | ![文件面板，浏览工作区](docs/screenshots/client-files.png) |
+
+- **左侧是会话**：按新旧排序、按天分组、可检索；`Ctrl+B` 收起这一栏。
+- **中间是这次运行**：随流到达的文本、折叠起来的推理、带参数、补丁与结果的工具调用，以及运行维护的待办
+  清单。你不往回滚，它就跟着最新一行；滚走了，一个按钮把你带回去。
+- **审批与提问就地回答**：放行一次、对整个会话放行或拒绝，并可以给运行留一句话；提问可以选一个选项、自己
+  写一个答案，或者不回答。
+- **运行可以中途转向**：运行中发去的消息要么让它转向，要么排队等这一轮结束；`Esc` 停掉它。
+- **右侧是面板**：这个会话改了什么（按文件给出 diff，最新一个检查点一键撤销）、工作区的文件，以及它花掉的
+  token 与费用；`Ctrl+J` 收起它。
+- **模型与权限模式**在输入框旁边选，并会记住；`Ctrl+I` 聚焦输入框，`Enter` 发送，`Shift+Enter` 换行。
+- **它从你离开的地方接着来**：地址栏带着会话，刷新会重新打开它，仍在干活的运行会被接上，服务已经不保留的
+  帧会明说，而不是悄悄丢行。
+
+```bash
+anvil ui --cwd <项目目录>      # 然后打开 http://127.0.0.1:8788/app/
+```
+
+`clients/desktop` 用一个 Tauri 2 窗口打开同一个客户端；它背后的控制 API——脚本或手机驱动的那一套——见
+[docs/CLIENT.zh-CN.md](docs/CLIENT.zh-CN.md)。
+
 ## 它不一样在哪
 
 - **网关是产品的一部分，而不是一个设置项。** 单一 HTTP 入口同时接受 Anthropic Messages、OpenAI Chat
@@ -41,10 +72,10 @@ agent 指向它，以及它花掉多少的账本。
   不需要把任何密钥贴进文件。
 - **一次运行留下的轨迹可以回放。** 会话是一棵只追加的树，可续跑、可分叉、可检索、可导出、可导入；每次
   写入都有检查点，所以 `anvil diff` 能看出改了什么，`anvil undo` 能把它放回去。
-- **客户端，而不只是一个页面。** `anvil ui` 在 `/app/` 下提供一个 React 客户端——运行、会话、检查点、
-  文件、任务与网关六个界面——它走的是控制 API，`@anvil-agent/client-api` 把每条路由包成带类型的方法。
-  `clients/desktop` 用一个 Tauri 2 窗口装起这个客户端，并从服务加载它；手机或你自己的脚本驱动的是
-  同一套路由。
+- **客户端，而不只是一个页面。** `anvil ui` 在 `/app/` 下提供一个 React 客户端：每个会话一段对话，
+  里面有这次运行的工具调用、审批与提问，左边是工作区的会话，右边是这次运行改了什么。它走的是控制
+  API，`@anvil-agent/client-api` 把每条路由包成带类型的方法；`clients/desktop` 用一个 Tauri 2 窗口装起
+  它，并从服务加载；手机或你自己的脚本驱动的是同一套路由。
 - **小，而且本地。** MIT、TypeScript、只有两个运行时依赖（`diff` 与 `partial-json`），没有原生模块，
   不需要账号，没有遥测——一个 CLI、一个本地 Web UI、双向 MCP，以及给编辑器用的 ACP agent。
 
@@ -58,7 +89,7 @@ agent 指向它，以及它花掉多少的账本。
 | 会话 | 一棵只追加的树：续跑、分叉、检索、导出、导入、事件日志，以及 `anvil diff` 与 `anvil undo` 背后的检查点。 |
 | 控制 | 权限模式与权限规则、审批闸门、生命周期钩子、可选的操作系统沙箱。 |
 | 互操作 | MCP 客户端与服务端、给编辑器用的 ACP agent，以及跑在网关上或以 worktree 委派出去的外部 agent。 |
-| 界面 | `anvil chat`、`anvil run`、本地 Web UI（`anvil ui`）及其 `/app/` 下的客户端、包住这个客户端的 Tauri 2 桌面外壳、定时运行与后台任务。 |
+| 界面 | `anvil chat`、`anvil run`、本地 Web UI（`anvil ui`）及其 `/app/` 下的对话式客户端、包住这个客户端的 Tauri 2 桌面外壳、定时运行与后台任务。 |
 
 [docs/ARCHITECTURE.zh-CN.md](docs/ARCHITECTURE.zh-CN.md) 逐个文件讲清每一部分，并列出所有包。
 
@@ -70,7 +101,7 @@ anvil init                        # 起步用的 .anvil/config.json、.anvil/.gi
 anvil doctor                      # node、配置、模型通路、git、沙箱、MCP
 anvil gateway --upstream <url>    # 网关，挡在一个服务商或一个账户池前面
 anvil chat                        # 交互式会话；/help 列出斜杠命令
-anvil ui                          # 本地界面：一个单页，以及 /app/ 下六个界面的客户端
+anvil ui                          # 本地界面：/app/ 下的客户端，/ 会把你送过去
 anvil sessions                    # 运行记下了什么；anvil run --resume <id> 续跑，--fork 分叉
 anvil diff                        # 上一次运行改了什么；anvil undo 把文件放回去
 anvil route claude                # 把已安装的 agent 指向网关（还有 codex、gemini、opencode）
@@ -98,7 +129,7 @@ T3 Code、pi、Orca、Magpie 做出来的。[docs/COMPARISON.zh-CN.md](docs/COMP
 | --- | --- |
 | [QUICKSTART.zh-CN.md](docs/QUICKSTART.zh-CN.md) | 从一把密钥到多个账户前面的网关。 |
 | [COMMANDS.zh-CN.md](docs/COMMANDS.zh-CN.md) | 每条命令配一行说明。 |
-| [CLIENT.zh-CN.md](docs/CLIENT.zh-CN.md) | `anvil ui` 在 `/app/` 下提供的客户端、包住它的桌面外壳，以及它背后的控制 API。 |
+| [CLIENT.zh-CN.md](docs/CLIENT.zh-CN.md) | `anvil ui` 在 `/app/` 下提供的对话式客户端、包住它的桌面外壳，以及它背后的控制 API。 |
 | [ARCHITECTURE.zh-CN.md](docs/ARCHITECTURE.zh-CN.md) | 每一部分做什么，以及包一览表。 |
 | [EXTENDING.zh-CN.md](docs/EXTENDING.zh-CN.md) | 扩展、钩子、规则、命令、子代理、MCP、语言服务器、委派。 |
 | [ACP.zh-CN.md](docs/ACP.zh-CN.md) | Anvil 作为给编辑器用的 ACP agent，以及作为 ACP 客户端。 |

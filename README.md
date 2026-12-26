@@ -30,6 +30,41 @@ From a clone the same two commands are `pnpm install` and `pnpm anvil demo`. For
 another; [docs/QUICKSTART.md](docs/QUICKSTART.md) walks from a key to a gateway in front of several
 accounts, an installed agent pointed at it, and the ledger of what it spent.
 
+## The client
+
+`anvil ui` serves a conversation rather than a dashboard. One session is one thread: the answer streams
+in, the tool calls that follow each other fold into a group you open to read the arguments, the patch and
+the result, an approval or a question is answered where it appears, and a message sent while the run
+works either steers it or waits for the turn to end.
+
+![A session in the client, with a tool call opened and the changes it made beside it](docs/screenshots/client.png)
+
+| A new session | The files of the workspace |
+| --- | --- |
+| ![An empty session, with tasks to start from](docs/screenshots/client-empty.png) | ![The files panel, browsing the workspace](docs/screenshots/client-files.png) |
+
+- **Sessions on the left**, newest first, grouped by day and searchable; `Ctrl+B` hides the column.
+- **The run in the middle**: text as it streams, the reasoning behind a fold, tool calls with their
+  arguments, patch and result, and the todo list the run keeps. It follows the newest row until you
+  scroll away, and one button brings you back.
+- **Approvals and questions in place**: allow once, allow for the session or deny, with a note for the
+  run; answer a question with a choice, in your own words, or not at all.
+- **A run you can steer**: a message sent during a run turns it or queues a follow-up for the end of the
+  turn, and `Esc` stops it.
+- **A panel on the right**: what the session changed, as a diff per file with the newest checkpoint
+  undone in one click, the files of the workspace, and the tokens and cost it spent; `Ctrl+J` hides it.
+- **The model and the permission mode** are chosen beside the composer and remembered; `Ctrl+I` focuses
+  the box, `Enter` sends and `Shift+Enter` starts a line.
+- **It picks up where it left off**: the address bar carries the session, a reload reopens it, a run that
+  is still working is joined, and a stream the server no longer holds says so instead of losing rows.
+
+```bash
+anvil ui --cwd <a project>      # then open http://127.0.0.1:8788/app/
+```
+
+`clients/desktop` opens the same client in a Tauri 2 window, and [docs/CLIENT.md](docs/CLIENT.md) covers
+the control API behind it — the one a script or a phone drives.
+
 ## Why Anvil
 
 - **The gateway is part of the product, not a setting.** One HTTP surface accepts Anthropic Messages,
@@ -46,10 +81,11 @@ accounts, an installed agent pointed at it, and the ledger of what it spent.
 - **A run leaves a trail you can replay.** The session is an append-only tree you can resume, fork,
   search, export and import, and every write is checkpointed, so `anvil diff` shows what changed and
   `anvil undo` puts it back.
-- **A client, not only a page.** `anvil ui` serves a React client under `/app/` — run, sessions,
-  checkpoints, files, jobs and the gateway in six screens — over a control API that
-  `@anvil-agent/client-api` wraps as typed methods. `clients/desktop` puts that client in a Tauri 2
-  window that loads it from the server, and a phone or a script of your own drives the same routes.
+- **A client, not only a page.** `anvil ui` serves a React client under `/app/`: a conversation per
+  session, with the tool calls, approvals and questions of the run in it, the sessions of the workspace
+  on the left and what the run changed on the right. It speaks a control API that
+  `@anvil-agent/client-api` wraps as typed methods, `clients/desktop` puts it in a Tauri 2 window that
+  loads it from the server, and a phone or a script of your own drives the same routes.
 - **Small and local.** MIT, TypeScript, two runtime dependencies (`diff` and `partial-json`), no native
   modules, no account, no telemetry — a CLI, a local web UI, MCP in both directions and an ACP agent
   for editors.
@@ -64,7 +100,7 @@ accounts, an installed agent pointed at it, and the ledger of what it spent.
 | Sessions | An append-only tree: resume, fork, search, export, import, an event log, and checkpoints behind `anvil diff` and `anvil undo`. |
 | Control | Permission modes and rules, an approval gate, lifecycle hooks, an opt-in OS sandbox for shell commands. |
 | Interop | MCP client and server, an ACP agent for editors, and outside agents that either run on the gateway or take a worktree as a delegate. |
-| Interfaces | `anvil chat`, `anvil run`, the local web UI (`anvil ui`) with its client under `/app/`, a Tauri 2 desktop shell around that client, scheduled runs and background jobs. |
+| Interfaces | `anvil chat`, `anvil run`, the local web UI (`anvil ui`) with its conversation client under `/app/`, a Tauri 2 desktop shell around that client, scheduled runs and background jobs. |
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) goes through each part, file by file, and lists every
 package.
@@ -77,7 +113,7 @@ anvil init                        # a starter .anvil/config.json, .anvil/.gitign
 anvil doctor                      # node, config, model access, git, the sandbox, MCP
 anvil gateway --upstream <url>    # the gateway, in front of one provider or a pool of accounts
 anvil chat                        # an interactive session; /help lists the slash commands
-anvil ui                          # the local UI: one page, and the six-screen client under /app/
+anvil ui                          # the local UI: the client under /app/, and / sends you there
 anvil sessions                    # what runs recorded; anvil run --resume <id> continues one, --fork branches
 anvil diff                        # what the last run changed; anvil undo puts a file back
 anvil route claude                # point an installed agent at the gateway (codex, gemini, opencode too)
@@ -106,7 +142,7 @@ feature, says which source each fact came from, and lists where Anvil is still b
 | --- | --- |
 | [QUICKSTART.md](docs/QUICKSTART.md) | From a key to a gateway in front of several accounts. |
 | [COMMANDS.md](docs/COMMANDS.md) | Every command with a one-line comment. |
-| [CLIENT.md](docs/CLIENT.md) | The client `anvil ui` serves under `/app/`, the desktop shell around it, and the control API behind it. |
+| [CLIENT.md](docs/CLIENT.md) | The conversation client `anvil ui` serves under `/app/`, the desktop shell around it, and the control API behind it. |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | What each part does, and the package table. |
 | [EXTENDING.md](docs/EXTENDING.md) | Extensions, hooks, rules, commands, subagents, MCP, language servers, delegation. |
 | [ACP.md](docs/ACP.md) | Anvil as an ACP agent for editors, and as an ACP client. |

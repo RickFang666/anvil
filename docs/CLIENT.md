@@ -2,9 +2,9 @@
 
 English | [简体中文](CLIENT.zh-CN.md)
 
-`anvil ui` serves a client under `/app/`: six screens over the control API, written in React and
-built by Vite. This page says how to open it, what each screen does, which routes it talks to, and
-how another program — a desktop shell, a phone, a script of your own — drives the same API.
+`anvil ui` serves a client under `/app/`: one conversation per session over the control API, written in
+React and built by Vite. This page says how to open it, what each part of it does, which routes it talks
+to, and how another program — a desktop shell, a phone, a script of your own — drives the same API.
 
 ## Open it
 
@@ -16,7 +16,9 @@ The `@anvil-agent/ui` package ships the built client, so an installed `anvil ui`
 flag and prints where it is. `--assets <dir>` serves another build, `--port <port>` moves the
 server, and a `--host` that is not loopback needs `--token <token>`: every route under `/api` then
 wants it as `Authorization: Bearer <token>`. The client's own files are served without one, because
-a browser has to load them before it can carry a token and they hold no workspace data.
+a browser has to load them before it can carry a token and they hold no workspace data. A server that
+has a client sends `/` to `/app/`; one that ships none serves a single built-in page at `/` instead, so
+an older package still opens.
 
 From a clone, `pnpm build:client` builds `clients/web` into `apps/ui/client` first, and
 `pnpm -C clients/web dev` serves it from Vite with `/api` proxied to a server on port 8788.
@@ -39,19 +41,19 @@ next start has them filled in and deleting that file asks again. It needs a Rust
 Windows the WebView2 runtime that Windows 11 already carries. Bundling is off in `tauri.conf.json`
 until a release decides its icons and its signing.
 
-## The six screens
+## What the client shows
 
-| Screen | What it does |
+| Part | What it does |
 | --- | --- |
-| Run | Starts a run and watches it: text and tool calls as they stream, an approval or a question answered in place, Stop, and any earlier run reopened. |
-| Sessions | The sessions of the project, a search across their transcripts, and one session's usage, todos, delegations and events. |
-| Checkpoints | What a session changed in the workspace, and the undo of the newest checkpoint. |
-| Files | The workspace tree and the text of a file. |
-| Jobs | Background runs with their logs, and the project's schedule. |
-| Gateway | Health, models, usage and the account pool of the model gateway. |
+| The conversation | The rows of the session: what you sent, the answer as it streams with its reasoning behind a fold, the tool calls that followed each other as one group you open to read the arguments, the patch and the result, the approvals and questions of the run, and the notices it raised. It follows the newest row until you scroll away, and a button brings you back. |
+| The composer | Starts a run, or sends a message to the one at work — `steer` turns it, `followUp` waits for the turn to end. The model and the permission mode are picked beside it and remembered, and the todo list the run keeps sits above it. |
+| The sessions | Every session of the workspace, newest first, grouped by day, with a search over their titles. |
+| The panel | What the session changed, as a diff per file with the newest checkpoint undone in one click; the files of the workspace, one directory and one text file at a time; the tokens and the cost the session spent. |
 
-Every screen is a link: `?tab=<screen>`, `?session=<id>` and `?run=<id>` open one on its own, so a
-run can be bookmarked or sent to someone.
+`Ctrl+B` hides the sessions, `Ctrl+J` the panel, `Ctrl+I` focuses the composer and `Esc` stops the run.
+The address bar carries `?session=<id>`, so a reload or a link comes back to the same session, and
+`?run=<id>` follows a run on its own. Opening a session another run still holds joins that run instead of
+refusing it, and a stream the server no longer holds says which frames it lost and offers a reload.
 
 ## The control API
 
@@ -128,13 +130,13 @@ await client.followRun(
 
 ## Where the code is
 
-- `clients/web` — the client: `src/client.ts` builds it from `@anvil-agent/client-api`,
-  `src/hooks.ts` holds `useLoad`, `src/ui.tsx` the panels and fields the screens share, one file per
-  screen under `src/screens`, and Tailwind for the styling. The bundle loads no inline script or
-  style, which is what the server's content security policy allows.
-- `packages/client-api` — the typed client, its HTTP transport and its frame parser.
-- `apps/ui` — the server: the control API under `/api`, the single page at `/`, and the client's
-  files under `/app/`.
+- `clients/web` — the client: `src/client.ts` builds it from `@anvil-agent/client-api`, `src/store.ts`
+  holds what it shows, `src/components` one file per part, and Tailwind for the styling. The bundle loads
+  no inline script or style, which is what the server's content security policy allows.
+- `packages/client-api` — the typed client, its HTTP transport, its frame parser, and `conversation.ts`:
+  the rows a client shows, as a pure reducer over a run's frames and over a transcript.
+- `apps/ui` — the server: the control API under `/api`, the client's files under `/app/`, and the
+  built-in page at `/` for a build that carries no client.
 - `clients/desktop` — the Tauri 2 shell around the client: `shell/` is the connect screen, and
   `src-tauri/` the application, its window and its two commands.
 - `experiments/nsh-client` — a native Rust client over the same API, kept as an experiment.

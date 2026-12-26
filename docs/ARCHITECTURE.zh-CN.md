@@ -12,21 +12,23 @@ Anvil 的每一部分做什么、代码在哪：先是按领域展开的能力�
   权限模式不允许的工具调用会就地询问（`allow write (write)? [y/N]`）；第一次 Ctrl+C 取消正在进行的一轮，
   再按一次退出。以 `\` 结尾的行会在下一行继续；每一轮结束都会打印状态行：停止原因、token、成本、模型、
   权限模式与会话。管道输入同样可用，脚本可以驱动整个会话。
-- **Web UI**（`apps/ui`）—— `anvil ui` 在 `127.0.0.1:8788` 上提供一个无需构建的页面：会话列表、带工具调用
+- **Web UI**（`apps/ui`）—— `anvil ui` 在 `127.0.0.1:8788` 上提供一个无需构建的页面，服务不带客户端时
+  就退回它：会话列表、带工具调用
   及其 diff 的会话记录、事件时间线，以及一次运行的 token 与成本。Enter 发送消息，Stop（或关闭标签页）
   取消运行，权限模式不允许直接执行的工具调用在页面里审批。页面只依赖一组很小的 JSON API
   （`GET /api/state`、`GET /api/sessions/<id>`、`GET /api/sessions/<id>/events`）和一个流式端点
   （`POST /api/run`），后者会送出 `text`、`tool`、`domain`、`approval` 与 `result` 事件。服务只监听
   回环地址，只打开 id 形似会话 id 的会话，请求体按固定上限读取，并且绝不把运行输出当作标记渲染。
 - **客户端**（`clients/web`、`packages/client-api`）—— 同一个服务还在 `/app/` 下提供一个 React 客户端，由
-  Vite 构建到 `apps/ui/client`：六个界面走控制 API，一个给一次运行（文本与工具调用随流到达，审批或提问
-  就地回答），其余分别给会话、检查点、文件、任务与网关，而且每个界面都有自己的链接（`?tab=`、
-  `?session=`、`?run=`）。它走的 API 就是控制 API：`POST /api/runs` 发起一次运行，
+  Vite 构建到 `apps/ui/client`，并把 `/` 送到那里：每个会话一段对话，里面有这次运行的工具调用、审批与
+  提问，左边是工作区的会话，右边是这次运行改了什么，`?session=` 与 `?run=` 各自是一个链接。它走的 API
+  就是控制 API：`POST /api/runs` 发起一次运行，
   `GET /api/runs/<id>/stream?since=<n>` 以带序号的 server-sent 帧跟随它，`/api/sessions`、
   `/api/checkpoints`、`/api/files`、`/api/jobs`、`/api/schedule` 与 `/api/gateway` 下的路由读其余部分——
   只要不是回环地址就必须给令牌，此后 `/api` 下每条路由都要它。`@anvil-agent/client-api` 就是这套 API 的
   带类型客户端：每条路由一个方法，一次运行的帧作为事件，一个会把被切断成两半的帧留到后半段到达的解析器，
-  以及一个桌面外壳或手机可以替换的 `Transport`。`clients/desktop` 就是那个外壳：一个 Tauri 2 窗口，问你要
+  客户端显示的那套对话模型（`conversation.ts`），以及一个桌面外壳或手机可以替换的 `Transport`。
+  `clients/desktop` 就是那个外壳：一个 Tauri 2 窗口，问你要
   连哪个服务，把答案记在它自己的配置目录里，然后显示那个服务提供的客户端。两者都写在
   [docs/CLIENT.zh-CN.md](CLIENT.zh-CN.md) 里。
 - **网关**（`packages/gateway`）—— 单一 HTTP 入口，同时接受 Anthropic Messages（`POST /v1/messages`）、
@@ -376,6 +378,6 @@ Anvil 的每一部分做什么、代码在哪：先是按领域展开的能力�
 | `@anvil-agent/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
 | `@anvil-agent/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil-agent/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
-| `@anvil-agent/ui` | 本地 Web UI：一个页面、`/api` 下的控制 API、以 server-sent events 流式送出的运行，以及 `/app/` 下客户端的文件。 |
-| `@anvil-agent/client-api` | 控制 API 的带类型客户端：每条路由一个方法、一次运行的帧作为事件、流解析器，以及桌面外壳或手机可以替换的传输层。 |
+| `@anvil-agent/ui` | 本地 Web UI：`/api` 下的控制 API、以 server-sent events 流式送出的运行、`/app/` 下客户端的文件，以及不带客户端的构建所用的内置页面。 |
+| `@anvil-agent/client-api` | 控制 API 的带类型客户端：每条路由一个方法、一次运行的帧作为事件、流解析器、客户端显示的那套对话模型，以及桌面外壳或手机可以替换的传输层。 |
 | `@anvil-agent/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil demo`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil todos`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil lsp`、`anvil acp`、`anvil agents`、`anvil route`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |

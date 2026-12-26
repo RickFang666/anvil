@@ -14,7 +14,8 @@ What each part of Anvil does and where it lives: first the tour by area, then th
   while the next one leaves. A line that ends in `\` continues on the next line, and every turn ends
   with a status line: stop reason, tokens, cost, model, permission mode and session. Piped input
   works too, so a script can drive a whole session.
-- **Web UI** (`apps/ui`) — `anvil ui` serves one page on `127.0.0.1:8788` with no build step: the
+- **Web UI** (`apps/ui`) — `anvil ui` serves one page on `127.0.0.1:8788` with no build step, the
+  fallback for a server that ships no client: the
   session list, the transcript with tool calls and their diffs, the event timeline, and the tokens
   and cost of a run. Enter sends a message, Stop (or closing the tab) cancels the run, and a tool
   call the permission mode does not allow on its own is approved in the page. The page talks to a
@@ -23,15 +24,16 @@ What each part of Anvil does and where it lives: first the tour by area, then th
   `result` events. The server binds to the loopback interface, only opens a session whose id looks
   like one, reads a body up to a fixed limit, and never renders a run's output as markup.
 - **Client** (`clients/web`, `packages/client-api`) — the same server serves a React client under
-  `/app/`, built by Vite into `apps/ui/client`: six screens over the control API, one for a run
-  (text and tool calls as they stream, an approval or a question answered in place), one each for
-  sessions, checkpoints, files, jobs and the gateway, and every screen is a link of its own
-  (`?tab=`, `?session=`, `?run=`). The API it talks to is the control API: `POST /api/runs` starts a
+  `/app/`, built by Vite into `apps/ui/client`, and sends `/` there: one conversation per session, with
+  the tool calls, approvals and questions of the run in it, the sessions of the workspace on the left and
+  what the run changed on the right, and `?session=` and `?run=` as links of their own. The API it talks
+  to is the control API: `POST /api/runs` starts a
   run, `GET /api/runs/<id>/stream?since=<n>` follows it as numbered server-sent frames, and the
   routes under `/api/sessions`, `/api/checkpoints`, `/api/files`, `/api/jobs`, `/api/schedule` and
   `/api/gateway` read the rest — a host that is not loopback needs a token, which every route under
   `/api` then wants. `@anvil-agent/client-api` is that API as a typed client: one method per route, a
-  run's frames as events, a parser that keeps a frame a chunk cut in half, and a `Transport` a
+  run's frames as events, a parser that keeps a frame a chunk cut in half, the conversation model a
+  client shows (`conversation.ts`), and a `Transport` a
   desktop shell or a phone replaces. `clients/desktop` is that shell: a Tauri 2 window that asks
   which server to talk to, remembers the answer in its own configuration directory, and then shows
   the client that server serves. [docs/CLIENT.md](CLIENT.md) describes both.
@@ -488,6 +490,6 @@ What each part of Anvil does and where it lives: first the tour by area, then th
 | `@anvil-agent/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
 | `@anvil-agent/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil-agent/server` | Composition root for one run: model, tools, session, persistence. |
-| `@anvil-agent/ui` | The local web UI: one page, the control API under `/api`, a run streamed as server-sent events, and the client's files under `/app/`. |
-| `@anvil-agent/client-api` | The control API as a typed client: one method per route, a run's frames as events, the stream parser, and the transport a desktop shell or a phone replaces. |
+| `@anvil-agent/ui` | The local web UI: the control API under `/api`, a run streamed as server-sent events, the client's files under `/app/`, and a built-in page for a build that carries no client. |
+| `@anvil-agent/client-api` | The control API as a typed client: one method per route, a run's frames as events, the stream parser, the conversation model a client shows, and the transport a desktop shell or a phone replaces. |
 | `@anvil-agent/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil demo`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil todos`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil lsp`, `anvil acp`, `anvil agents`, `anvil route`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |

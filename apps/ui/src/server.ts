@@ -53,8 +53,11 @@ export interface UiOptions {
 	/** Default: 127.0.0.1. Anything else needs a token. */
 	host?: string;
 	logger?: (message: string) => void;
-	/** A directory whose files are served under `/app/`. Default: the client this package ships. */
-	assets?: { dir: string };
+	/**
+	 * The client served under `/app/`: the directory named here, or the one this package ships.
+	 * `bundled: false` serves the built-in page instead, for a build that carries no client.
+	 */
+	assets?: { dir?: string; bundled?: boolean };
 	/** What every request must carry, as `Authorization: Bearer <token>` or `?token=<token>`. */
 	token?: string;
 }
@@ -316,7 +319,7 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 		}
 	};
 
-	const clientDir = options.assets?.dir ?? bundledClient();
+	const clientDir = options.assets?.bundled === false ? undefined : (options.assets?.dir ?? bundledClient());
 
 	const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
 		const url = new URL(req.url ?? "/", "http://localhost");
@@ -328,11 +331,20 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 			return await serveAsset(res, clientDir, path.slice("/app".length));
 		}
 
+		// A browser that opens the UI lands on the client, and the token it was given travels with it.
+		if (clientDir !== undefined && req.method === "GET" && path === "/") {
+			res.writeHead(302, { location: `/app/${url.search}` });
+			res.end();
+			return;
+		}
+
 		authorize(req, url);
 
-		if (req.method === "GET" && path === "/") return asset(res, "text/html; charset=utf-8", PAGE_HTML);
-		if (req.method === "GET" && path === "/app.css") return asset(res, "text/css; charset=utf-8", APP_CSS);
-		if (req.method === "GET" && path === "/app.js") return asset(res, "text/javascript; charset=utf-8", APP_JS);
+		if (clientDir === undefined) {
+			if (req.method === "GET" && path === "/") return asset(res, "text/html; charset=utf-8", PAGE_HTML);
+			if (req.method === "GET" && path === "/app.css") return asset(res, "text/css; charset=utf-8", APP_CSS);
+			if (req.method === "GET" && path === "/app.js") return asset(res, "text/javascript; charset=utf-8", APP_JS);
+		}
 
 		if (req.method === "GET" && path === "/api/state") {
 			return json(res, 200, {

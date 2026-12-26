@@ -1,12 +1,12 @@
 import { createServer, type Server } from "node:http";
-import { access, mkdtemp } from "node:fs/promises";
+import { access, mkdtemp, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createGatewayHandler, defaultAccounts, GatewayState } from "@anvil-agent/gateway";
-import { startUi, type UiRunOptions, type UiServer } from "@anvil-agent/ui";
+import { startUi, type UiOptions, type UiRunOptions, type UiServer } from "@anvil-agent/ui";
 
 const servers: Server[] = [];
 const uis: UiServer[] = [];
@@ -69,10 +69,12 @@ async function startTestGateway(reply: (turns: number) => Response): Promise<str
 async function startTestUi(
 	gatewayUrl: string,
 	overrides: Partial<UiRunOptions> = {},
+	options: Partial<UiOptions> = {},
 ): Promise<{ ui: UiServer; cwd: string }> {
 	const cwd = await mkdtemp(join(tmpdir(), "anvil-ui-"));
 	const ui = await startUi({
 		port: 0,
+		...options,
 		run: {
 			cwd,
 			gatewayUrl,
@@ -125,9 +127,27 @@ const post = (url: string, body: unknown): Promise<Response> =>
 	});
 
 describe("the web UI", () => {
-	it("serves the page, its assets and the state of the workspace", async () => {
+	it("serves the client it is given and sends the root to it", async () => {
 		const gatewayUrl = await startTestGateway(() => textStream("unused"));
-		const { ui, cwd } = await startTestUi(gatewayUrl);
+		const dir = await mkdtemp(join(tmpdir(), "anvil-client-"));
+		await writeFile(join(dir, "index.html"), '<!doctype html><div id="root"></div>');
+		const { ui } = await startTestUi(gatewayUrl, {}, { assets: { dir } });
+
+		const root = await fetch(`${ui.url}/`, { redirect: "manual" });
+		expect(root.status).toBe(302);
+		expect(root.headers.get("location")).toBe("/app/");
+
+		const page = await fetch(`${ui.url}/app/`);
+		expect(page.status).toBe(200);
+		expect(page.headers.get("content-type")).toContain("text/html");
+		expect(page.headers.get("content-security-policy")).toContain("script-src 'self'");
+		expect(await page.text()).toContain('id="root"');
+		expect((await fetch(`${ui.url}/app.js`)).status).toBe(404);
+	});
+
+	it("serves the built-in page and the state of the workspace when it ships no client", async () => {
+		const gatewayUrl = await startTestGateway(() => textStream("unused"));
+		const { ui, cwd } = await startTestUi(gatewayUrl, {}, { assets: { bundled: false } });
 
 		const page = await fetch(`${ui.url}/`);
 		expect(page.status).toBe(200);

@@ -216,13 +216,15 @@ The packages are on npm: 32 of them build to `dist` and ship under `@anvil-agent
 depended on outside this repository. The scope is `anvil-agent` because the plain `anvil` name on
 npm belongs to someone else.
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes each of them.
-`anvil ui` is now the control API a client drives as well, and it serves a client of its own: six
-screens in React under `/app/` — a run with its stream, its approvals and its questions, and the
-sessions, checkpoints, files, jobs and gateway of the workspace — over routes that
+`anvil ui` is now the control API a client drives as well, and it serves a client of its own: a
+conversation per session in React under `/app/` — the answer as it streams, the tool calls you open to
+read their arguments, patch and result, the approvals and questions of the run answered in place, the
+sessions of the workspace on the left and what the run changed on the right — over routes that
 `@anvil-agent/client-api` wraps as one typed method each, with a run's frames arriving as events and
 a `Transport` a desktop shell or a phone replaces. The build lands in `apps/ui/client`, so an
-installed `anvil ui` serves the client without a flag, and a native Rust client over the same API
-stays in `experiments/nsh-client`. [docs/CLIENT.md](docs/CLIENT.md) describes the client and the API.
+installed `anvil ui` serves the client without a flag and sends `/` to it, and a native Rust client
+over the same API stays in `experiments/nsh-client`. [docs/CLIENT.md](docs/CLIENT.md) describes the
+client and the API.
 The client now has a desktop shell: `clients/desktop` is a Tauri 2 window that asks which `anvil ui`
 to talk to, remembers the address and the token in its own configuration directory, and then shows
 the client that server serves under `/app/`. It runs no agent of its own and carries no copy of the

@@ -166,12 +166,12 @@ Gemini 客户端现在也可以直接对话网关：`POST /v1beta/models/<model>
 scope 用 `anvil-agent`，是因为 npm 上不带 scope 的 `anvil` 已经是别人的。
 每一项的说明见
 [docs/ARCHITECTURE.zh-CN.md](docs/ARCHITECTURE.zh-CN.md)。
-`anvil ui` 现在同时是客户端驱动的控制 API，而且它自己就提供一个客户端：`/app/` 下六个 React 界面——
-一次运行及其流、审批与提问，以及工作区的会话、检查点、文件、任务与网关——走的是被
-`@anvil-agent/client-api` 包成一个个带类型方法的路由，一次运行的帧以事件到达，另有一道桌面外壳或手机
-可以替换的 `Transport`。构建产物落在 `apps/ui/client`，所以装好的 `anvil ui` 不加参数就提供这个客户端；
-走同一套 API 的原生 Rust 客户端留在 `experiments/nsh-client`。客户端与这套 API 都写在
-[docs/CLIENT.zh-CN.md](docs/CLIENT.zh-CN.md) 里。
+`anvil ui` 现在同时是客户端驱动的控制 API，而且它自己就提供一个客户端：`/app/` 下每个会话一段 React
+对话——随流到达的回答、展开就能看到参数、补丁与结果的工具调用、就地回答的审批与提问，左边是工作区的
+会话，右边是这次运行改了什么——走的是被 `@anvil-agent/client-api` 包成一个个带类型方法的路由，一次运行
+的帧以事件到达，另有一道桌面外壳或手机可以替换的 `Transport`。构建产物落在 `apps/ui/client`，所以装好的
+`anvil ui` 不加参数就提供这个客户端，并把 `/` 送到那里；走同一套 API 的原生 Rust 客户端留在
+`experiments/nsh-client`。客户端与这套 API 都写在 [docs/CLIENT.zh-CN.md](docs/CLIENT.zh-CN.md) 里。
 客户端现在有了桌面外壳：`clients/desktop` 是一个 Tauri 2 窗口，问你要连哪个 `anvil ui`，把地址与令牌记在
 它自己的配置目录里，然后显示那个服务在 `/app/` 下提供的客户端。它自己不跑 agent，也不带客户端的副本，
 所以外壳与服务不必是同一个版本。
