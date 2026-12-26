@@ -37,17 +37,21 @@ main {
 	background: var(--card);
 }
 
+/* The app icon (amber tile + anvil mark): logo.svg already carries the tile, so the wrapper only
+   holds the size, the rounded clip and the spacing. */
 .brand {
 	display: inline-flex;
-	align-items: center;
-	justify-content: center;
 	width: 36px;
 	height: 36px;
 	margin-bottom: 14px;
 	border-radius: 10px;
-	background: rgba(245, 158, 11, 0.14);
-	color: var(--accent);
-	font-size: 18px;
+	overflow: hidden;
+}
+
+.brand-logo {
+	display: block;
+	width: 36px;
+	height: 36px;
 }
 
 h1 {

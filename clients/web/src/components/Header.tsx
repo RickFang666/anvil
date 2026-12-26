@@ -1,7 +1,8 @@
-import { Bell, FolderGit2, GitBranch, GitFork, Hammer, PanelLeft, PanelRight, Plus, RefreshCw, Square } from "lucide-react";
+import { Bell, FolderGit2, GitBranch, GitFork, PanelLeft, PanelRight, Plus, RefreshCw, Square } from "lucide-react";
 import type { ConversationStatus } from "@anvil-agent/client-api";
 import { samePath, useGitStatus } from "../hooks.ts";
 import { useStore, actionableNeedsYou } from "../store.ts";
+import { LogoMark, LogoWordmark } from "./Logo.tsx";
 import { NeedsYou } from "./NeedsYou.tsx";
 import { Badge, Button, IconButton, type BadgeTone } from "./ui.tsx";
 
@@ -106,10 +107,10 @@ export function Header() {
 				<IconButton label="Toggle sessions sidebar" tooltip="Sessions (Ctrl+B)" icon={PanelLeft} onClick={toggleSidebar} />
 
 				<div className="hidden items-center gap-2 lg:flex">
-					<span className="flex size-6 items-center justify-center rounded-[7px] border border-accent/30 bg-accent/12 text-accent-fg">
-						<Hammer className="size-3.5" aria-hidden />
+					<span className="flex size-6 items-center justify-center rounded-[7px] border border-accent/30 bg-accent/12">
+						<LogoMark size={18} />
 					</span>
-					<span className="text-sm font-semibold tracking-tight text-fg">Anvil</span>
+					<LogoWordmark className="h-4 w-auto text-fg" />
 				</div>
 
 				<span aria-hidden className="hidden h-5 w-px bg-line lg:block" />

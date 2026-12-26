@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/logo-horizontal.svg">
+    <img src="docs/assets/brand/logo-horizontal.png" width="300" alt="Anvil">
+  </picture>
+</p>
+
 # Anvil
 
 [English](README.md) | 简体中文
