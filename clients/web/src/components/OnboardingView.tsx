@@ -5,6 +5,7 @@ import {
 	Check,
 	ChevronDown,
 	FolderGit2,
+	FolderOpen,
 	Hammer,
 	KeyRound,
 	RefreshCw,
@@ -13,7 +14,7 @@ import {
 	Terminal,
 } from "lucide-react";
 import type { DiscoveredProviderView, ProjectView } from "@anvil-agent/client-api";
-import { messageOf } from "../hooks.ts";
+import { hasFolderPicker, messageOf, pickFolder } from "../hooks.ts";
 import { agentInfo, useStore, type AgentInfo, type OnboardingStep } from "../store.ts";
 import { AgentChooser, agentStateOf, agentTitle } from "./AgentPicker.tsx";
 import { Badge, Button, Card, Chip, ErrorNote, Field, Input, Select, Spinner, cn } from "./ui.tsx";
@@ -199,6 +200,7 @@ export function OnboardingView() {
 
 	const pathInputId = useId();
 	const modelSelectId = useId();
+	const picker = hasFolderPicker();
 
 	useEffect(() => {
 		void refreshProjects();
@@ -227,6 +229,23 @@ export function OnboardingView() {
 			setStep("executor");
 		} catch (caught) {
 			setError({ message: messageOf(caught), retry: () => void openPath() });
+		} finally {
+			end();
+		}
+	};
+
+	// The desktop shell's native folder picker opens the chosen folder and moves straight on.
+	const browse = async (): Promise<void> => {
+		if (!picker || !begin("browse")) return;
+		try {
+			const picked = await pickFolder();
+			if (picked === undefined) return;
+			setPath(picked);
+			await openProject(picked);
+			setPath("");
+			setStep("executor");
+		} catch (caught) {
+			setError({ message: messageOf(caught), retry: () => void browse() });
 		} finally {
 			end();
 		}
@@ -486,6 +505,19 @@ export function OnboardingView() {
 										size="md"
 										className="min-w-0 flex-1 font-mono"
 									/>
+									{picker ? (
+										<Button
+											variant="secondary"
+											size="md"
+											icon={FolderOpen}
+											loading={busy === "browse"}
+											disabled={busy !== undefined}
+											onClick={() => void browse()}
+											title="Pick a folder with the system folder picker"
+										>
+											Browse…
+										</Button>
+									) : null}
 									<Button
 										type="submit"
 										variant="primary"
