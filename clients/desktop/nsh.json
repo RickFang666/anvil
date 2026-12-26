@@ -1,0 +1,8 @@
+{
+  "name": "Anvil",
+  "id": "io.github.rickfang666.anvil",
+  "version": "0.1.1",
+  "build": 1,
+  "rust": ".",
+  "root": "App"
+}
