@@ -11,6 +11,7 @@ get a change merged.
 - Node.js 22.17 or newer
 - pnpm (the version in `packageManager`; `corepack enable` picks it up)
 - git — worktree delegation and two test suites use it
+- a Rust toolchain, only to build the desktop shell in `clients/desktop`
 
 ## Setup
 
@@ -44,6 +45,7 @@ pnpm anvil run --cwd .tmp-dev --prompt "create hello.ts then read it back"   # t
 | `apps/cli` | The `anvil` command: argument parsing and the terminal, nothing else. |
 | `packages/client-api` | The control API of `anvil ui` as a typed client: one method per route, the stream parser, the transport a shell replaces. |
 | `clients/web` | The React client `anvil ui` serves under `/app/`. `pnpm build:client` builds it into `apps/ui/client`; `pnpm -C clients/web dev` serves it from Vite with `/api` proxied to a server on port 8788. |
+| `clients/desktop` | The Tauri 2 shell around that client: `cargo run --manifest-path clients/desktop/src-tauri/Cargo.toml` starts it against a running `anvil ui`. It is not part of `pnpm typecheck` or `pnpm test`; CI builds it on its own. |
 | `experiments` | Kept but not shipped: nothing here is built, tested or published. |
 | `test` | One Vitest file per feature; `fixtures` and `scripts` hold the things tests and demos share. |
 | `vendor` | Code copied from pi (MIT). Do not edit it here; change it upstream or wrap it. |
@@ -68,7 +70,7 @@ A new capability is a new package under `packages/`, wired into `packages/server
 - One logical change per commit; the subject is an imperative sentence ("Add grep and glob tools").
 - Do not add generated-by or co-author trailers to commits.
 - Run `pnpm typecheck`, `pnpm build:client` and `pnpm test` before you push; CI runs all three on
-  Linux and Windows.
+  Linux and Windows, and builds the desktop shell on its own.
 - A pull request says what changed and why, and checks the boxes in the template.
 
 ## Build and publish

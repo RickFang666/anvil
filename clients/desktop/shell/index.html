@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Anvil</title>
+		<link rel="stylesheet" href="styles.css" />
+	</head>
+	<body>
+		<main>
+			<h1>Connect to Anvil</h1>
+			<p>Start the server with <code>anvil ui</code> and give its address here.</p>
+			<form id="connect">
+				<label for="server">Server</label>
+				<input
+					id="server"
+					name="server"
+					type="url"
+					placeholder="http://127.0.0.1:8788"
+					autocomplete="off"
+					required
+				/>
+				<label for="token">Token</label>
+				<input id="token" name="token" type="password" placeholder="optional" autocomplete="off" />
+				<button type="submit">Connect</button>
+			</form>
+			<p id="said" role="status"></p>
+		</main>
+		<script type="module" src="main.js"></script>
+	</body>
+</html>

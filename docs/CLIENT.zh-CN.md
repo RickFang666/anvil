@@ -20,6 +20,21 @@ anvil ui --cwd <项目目录>      # 然后打开 http://127.0.0.1:8788/app/
 从克隆的仓库里，先用 `pnpm build:client` 把 `clients/web` 构建到 `apps/ui/client`；`pnpm -C clients/web dev`
 则由 Vite 提供客户端，并把 `/api` 转发给 8788 端口上的服务。
 
+## 桌面外壳
+
+`clients/desktop` 就是那个外壳：一个 Tauri 2 窗口，问你要连哪个 `anvil ui`，记住答案，然后显示那个服务
+在 `/app/` 下提供的客户端。它自己不跑 agent——内核、网关与工作区都留在 CLI 启动的那个进程里——也不带
+客户端的副本，所以外壳与服务版本不同也照样对得上。
+
+```bash
+pnpm anvil ui --cwd <项目目录>              # 终端 1：服务，以及它提供的客户端
+cd clients/desktop/src-tauri && cargo run   # 终端 2：外壳
+```
+
+窗口会问服务的地址，服务带 `--token` 启动时还会问令牌；两者都记在应用自己配置目录下的
+`connection.json` 里，所以下次启动已经填好，删掉那个文件就会重新问。它需要 Rust 工具链，在 Windows 上
+还需要 Windows 11 自带的 WebView2 运行时。`tauri.conf.json` 里打包是关的，等发布时再定图标与签名。
+
 ## 六个界面
 
 | 界面 | 做什么 |
@@ -104,9 +119,11 @@ await client.followRun(
   打包产物不含内联脚本与内联样式，这正是服务的内容安全策略所允许的。
 - `packages/client-api`——带类型的客户端、它的 HTTP 传输与帧解析器。
 - `apps/ui`——服务端：`/api` 下的控制 API、`/` 上的单页，以及 `/app/` 下客户端的文件。
+- `clients/desktop`——包住客户端的 Tauri 2 外壳：`shell/` 是连接界面，`src-tauri/` 是应用、它的窗口与
+  两个命令。
 - `experiments/nsh-client`——走同一套 API 的原生 Rust 客户端，作为实验保留。
 
 ## 接下来
 
-桌面外壳与手机客户端会加载这同一个客户端，而不是各自抄一份；[ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md)
-列出了计划的先后顺序。
+手机客户端会加载这同一个客户端，而不是抄一份；[ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md) 列出了计划的
+先后顺序。

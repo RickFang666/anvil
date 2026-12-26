@@ -10,6 +10,7 @@
 - Node.js 22.17 或更新版本
 - pnpm（版本见 `packageManager`，`corepack enable` 会自动选用）
 - git —— worktree 委派与两个测试套件都依赖它
+- Rust 工具链，只在构建 `clients/desktop` 的桌面外壳时需要
 
 ## 开始
 
@@ -43,6 +44,7 @@ pnpm anvil run --cwd .tmp-dev --prompt "create hello.ts then read it back"   # �
 | `apps/cli` | `anvil` 命令：只做参数解析与终端输出。 |
 | `packages/client-api` | `anvil ui` 控制 API 的带类型客户端：每条路由一个方法、流解析器、外壳可以替换的传输层。 |
 | `clients/web` | `anvil ui` 在 `/app/` 下提供的 React 客户端。`pnpm build:client` 把它构建到 `apps/ui/client`；`pnpm -C clients/web dev` 由 Vite 提供客户端，并把 `/api` 转发给 8788 端口上的服务。 |
+| `clients/desktop` | 包住这个客户端的 Tauri 2 外壳：`cargo run --manifest-path clients/desktop/src-tauri/Cargo.toml` 就能对着跑着的 `anvil ui` 启动它。它不属于 `pnpm typecheck` 与 `pnpm test`，CI 单独构建它。 |
 | `experiments` | 保留但不发布的东西：这里的内容不构建、不测试、不发布。 |
 | `test` | 每个特性一个 Vitest 文件；`fixtures` 与 `scripts` 放测试和演示共用的东西。 |
 | `vendor` | 从 pi 复制来的代码（MIT）。不要在这里改，去上游改或在外面包一层。 |
@@ -63,7 +65,7 @@ pnpm anvil run --cwd .tmp-dev --prompt "create hello.ts then read it back"   # �
 
 - 一个 commit 只做一件事；标题用祈使句（“Add grep and glob tools”）。
 - 不要给 commit 加“由 AI 生成”或 co-author 之类的尾注。
-- 推送前跑 `pnpm typecheck`、`pnpm build:client` 与 `pnpm test`；CI 会在 Linux 与 Windows 上各跑一遍。
+- 推送前跑 `pnpm typecheck`、`pnpm build:client` 与 `pnpm test`；CI 会在 Linux 与 Windows 上各跑一遍，并单独构建桌面外壳。
 - PR 说明改了什么、为什么改，并勾选模板里的检查项。
 
 ## 构建与发布

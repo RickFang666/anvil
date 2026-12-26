@@ -24,3 +24,14 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build:client
       - run: pnpm test
+
+  desktop:
+    name: desktop shell
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: clients/desktop/src-tauri
+      - run: cargo build --locked --manifest-path clients/desktop/src-tauri/Cargo.toml

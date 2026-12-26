@@ -172,13 +172,16 @@ scope 用 `anvil-agent`，是因为 npm 上不带 scope 的 `anvil` 已经是别
 可以替换的 `Transport`。构建产物落在 `apps/ui/client`，所以装好的 `anvil ui` 不加参数就提供这个客户端；
 走同一套 API 的原生 Rust 客户端留在 `experiments/nsh-client`。客户端与这套 API 都写在
 [docs/CLIENT.zh-CN.md](docs/CLIENT.zh-CN.md) 里。
+客户端现在有了桌面外壳：`clients/desktop` 是一个 Tauri 2 窗口，问你要连哪个 `anvil ui`，把地址与令牌记在
+它自己的配置目录里，然后显示那个服务在 `/app/` 下提供的客户端。它自己不跑 agent，也不带客户端的副本，
+所以外壳与服务不必是同一个版本。
 
 ## 下一步
 
-### 1. 桌面外壳，以及手机
+### 1. 手机
 
-用 Tauri 2 装起同一个客户端：给桌面与手机的可安装应用，加载 `clients/web`，经控制 API 与 `anvil ui`
-对话，并带上服务启动时的令牌。不做第二个客户端，也不做第二套 API。
+把同一个客户端装到手机上：一个可安装的应用，加载 `clients/web`，经控制 API 与 `anvil ui` 对话，并带上
+服务启动时的令牌。不做第二个客户端，也不做第二套 API。
 
 ## 更远
 

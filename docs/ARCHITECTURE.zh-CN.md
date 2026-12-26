@@ -26,7 +26,9 @@ Anvil 的每一部分做什么、代码在哪：先是按领域展开的能力�
   `/api/checkpoints`、`/api/files`、`/api/jobs`、`/api/schedule` 与 `/api/gateway` 下的路由读其余部分——
   只要不是回环地址就必须给令牌，此后 `/api` 下每条路由都要它。`@anvil-agent/client-api` 就是这套 API 的
   带类型客户端：每条路由一个方法，一次运行的帧作为事件，一个会把被切断成两半的帧留到后半段到达的解析器，
-  以及一个桌面外壳或手机可以替换的 `Transport`。两者都写在 [docs/CLIENT.zh-CN.md](CLIENT.zh-CN.md) 里。
+  以及一个桌面外壳或手机可以替换的 `Transport`。`clients/desktop` 就是那个外壳：一个 Tauri 2 窗口，问你要
+  连哪个服务，把答案记在它自己的配置目录里，然后显示那个服务提供的客户端。两者都写在
+  [docs/CLIENT.zh-CN.md](CLIENT.zh-CN.md) 里。
 - **网关**（`packages/gateway`）—— 单一 HTTP 入口，同时接受 Anthropic Messages（`POST /v1/messages`）、
   OpenAI Chat Completions（`POST /v1/chat/completions`）、OpenAI Responses（`POST /v1/responses`）与
   Gemini `generateContent`（`POST /v1beta/models/<model>:generateContent` 与 `:streamGenerateContent`，

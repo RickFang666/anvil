@@ -21,6 +21,24 @@ a browser has to load them before it can carry a token and they hold no workspac
 From a clone, `pnpm build:client` builds `clients/web` into `apps/ui/client` first, and
 `pnpm -C clients/web dev` serves it from Vite with `/api` proxied to a server on port 8788.
 
+## The desktop shell
+
+`clients/desktop` is that shell: a Tauri 2 window that asks which `anvil ui` to talk to, remembers the
+answer, and then shows the client that server serves under `/app/`. It runs no agent of its own — the
+kernel, the gateway and the workspace stay in the process the CLI started — and it carries no copy of
+the client, so a shell and a server of different versions still agree.
+
+```bash
+pnpm anvil ui --cwd <a project>             # terminal 1: the server, and the client it serves
+cd clients/desktop/src-tauri && cargo run   # terminal 2: the shell
+```
+
+The window asks for the server's address and, when the server was started with `--token`, for that
+token; both are kept in `connection.json` in the application's own configuration directory, so the
+next start has them filled in and deleting that file asks again. It needs a Rust toolchain, and on
+Windows the WebView2 runtime that Windows 11 already carries. Bundling is off in `tauri.conf.json`
+until a release decides its icons and its signing.
+
 ## The six screens
 
 | Screen | What it does |
@@ -111,9 +129,11 @@ await client.followRun(
 - `packages/client-api` — the typed client, its HTTP transport and its frame parser.
 - `apps/ui` — the server: the control API under `/api`, the single page at `/`, and the client's
   files under `/app/`.
+- `clients/desktop` — the Tauri 2 shell around the client: `shell/` is the connect screen, and
+  `src-tauri/` the application, its window and its two commands.
 - `experiments/nsh-client` — a native Rust client over the same API, kept as an experiment.
 
 ## What comes next
 
-A desktop shell and a phone client load this same client instead of a copy of it; [ROADMAP.md](../ROADMAP.md)
-lists the order the work is planned in.
+A phone client loads this same client instead of a copy of it; [ROADMAP.md](../ROADMAP.md) lists the
+order the work is planned in.

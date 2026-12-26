@@ -32,7 +32,9 @@ What each part of Anvil does and where it lives: first the tour by area, then th
   `/api/gateway` read the rest — a host that is not loopback needs a token, which every route under
   `/api` then wants. `@anvil-agent/client-api` is that API as a typed client: one method per route, a
   run's frames as events, a parser that keeps a frame a chunk cut in half, and a `Transport` a
-  desktop shell or a phone replaces. [docs/CLIENT.md](CLIENT.md) describes both.
+  desktop shell or a phone replaces. `clients/desktop` is that shell: a Tauri 2 window that asks
+  which server to talk to, remembers the answer in its own configuration directory, and then shows
+  the client that server serves. [docs/CLIENT.md](CLIENT.md) describes both.
 - **Gateway** (`packages/gateway`) — one HTTP surface that accepts Anthropic Messages
   (`POST /v1/messages`), OpenAI Chat Completions (`POST /v1/chat/completions`), OpenAI Responses
   (`POST /v1/responses`) and Gemini `generateContent`

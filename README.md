@@ -48,8 +48,8 @@ accounts, an installed agent pointed at it, and the ledger of what it spent.
   `anvil undo` puts it back.
 - **A client, not only a page.** `anvil ui` serves a React client under `/app/` — run, sessions,
   checkpoints, files, jobs and the gateway in six screens — over a control API that
-  `@anvil-agent/client-api` wraps as typed methods, so a desktop shell, a phone or a script of your
-  own drives the same routes.
+  `@anvil-agent/client-api` wraps as typed methods. `clients/desktop` puts that client in a Tauri 2
+  window that loads it from the server, and a phone or a script of your own drives the same routes.
 - **Small and local.** MIT, TypeScript, two runtime dependencies (`diff` and `partial-json`), no native
   modules, no account, no telemetry — a CLI, a local web UI, MCP in both directions and an ACP agent
   for editors.
@@ -64,7 +64,7 @@ accounts, an installed agent pointed at it, and the ledger of what it spent.
 | Sessions | An append-only tree: resume, fork, search, export, import, an event log, and checkpoints behind `anvil diff` and `anvil undo`. |
 | Control | Permission modes and rules, an approval gate, lifecycle hooks, an opt-in OS sandbox for shell commands. |
 | Interop | MCP client and server, an ACP agent for editors, and outside agents that either run on the gateway or take a worktree as a delegate. |
-| Interfaces | `anvil chat`, `anvil run`, the local web UI (`anvil ui`) with its client under `/app/`, scheduled runs and background jobs. |
+| Interfaces | `anvil chat`, `anvil run`, the local web UI (`anvil ui`) with its client under `/app/`, a Tauri 2 desktop shell around that client, scheduled runs and background jobs. |
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) goes through each part, file by file, and lists every
 package.
@@ -106,7 +106,7 @@ feature, says which source each fact came from, and lists where Anvil is still b
 | --- | --- |
 | [QUICKSTART.md](docs/QUICKSTART.md) | From a key to a gateway in front of several accounts. |
 | [COMMANDS.md](docs/COMMANDS.md) | Every command with a one-line comment. |
-| [CLIENT.md](docs/CLIENT.md) | The client `anvil ui` serves under `/app/`, and the control API behind it. |
+| [CLIENT.md](docs/CLIENT.md) | The client `anvil ui` serves under `/app/`, the desktop shell around it, and the control API behind it. |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | What each part does, and the package table. |
 | [EXTENDING.md](docs/EXTENDING.md) | Extensions, hooks, rules, commands, subagents, MCP, language servers, delegation. |
 | [ACP.md](docs/ACP.md) | Anvil as an ACP agent for editors, and as an ACP client. |

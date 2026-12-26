@@ -223,14 +223,17 @@ sessions, checkpoints, files, jobs and gateway of the workspace — over routes 
 a `Transport` a desktop shell or a phone replaces. The build lands in `apps/ui/client`, so an
 installed `anvil ui` serves the client without a flag, and a native Rust client over the same API
 stays in `experiments/nsh-client`. [docs/CLIENT.md](docs/CLIENT.md) describes the client and the API.
+The client now has a desktop shell: `clients/desktop` is a Tauri 2 window that asks which `anvil ui`
+to talk to, remembers the address and the token in its own configuration directory, and then shows
+the client that server serves under `/app/`. It runs no agent of its own and carries no copy of the
+client, so the shell and the server need not be the same version.
 
 ## Next
 
-### 1. A desktop shell, and a phone
+### 1. A phone
 
-The same client in Tauri 2: an installed application for the desktop and for the phone that loads
-`clients/web` and talks to `anvil ui` over the control API, with the token the server was started
-with. No second client and no second API.
+The same client on a phone: an installed application that loads `clients/web` and talks to `anvil ui`
+over the control API, with the token the server was started with. No second client and no second API.
 
 ## Later
 
