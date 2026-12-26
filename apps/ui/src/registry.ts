@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { Agent, AgentMessage } from "@anvil-agent/agent-core";
 import type { AskRequest } from "@anvil-agent/ask";
 import type { ApprovalDecision } from "@anvil-agent/policy";
+import { rememberRun } from "./run-history.ts";
 
 export type RunStatus = "running" | "done" | "error" | "cancelled";
 
@@ -100,9 +101,22 @@ function sizeOf(frame: RunFrame): number {
 	}
 }
 
+export interface RunRegistryOptions {
+	/**
+	 * The session folder that keeps finished runs across restarts. Asked for at finish time, so a
+	 * project switch that moves the folder is followed without rebuilding the callback.
+	 */
+	historyDir?: () => string;
+}
+
 export class RunRegistry {
 	readonly #runs = new Map<string, RunRecord>();
 	readonly #bySession = new Map<string, string>();
+	readonly #historyDir: (() => string) | undefined;
+
+	constructor(options: RunRegistryOptions = {}) {
+		this.#historyDir = options.historyDir;
+	}
 
 	create(input: NewRun): RunRecord {
 		const record: RunRecord = {
@@ -213,6 +227,9 @@ export class RunRegistry {
 			...(info.error === undefined ? {} : { error: info.error }),
 		});
 		this.settle(record);
+		// Remember the finished run, so its thread still reads done, failed or cancelled after a restart.
+		const dir = this.#historyDir?.();
+		if (dir !== undefined) void rememberRun(dir, this.summary(record)).catch(() => undefined);
 	}
 
 	/** Remembers a message queued on the run's agent, so it can be taken back until the agent takes it in. */

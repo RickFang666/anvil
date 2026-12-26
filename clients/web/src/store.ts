@@ -30,6 +30,7 @@ const SIDEBAR_KEY = "anvil.sidebar";
 const PANEL_KEY = "anvil.panel";
 const TAB_KEY = "anvil.panelTab";
 const TABS_KEY = "anvil.tabs";
+const QUEUE_FOLLOWUPS_KEY = "anvil.queueFollowUps";
 const AGENT_KEY = "anvil.agent";
 const ONBOARDING_KEY = "anvil.onboarding.dismissed";
 const DEMO_KEY = "anvil.demo.dismissed";
@@ -46,7 +47,7 @@ export type PanelTab = "changes" | "files" | "usage" | "terminal";
 const PANEL_TABS: PanelTab[] = ["changes", "files", "usage", "terminal"];
 
 /** Which page the app shows: the conversation, the gateway console or the automations page. Not persisted. */
-export type Page = "chat" | "gateway" | "automations";
+export type Page = "chat" | "gateway" | "automations" | "settings";
 
 /** A review comment pinned to one line of a changed file. Kept per session until sent to the agent or cleared. */
 export interface DiffAnnotation {
@@ -308,6 +309,8 @@ interface ClientState {
 	forkFrom?: ForkFrom;
 	/** Whether the next new run starts in its own git worktree (Anvil's own agent only). Reset after a send. */
 	worktreeNext: boolean;
+	/** Whether Enter queues a follow-up while a run works (Ctrl+Enter steers); false swaps the two. Persisted. */
+	queueFollowUps: boolean;
 	/** Title the next new thread starts with, when the person named it in the New thread dialog. */
 	pendingTitle?: string;
 	/** Whether the New thread dialog is open. */
@@ -402,6 +405,7 @@ interface ClientState {
 	sendAnnotations(sessionId: string): void;
 	setForkFrom(fork: ForkFrom | undefined): void;
 	setWorktreeNext(value: boolean): void;
+	setQueueFollowUps(value: boolean): void;
 	setPaletteOpen(open: boolean): void;
 	setNeedsYouOpen(open: boolean): void;
 	setAddProjectOpen(open: boolean): void;
@@ -556,6 +560,19 @@ function adoptTab(id: string): void {
 	useStore.setState({ openTabs: next });
 }
 
+/**
+ * The runs of the workspace: the live ones the server holds, over the finished ones it remembered
+ * from earlier server runs. Live entries win on the same id, and the newest start comes first.
+ */
+async function fetchRuns(): Promise<RunSummary[] | undefined> {
+	const [live, history] = await Promise.all([optional(() => client.runs()), optional(() => client.runHistory())]);
+	if (live === undefined && history === undefined) return undefined;
+	const byId = new Map<string, RunSummary>();
+	for (const run of history ?? []) byId.set(run.id, run);
+	for (const run of live ?? []) byId.set(run.id, run);
+	return [...byId.values()].sort((left, right) => right.startedAt - left.startedAt);
+}
+
 /** Loads something a server may not serve: a missing route or method reads as "unknown", not a failure. */
 function optional<T>(load: () => Promise<T>): Promise<T | undefined> {
 	try {
@@ -681,6 +698,7 @@ export const useStore = create<ClientState>((set, get) => ({
 	draft: "",
 	annotations: {},
 	worktreeNext: false,
+	queueFollowUps: flag(QUEUE_FOLLOWUPS_KEY, true),
 	paletteOpen: false,
 	needsYouOpen: false,
 	addProjectOpen: false,
@@ -712,7 +730,7 @@ export const useStore = create<ClientState>((set, get) => ({
 			attach(run);
 		} else {
 			// A reload with no address lands back on a run that is still working, when there is one.
-			const runs = await optional(() => client.runs());
+			const runs = await fetchRuns();
 			if (runs !== undefined) {
 				set({ runs });
 				const latest = runs.find((entry) => entry.status === "running");
@@ -741,7 +759,7 @@ export const useStore = create<ClientState>((set, get) => ({
 	},
 
 	async refreshRuns() {
-		const runs = await optional(() => client.runs());
+		const runs = await fetchRuns();
 		if (runs === undefined) return;
 		set({ runs });
 	},
@@ -928,7 +946,7 @@ export const useStore = create<ClientState>((set, get) => ({
 			projectSwitchBlocked: undefined,
 		});
 		try {
-			const runs = await client.runs();
+			const runs = (await fetchRuns()) ?? [];
 			const running = runs.find((run) => run.status === "running" && run.sessionId === id);
 			const transcript = await client.sessionTranscript(id);
 			const recorded = recordedExecutorOf(transcript.model);
@@ -1310,6 +1328,11 @@ export const useStore = create<ClientState>((set, get) => ({
 
 	setWorktreeNext(value) {
 		set({ worktreeNext: value });
+	},
+
+	setQueueFollowUps(value) {
+		remember(QUEUE_FOLLOWUPS_KEY, value ? "1" : "0");
+		set({ queueFollowUps: value });
 	},
 
 	setPaletteOpen(open) {

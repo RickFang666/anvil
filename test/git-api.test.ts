@@ -274,6 +274,31 @@ describe("the git routes", { timeout: 60_000 }, () => {
 		expect(args).toContain("main");
 	});
 
+	it("passes the base branch and --draft to gh when asked, and mentions them in the manual command", async () => {
+		const { repo } = await repository();
+		const ui = await startGitUi(repo);
+		await writeFile(join(repo, "a.txt"), "one\ntwo\nthree\n", "utf8");
+
+		await withPath(gitBinDir(), async () => {
+			const manual = await postJson(`${ui.url}/api/git/pr`, { title: "Draft feature", body: "WIP", base: "develop", draft: true });
+			expect(manual.status).toBe(200);
+			expect(manual.body.via).toBe("manual");
+			expect(manual.body.command).toContain("--base develop");
+			expect(manual.body.command).toContain("--draft");
+		});
+
+		const argsFile = join(await tempDir("anvil-git-api-args-"), "args.txt");
+		await withFakeGh(repo, "https://github.com/example/anvil/pull/9", argsFile, async () => {
+			const opened = await postJson(`${ui.url}/api/git/pr`, { title: "Draft feature", body: "WIP", base: "develop", draft: true });
+			expect(opened.status).toBe(200);
+			expect(opened.body).toEqual({ ok: true, via: "gh", url: "https://github.com/example/anvil/pull/9" });
+		});
+		const args = (await readFile(argsFile, "utf8")).split(/\r?\n/);
+		expect(args).toContain("--base");
+		expect(args).toContain("develop");
+		expect(args).toContain("--draft");
+	});
+
 	it("reports the branch of the linked worktree a session ran in, commits there, and titles its pull request from the session", async () => {
 		const { repo } = await repository();
 		const worktree = await createSessionWorktree({ repo, sessionId: "s1", name: "feature" });

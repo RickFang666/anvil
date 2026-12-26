@@ -19,6 +19,7 @@ import type {
 	GatewayAgentsView,
 	GitCommitResult,
 	GitDiffResult,
+	CommitMessageSuggestion,
 	GitPrInput,
 	GitPrResult,
 	GitPushResult,
@@ -93,6 +94,8 @@ export interface ControlClient {
 	applyOnboarding(input: ApplyOnboardingInput, signal?: AbortSignal): Promise<ApplyOnboardingResult>;
 	/** The runs the server keeps, newest first. */
 	runs(signal?: AbortSignal): Promise<RunSummary[]>;
+	/** Finished runs the workspace remembers from earlier server runs, newest first. */
+	runHistory(signal?: AbortSignal): Promise<RunSummary[]>;
 	/** Everything waiting for the person: pending approvals and questions, and runs that just ended. */
 	needsYou(signal?: AbortSignal): Promise<NeedsYouView>;
 	run(id: string, signal?: AbortSignal): Promise<RunSummary>;
@@ -159,6 +162,8 @@ export interface ControlClient {
 	gitPush(session?: string, signal?: AbortSignal): Promise<GitPushResult>;
 	/** Opens a pull request for the session's branch with `gh`, or answers with the command to run by hand. */
 	gitPr(input: GitPrInput, signal?: AbortSignal): Promise<GitPrResult>;
+	/** Drafts a commit message from the session's uncommitted changes with the workspace's model. */
+	suggestCommitMessage(session?: string, signal?: AbortSignal): Promise<CommitMessageSuggestion>;
 	/** Runs one command in the session's directory (its worktree), or the workspace's when no session is named. */
 	runTerminal(input: TerminalRunInput, signal?: AbortSignal): Promise<TerminalRunResult>;
 	/** The models a run may name: what the gateway serves, or the one the server was started with. */
@@ -207,6 +212,7 @@ export function createClient(transport: Transport): ControlClient {
 		onboarding: (signal) => get("/api/onboarding", signal),
 		applyOnboarding: (input, signal) => post("/api/onboarding/apply", input, signal),
 		runs: (signal) => get("/api/runs", signal),
+		runHistory: (signal) => get("/api/runs/history", signal),
 		needsYou: (signal) => get("/api/needs-you", signal),
 		run: (id, signal) => get(`/api/runs/${segment(id)}`, signal),
 		followRun: async (id, since, onEvent, signal) => {
@@ -273,10 +279,14 @@ export function createClient(transport: Transport): ControlClient {
 				{
 					...(input.title === undefined ? {} : { title: input.title }),
 					...(input.body === undefined ? {} : { body: input.body }),
+					...(input.base === undefined ? {} : { base: input.base }),
+					...(input.draft === undefined ? {} : { draft: input.draft }),
 					...(input.session === undefined ? {} : { session: input.session }),
 				},
 				signal,
 			),
+		suggestCommitMessage: (session, signal) =>
+			post("/api/git/commit-message", session === undefined ? {} : { session }, signal),
 		runTerminal: (input, signal) =>
 			post(
 				"/api/terminal/run",

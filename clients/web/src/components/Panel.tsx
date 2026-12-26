@@ -17,6 +17,7 @@ import {
 	GitPullRequest,
 	LoaderCircle,
 	Play,
+	Sparkles,
 	Terminal,
 	Trash2,
 	Undo2,
@@ -36,6 +37,7 @@ import { client } from "../client.ts";
 import { copyText, messageOf, useLoad } from "../hooks.ts";
 import { useStore, type DiffAnnotation, type PanelTab } from "../store.ts";
 import { DiffView } from "./Diff.tsx";
+import { PrDialog, type PrDialogInput } from "./PrDialog.tsx";
 import {
 	Badge,
 	Banner,
@@ -127,7 +129,7 @@ function ChangeCard({ diff, sessionId }: { diff: CheckpointDiff; sessionId: stri
 	);
 }
 
-type CommitBusy = "undo" | "commit" | "push" | "pr";
+type CommitBusy = "undo" | "commit" | "push" | "pr" | "draft";
 
 function ChangesTab({ sessionId, running }: { sessionId?: string; running: boolean }) {
 	const title = useStore((state) => state.sessions.find((session) => session.id === sessionId)?.title);
@@ -147,6 +149,7 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 	const [message, setMessage] = useState("");
 	const [committed, setCommitted] = useState<string>();
 	const [pr, setPr] = useState<GitPrResult>();
+	const [prOpen, setPrOpen] = useState(false);
 	const [copied, setCopied] = useState(false);
 	const touched = useRef(false);
 	const copiedTimer = useRef<number | undefined>(undefined);
@@ -346,19 +349,46 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 		}
 	};
 
-	const createPr = async () => {
-		if (busy !== undefined || !repo || running) return;
+	// Asks the model for a commit subject from the uncommitted changes; the person can still edit it.
+	const draftMessage = async () => {
+		if (busy !== undefined || sessionId === undefined) return;
+		setBusy("draft");
+		setFlash(undefined);
+		try {
+			const { message: drafted } = await client.suggestCommitMessage(sessionId);
+			touched.current = true;
+			setMessage(drafted);
+		} catch (error) {
+			setFlash({ tone: "error", text: messageOf(error) });
+		} finally {
+			setBusy(undefined);
+		}
+	};
+
+	// Creates the pull request from the dialog: pushes first when asked, then opens it with gh (or
+	// answers with the command to run by hand). Resolves to the error to show in the dialog, if any.
+	const createPr = async (input: PrDialogInput): Promise<string | undefined> => {
+		if (busy !== undefined || !repo || running) return "Another git step is still running.";
 		setBusy("pr");
 		setFlash(undefined);
 		setPr(undefined);
 		try {
+			if (input.pushFirst) {
+				const pushed = await client.gitPush(sessionId);
+				setGitTick((value) => value + 1);
+				if (!pushed.pushed) return pushed.error ?? "Push failed.";
+			}
 			const result = await client.gitPr({
-				title: title?.trim() || message.trim() || "Anvil changes",
+				title: input.title,
+				...(input.body === undefined ? {} : { body: input.body }),
+				...(input.base === undefined ? {} : { base: input.base }),
+				...(input.draft ? { draft: true } : {}),
 				session: sessionId,
 			});
 			setPr(result);
+			return undefined;
 		} catch (error) {
-			setFlash({ tone: "error", text: messageOf(error) });
+			return messageOf(error);
 		} finally {
 			setBusy(undefined);
 		}
@@ -506,6 +536,28 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 							: "This folder is not a git repository, so there is nothing to commit, push or open a pull request for."}
 					</p>
 				)}
+				<div className="flex items-center justify-between gap-2">
+					<span className="text-[11px] font-medium text-fg-muted">Commit message</span>
+					<Button
+						variant="ghost"
+						size="xs"
+						icon={Sparkles}
+						onClick={() => void draftMessage()}
+						disabled={!repo || running || clean || busy !== undefined}
+						loading={busy === "draft"}
+						title={
+							!repo
+								? "Not a git repository"
+								: running
+									? "Stop the run before drafting a message"
+									: clean
+										? "Nothing to summarize — the working tree is clean"
+										: "Draft a commit message from the changes with the model"
+						}
+					>
+						Draft with AI
+					</Button>
+				</div>
 				<Textarea
 					value={message}
 					rows={2}
@@ -546,9 +598,8 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 						variant="secondary"
 						size="sm"
 						icon={GitPullRequest}
-						onClick={() => void createPr()}
+						onClick={() => setPrOpen(true)}
 						disabled={!repo || running || busy !== undefined}
-						loading={busy === "pr"}
 						title={!repo ? "Not a git repository" : running ? "Stop the run before opening a pull request" : "Open a pull request with gh, or get the command to run by hand"}
 					>
 						Create PR
@@ -593,6 +644,16 @@ function ChangesTab({ sessionId, running }: { sessionId?: string; running: boole
 					</div>
 				)}
 			</div>
+
+			<PrDialog
+				open={prOpen}
+				onClose={() => setPrOpen(false)}
+				defaultTitle={title?.trim() || message.trim() || "Anvil changes"}
+				branch={branch}
+				dirty={repo && !clean}
+				canPush={repo && !running}
+				onSubmit={createPr}
+			/>
 		</div>
 	);
 }

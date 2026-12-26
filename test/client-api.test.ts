@@ -232,12 +232,14 @@ describe("control client", () => {
 		const { calls, transport } = recorder();
 		const client = createClient(transport);
 		await client.runs();
+		await client.runHistory();
 		await client.sessions();
 		await client.jobs();
 		await client.schedule();
 		await client.gatewayHealth();
 		expect(calls.map((call) => call.path)).toEqual([
 			"/api/runs",
+			"/api/runs/history",
 			"/api/sessions",
 			"/api/jobs",
 			"/api/schedule",
@@ -536,14 +538,20 @@ describe("control client", () => {
 		await client.gitPush();
 		await client.gitPush("s1");
 		await client.gitPr({ title: "Fix the tests", body: "Details", session: "s1" });
+		await client.gitPr({ title: "Draft", base: "develop", draft: true });
 		await client.gitPr({});
+		await client.suggestCommitMessage("s1");
+		await client.suggestCommitMessage();
 		expect(calls).toEqual([
 			{ method: "POST", path: "/api/git/commit", body: { message: "fix the tests" } },
 			{ method: "POST", path: "/api/git/commit", body: { message: "fix the tests", session: "s1" } },
 			{ method: "POST", path: "/api/git/push", body: {} },
 			{ method: "POST", path: "/api/git/push", body: { session: "s1" } },
 			{ method: "POST", path: "/api/git/pr", body: { title: "Fix the tests", body: "Details", session: "s1" } },
+			{ method: "POST", path: "/api/git/pr", body: { title: "Draft", base: "develop", draft: true } },
 			{ method: "POST", path: "/api/git/pr", body: {} },
+			{ method: "POST", path: "/api/git/commit-message", body: { session: "s1" } },
+			{ method: "POST", path: "/api/git/commit-message", body: {} },
 		]);
 	});
 

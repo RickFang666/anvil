@@ -411,6 +411,8 @@ export interface PullRequestOptions {
 	body?: string;
 	/** Branch the pull request merges into. Default: the branch the repository's main checkout has checked out. */
 	base?: string;
+	/** Open the pull request as a draft. */
+	draft?: boolean;
 	/** Runs `gh`; defaults to spawning it from PATH. Tests inject a fake or wrap `runCommand`. */
 	runner?: CommandRunner;
 	/** Environment for the `gh` lookup only, so a test can hide gh by emptying PATH. Git keeps the real environment. */
@@ -429,10 +431,17 @@ function quoteArg(value: string): string {
 }
 
 /** The `gh pr create` command a person can run by hand for a branch. */
-export function pullRequestCommand(options: { title: string; body?: string; head?: string; base?: string }): string {
+export function pullRequestCommand(options: {
+	title: string;
+	body?: string;
+	head?: string;
+	base?: string;
+	draft?: boolean;
+}): string {
 	const parts = ["gh", "pr", "create", "--title", quoteArg(options.title), "--body", quoteArg(options.body ?? "")];
 	if (options.head !== undefined && options.head !== "") parts.push("--head", quoteArg(options.head));
 	if (options.base !== undefined && options.base !== "") parts.push("--base", quoteArg(options.base));
+	if (options.draft === true) parts.push("--draft");
 	return parts.join(" ");
 }
 
@@ -451,7 +460,7 @@ interface PullRequestPlan {
 
 async function planPullRequest(
 	dir: string,
-	options: { title: string; body?: string; base?: string },
+	options: { title: string; body?: string; base?: string; draft?: boolean },
 	runner: CommandRunner,
 ): Promise<PullRequestPlan> {
 	const branch = await currentBranch(dir, runner);
@@ -462,6 +471,7 @@ async function planPullRequest(
 		...(options.body === undefined ? {} : { body: options.body }),
 		...(branch === undefined ? {} : { head: branch }),
 		...(base === undefined ? {} : { base }),
+		...(options.draft === true ? { draft: true } : {}),
 	});
 	return { ...(branch === undefined ? {} : { branch }), ...(base === undefined ? {} : { base }), command };
 }
@@ -484,6 +494,7 @@ export async function openPullRequest(path: string, options: PullRequestOptions)
 	}
 	const args = ["pr", "create", "--title", options.title, "--body", options.body ?? "", "--head", plan.branch];
 	if (plan.base !== undefined) args.push("--base", plan.base);
+	if (options.draft === true) args.push("--draft");
 	const result = await runner("gh", args, { cwd: dir, env: options.env ?? process.env });
 	if (result.code !== 0) {
 		const reason = result.error !== undefined ? `gh could not be started (${result.error})` : detail(result);

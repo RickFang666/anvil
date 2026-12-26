@@ -8,6 +8,14 @@ import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename, dirname, join, resolve } from "node:path";
+import {
+	createStreamFn,
+	normalizeContext,
+	providerPreset,
+	type Api,
+	type ClientProtocol,
+	type Model,
+} from "@anvil-agent/llm";
 import { resolveSessionFile, Session, SessionError } from "@anvil-agent/session";
 import {
 	commitWorktree,
@@ -237,11 +245,41 @@ export async function handleGit(ctx: ApiContext, req: IncomingMessage, res: Serv
 		return true;
 	}
 
+	// A commit message drafted by the model the workspace runs on, from the uncommitted changes.
+	if (path === "/api/git/commit-message" && req.method === "POST") {
+		const body = await readJson(req);
+		const dir = await directoryFor(ctx, sessionOf(body.session));
+		const root = await repoRoot(dir).catch(() => undefined);
+		if (root === undefined) throw new HttpError(400, `${dir} is not a git repository`);
+		const status = await worktreeStatus(root).catch(() => undefined);
+		if (status === undefined || status.clean) throw new HttpError(400, "nothing to summarize: the working tree is clean");
+		const changes = status.changed.map((change) => `${change.status} ${change.path} (+${change.added} -${change.removed})`);
+		const tracked = await runCommand("git", ["diff", "HEAD"], { cwd: root }).catch(() => undefined);
+		const untracked = status.changed.filter((change) => change.status === "untracked").map((change) => change.path);
+		const diff = truncateText(tracked?.code === 0 ? tracked.stdout : "", 6000);
+		const prompt = [
+			"Changed files:",
+			...changes,
+			...(untracked.length === 0 ? [] : ["", "Untracked files:", ...untracked]),
+			...(diff === "" ? [] : ["", "Diff:", diff]),
+		].join("\n");
+		const draft = await askModel(
+			ctx,
+			"You write git commit messages. Reply with one line only: a concise imperative subject under 72 characters that says what changed and why. No quotes, no backticks, no trailing period.",
+			prompt,
+		);
+		const message = cleanCommitMessage(draft);
+		if (message === "") throw new HttpError(502, "the model returned no commit message");
+		json(res, 200, { message });
+		return true;
+	}
+
 	if (path === "/api/git/pr" && req.method === "POST") {
 		const body = await readJson(req);
 		const wantedTitle = optionalString(body.title, "title");
 		const prBody = optionalString(body.body, "body");
 		const base = optionalString(body.base, "base");
+		const draft = body.draft === true;
 		const sessionId = sessionOf(body.session);
 		let dir = ctx.cwd;
 		let sessionTitle: string | undefined;
@@ -260,6 +298,7 @@ export async function handleGit(ctx: ApiContext, req: IncomingMessage, res: Serv
 			title,
 			...(prBody === undefined ? {} : { body: prBody }),
 			...(base === undefined || base.trim() === "" ? {} : { base }),
+			...(draft ? { draft: true } : {}),
 		});
 		json(
 			res,
@@ -272,6 +311,65 @@ export async function handleGit(ctx: ApiContext, req: IncomingMessage, res: Serv
 	}
 
 	return false;
+}
+
+/** Text cut at `max` characters, with a marker saying how much was left out. */
+function truncateText(text: string, max: number): string {
+	return text.length <= max ? text : `${text.slice(0, max)}\n… (${text.length - max} more characters)`;
+}
+
+/** The model's answer as one clean commit subject: no fences, quotes or label, first non-empty line, at most 100 chars. */
+export function cleanCommitMessage(raw: string): string {
+	const lines = raw
+		.replace(/```[a-z]*/gi, "")
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter((line) => line !== "");
+	const first = lines[0] ?? "";
+	const stripped = first
+		.replace(/^(commit message|message|subject)\s*:\s*/i, "")
+		.replace(/^["'`]+|["'`]+$/g, "")
+		.trim();
+	return stripped.length > 100 ? `${stripped.slice(0, 99).trimEnd()}…` : stripped;
+}
+
+/**
+ * One short answer from the model the workspace runs on, with the same protocol and upstream a run
+ * uses (the gateway, or the configured provider). Used for drafts the person edits before sending.
+ */
+async function askModel(ctx: ApiContext, system: string, prompt: string): Promise<string> {
+	const provider = ctx.run.provider;
+	const preset = provider === undefined ? undefined : providerPreset(provider);
+	const protocol: ClientProtocol = ctx.run.protocol ?? preset?.protocol ?? "anthropic-messages";
+	const baseUrl = preset?.baseUrl ?? ctx.run.gatewayUrl;
+	if (baseUrl === undefined) throw new HttpError(400, "no model is connected: start the gateway or configure a provider first");
+	const apiKey = ctx.run.apiKey ?? (preset === undefined ? undefined : process.env[preset.apiKeyEnv]);
+	const model: Model<Api> = {
+		id: ctx.run.model,
+		name: ctx.run.model,
+		api: protocol,
+		provider: preset?.id ?? "anvil-gateway",
+		baseUrl,
+		input: ["text"],
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		...(preset?.headers === undefined ? {} : { headers: preset.headers }),
+		reasoning: false,
+		contextWindow: 200_000,
+		maxTokens: 512,
+	};
+	const stream = createStreamFn(protocol, preset?.auth === undefined ? {} : { auth: preset.auth })(
+		model,
+		normalizeContext({ systemPrompt: system, messages: [{ role: "user", content: prompt, timestamp: Date.now() }] }),
+		{ ...(apiKey === undefined ? {} : { apiKey }), maxRetries: 1 },
+	);
+	let text = "";
+	let failure: string | undefined;
+	for await (const event of stream) {
+		if (event.type === "text_delta") text += event.delta;
+		else if (event.type === "error") failure = event.error.errorMessage || "the model call failed";
+	}
+	if (failure !== undefined && text.trim() === "") throw new HttpError(502, failure);
+	return text;
 }
 
 function optionalString(value: unknown, name: string): string | undefined {

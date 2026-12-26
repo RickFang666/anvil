@@ -13,6 +13,7 @@ import {
 	Network,
 	Plus,
 	Search,
+	Settings,
 	X,
 	type LucideIcon,
 } from "lucide-react";
@@ -213,6 +214,15 @@ export function CommandPalette() {
 				icon: Clock,
 				keywords: "automations schedule scheduled runs cron timer",
 				run: () => state().setPage("automations"),
+			},
+			{
+				id: "action:settings",
+				group: "Actions",
+				label: "Open Settings",
+				hint: "Ctrl+,",
+				icon: Settings,
+				keywords: "settings preferences options config queue follow-ups defaults",
+				run: () => state().setPage("settings"),
 			},
 			{
 				id: "action:needs",

@@ -337,7 +337,7 @@ export class Projects {
 		ctx.sessionApprovals.clear();
 		// Runs of the old project are not this project's history: a fresh registry holds the new ones.
 		const previous = ctx.registry;
-		ctx.registry = new RunRegistry();
+		ctx.registry = new RunRegistry({ historyDir: () => ctx.sessionDir });
 		previous.close();
 		try {
 			await this.#hooks?.switched?.(path);

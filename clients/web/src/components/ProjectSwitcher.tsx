@@ -49,7 +49,7 @@ export function ProjectSwitcher() {
 	const [confirming, setConfirming] = useState<ProjectView>();
 
 	const rootRef = useRef<HTMLDivElement>(null);
-	const triggerRef = useRef<HTMLButtonElement>(null);
+	const triggerRef = useRef<HTMLSpanElement>(null);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const panelId = useId();
 	const inputId = useId();
@@ -85,7 +85,7 @@ export function ProjectSwitcher() {
 			event.preventDefault();
 			event.stopPropagation();
 			setOpen(false);
-			triggerRef.current?.focus({ preventScroll: true });
+			triggerRef.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
 		};
 		document.addEventListener("pointerdown", onPointerDown, true);
 		document.addEventListener("keydown", onKeyDown, true);
@@ -184,7 +184,7 @@ export function ProjectSwitcher() {
 		try {
 			await removeProject(target.id);
 			setConfirming(undefined);
-			requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+			requestAnimationFrame(() => triggerRef.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true }));
 		} catch (caught) {
 			setConfirming(undefined);
 			setError(messageOf(caught));
@@ -195,25 +195,66 @@ export function ProjectSwitcher() {
 
 	return (
 		<div ref={rootRef} className="relative">
-			<button
-				ref={triggerRef}
-				type="button"
-				aria-haspopup="dialog"
-				aria-expanded={open}
-				aria-controls={panelId}
-				onClick={toggle}
-				title={currentPath === "" ? name : `${name}\n${currentPath}`}
-				className="flex w-full min-w-0 items-center gap-2 rounded-control border border-line bg-surface-2/60 px-2.5 py-2 text-left transition-colors duration-150 ease-snappy outline-none hover:border-line-strong hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1"
-			>
-				<FolderGit2 className="size-4 shrink-0 text-accent-fg" aria-hidden />
-				<span className="min-w-0 flex-1">
-					<span className="block truncate text-[13px] leading-5 font-medium text-fg">{name}</span>
-					{currentPath === "" ? null : (
-						<span className="block truncate font-mono text-[11px] leading-4 text-fg-subtle">{currentPath}</span>
-					)}
-				</span>
-				<ChevronsUpDown className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
-			</button>
+			<div className="flex items-center justify-between gap-1 px-1 pb-1.5">
+				<span className="text-[11px] font-medium tracking-wider text-fg-subtle uppercase">Projects</span>
+				<div className="flex items-center gap-0.5">
+					<span ref={triggerRef} className="inline-flex">
+						<IconButton
+							label="Open folder or manage projects"
+							tooltip="Open a folder, remove a project or manage recent projects"
+							icon={FolderOpen}
+							aria-haspopup="dialog"
+							aria-expanded={open}
+							aria-controls={panelId}
+							onClick={toggle}
+						/>
+					</span>
+					<IconButton
+						label="Add project"
+						tooltip="Add project — open a folder or create a new one"
+						icon={FolderPlus}
+						onClick={() => {
+							setOpen(false);
+							setAddProjectOpen(true);
+						}}
+					/>
+				</div>
+			</div>
+
+			<ul className="flex flex-col gap-0.5">
+				{projects.map((project) => {
+					const active = project.id === currentId;
+					const selecting = busy === `select:${project.id}`;
+					return (
+						<li key={project.id}>
+							<button
+								type="button"
+								onClick={() => void choose(project)}
+								aria-current={active ? "true" : undefined}
+								disabled={busy !== undefined}
+								title={project.path}
+								className={cn(
+									"flex w-full min-w-0 items-center gap-2 rounded-control px-2 py-1.5 text-left text-[13px] transition-colors duration-150 ease-snappy outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:pointer-events-none disabled:opacity-60",
+									active
+										? "bg-surface-3/80 font-medium text-fg shadow-card ring-1 ring-accent/25"
+										: "text-fg-muted hover:bg-surface-2 hover:text-fg",
+								)}
+							>
+								{selecting ? (
+									<Spinner className="size-3.5 shrink-0" />
+								) : (
+									<FolderGit2
+										className={cn("size-3.5 shrink-0", active ? "text-accent-fg" : "text-fg-subtle")}
+										aria-hidden
+									/>
+								)}
+								<span className="min-w-0 flex-1 truncate">{project.name}</span>
+								{active ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" /> : null}
+							</button>
+						</li>
+					);
+				})}
+			</ul>
 
 			{open ? (
 				<div

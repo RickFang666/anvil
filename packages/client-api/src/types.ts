@@ -541,7 +541,16 @@ export interface GitPushResult {
 export interface GitPrInput {
 	title?: string;
 	body?: string;
+	/** Branch the pull request merges into; omitted, the repository's main checkout branch. */
+	base?: string;
+	/** Open the pull request as a draft. */
+	draft?: boolean;
 	session?: string;
+}
+
+/** What `POST /api/git/commit-message` answers: a commit subject drafted from the uncommitted changes. */
+export interface CommitMessageSuggestion {
+	message: string;
 }
 
 /** What `POST /api/git/pr` answers: a pull request `gh` opened, or the command to run by hand. */

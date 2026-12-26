@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { AddProjectDialog } from "./components/AddProjectDialog.tsx";
+import { AppRail } from "./components/AppRail.tsx";
 import { AutomationsView } from "./components/AutomationsView.tsx";
 import { CommandPalette } from "./components/CommandPalette.tsx";
 import { Composer } from "./components/Composer.tsx";
@@ -8,6 +9,7 @@ import { Header } from "./components/Header.tsx";
 import { NewThreadDialog } from "./components/NewThreadDialog.tsx";
 import { OnboardingView } from "./components/OnboardingView.tsx";
 import { Panel } from "./components/Panel.tsx";
+import { SettingsView } from "./components/SettingsView.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { ThreadTabs } from "./components/ThreadTabs.tsx";
 import { Timeline, TodoStrip } from "./components/Timeline.tsx";
@@ -52,6 +54,7 @@ export function App() {
 	const chat = page === "chat";
 	const gateway = page === "gateway";
 	const automations = page === "automations";
+	const settings = page === "settings";
 	// The panel belongs to a conversation: the gateway and automations pages use the whole column.
 	const showPanel = chat && panel;
 	// A workspace with no model connected opens on onboarding; a demo workspace never does.
@@ -116,6 +119,10 @@ export function App() {
 					if (composer === null) return;
 					event.preventDefault();
 					composer.focus();
+				} else if (key === ",") {
+					if (modalOpen) return;
+					event.preventDefault();
+					state.setPage("settings");
 				}
 				return;
 			}
@@ -144,6 +151,7 @@ export function App() {
 
 	return (
 		<div className="flex h-dvh overflow-hidden bg-surface-0 text-fg">
+			<AppRail />
 			<Sidebar />
 			{sidebar || showPanel ? (
 				<button
@@ -201,6 +209,8 @@ export function App() {
 					<GatewayView />
 				) : automations ? (
 					<AutomationsView />
+				) : settings ? (
+					<SettingsView />
 				) : (
 					<>
 						{demo && !demoDismissed ? (

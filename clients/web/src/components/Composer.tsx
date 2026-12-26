@@ -5,7 +5,7 @@ import { client } from "../client.ts";
 import { useSessionUsage } from "../hooks.ts";
 import { useStore } from "../store.ts";
 import { AgentPicker } from "./AgentPicker.tsx";
-import { Button, ErrorNote, IconButton, Kbd, Segmented, Select, cn, type BadgeTone } from "./ui.tsx";
+import { Button, ErrorNote, IconButton, Kbd, Select, cn, type BadgeTone } from "./ui.tsx";
 
 const MAX_HEIGHT = 220;
 
@@ -46,10 +46,6 @@ export function ContextMeter({ tokens, window = CONTEXT_WINDOW }: { tokens: numb
 	);
 }
 
-const MODES: { id: MessageMode; label: string; title: string }[] = [
-	{ id: "steer", label: "Steer", title: "Send into the run that is working now" },
-	{ id: "followUp", label: "Follow-up", title: "Queue the message until the turn ends" },
-];
 
 /** What each permission mode means, in plain words, with the tone its risk reads as. */
 export const PERMISSION_MODE_INFO: Record<string, { label: string; description: string; tone: BadgeTone }> = {
@@ -104,6 +100,7 @@ export function Composer({ draft, onDraft }: { draft: string; onDraft: (value: s
 	const setForkFrom = useStore((state) => state.setForkFrom);
 	const worktreeNext = useStore((state) => state.worktreeNext);
 	const setWorktreeNext = useStore((state) => state.setWorktreeNext);
+	const queueFollowUps = useStore((state) => state.queueFollowUps);
 	const projectKey = useStore((state) => state.currentProject?.id ?? state.server?.cwd ?? "");
 
 	// Whether the project is a git repository, which is what makes "New worktree" possible.
@@ -136,7 +133,6 @@ export function Composer({ draft, onDraft }: { draft: string; onDraft: (value: s
 			? undefined
 			: (forkFrom.title ?? sessions.find((session) => session.id === forkFrom.sessionId)?.title ?? forkFrom.sessionId);
 
-	const [mode, setMode] = useState<MessageMode>("steer");
 	const [error, setError] = useState<string>();
 	const [sending, setSending] = useState(false);
 	const [queueError, setQueueError] = useState<string>();
@@ -162,13 +158,18 @@ export function Composer({ draft, onDraft }: { draft: string; onDraft: (value: s
 	// Anvil's own agent with no model connected cannot run: offer to connect one instead of failing the send.
 	const needsModel = agent === undefined && onboarding?.needsSetup === true;
 
-	const submit = async () => {
+	// While a run works, Enter does the default action and Ctrl/Cmd+Enter the other one: queuing a
+	// follow-up by default, steering at once when the setting is flipped.
+	const defaultMode: MessageMode = queueFollowUps ? "followUp" : "steer";
+	const alternateMode: MessageMode = queueFollowUps ? "steer" : "followUp";
+
+	const submit = async (delivery?: MessageMode) => {
 		const text = draft.trim();
 		if (text === "" || sending) return;
 		setSending(true);
 		setError(undefined);
 		try {
-			const result = await send(text, running ? mode : undefined);
+			const result = await send(text, running ? (delivery ?? defaultMode) : undefined);
 			if (result.ok) {
 				onDraft("");
 			} else {
@@ -208,9 +209,16 @@ export function Composer({ draft, onDraft }: { draft: string; onDraft: (value: s
 	const modelIds = [...new Set([...(model === undefined ? [] : [model]), ...(models?.models ?? []).map((choice) => choice.id)])];
 	const modes = [...new Set([...(permissionMode === undefined ? [] : [permissionMode]), ...(permissionModes ?? [])])];
 	const currentPermission = permissionMode === undefined ? undefined : permissionModeInfo(permissionMode);
-	const sendLabel = running ? (mode === "steer" ? "Steer the run" : "Queue a follow-up") : "Send message";
+	const sendLabel = running ? (defaultMode === "steer" ? "Steer the run" : "Queue a follow-up") : "Send message";
+	const sendTitle = running
+		? defaultMode === "steer"
+			? "Steer the run (Enter) · Ctrl+Enter queues a follow-up"
+			: "Queue a follow-up (Enter) · Ctrl+Enter steers the run"
+		: "Send (Enter)";
 	const placeholder = running
-		? "Steer the run, or queue a follow-up…"
+		? queueFollowUps
+			? "Queue a follow-up, or Ctrl+Enter to steer the run…"
+			: "Steer the run, or Ctrl+Enter to queue a follow-up…"
 		: agent === undefined
 			? "Ask Anvil to build, fix or explain…"
 			: `Ask ${agent} to work in this workspace…`;
@@ -314,7 +322,18 @@ export function Composer({ draft, onDraft }: { draft: string; onDraft: (value: s
 							}
 							if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
 							event.preventDefault();
-							void submit();
+							const modified = event.ctrlKey || event.metaKey;
+							if (!running) {
+								void submit();
+								return;
+							}
+							// On an empty composer, Ctrl/Cmd+Enter sends the first queued follow-up now.
+							if (draft.trim() === "") {
+								const head = queued[0];
+								if (modified && head !== undefined) void sendNow(head.id);
+								return;
+							}
+							void submit(modified ? alternateMode : defaultMode);
 						}}
 						placeholder={placeholder}
 						className="block max-h-[220px] w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-sm leading-6 text-fg outline-none placeholder:text-fg-subtle focus-visible:outline-none"
@@ -323,8 +342,16 @@ export function Composer({ draft, onDraft }: { draft: string; onDraft: (value: s
 				<div className="flex flex-wrap items-center gap-x-2 gap-y-2 px-2.5 pt-1 pb-2.5">
 					{running ? (
 						<div className="flex min-w-0 items-center gap-2">
-							<Segmented ariaLabel="How the message is delivered" size="xs" options={MODES} value={mode} onChange={setMode} />
-							<span className="hidden items-center gap-1.5 text-[11px] text-fg-subtle md:flex">
+							<span className="hidden items-center gap-1.5 px-1 text-[11px] text-fg-subtle md:flex">
+								<Kbd>Enter</Kbd> {queueFollowUps ? "queue" : "steer"}
+								<span aria-hidden className="text-line-strong">
+									·
+								</span>
+								<Kbd>Ctrl</Kbd>
+								<Kbd>Enter</Kbd> {queueFollowUps ? "steer" : "queue"}
+								<span aria-hidden className="text-line-strong">
+									·
+								</span>
 								<Kbd>Esc</Kbd> stops the run
 							</span>
 						</div>
@@ -433,7 +460,7 @@ export function Composer({ draft, onDraft }: { draft: string; onDraft: (value: s
 								disabled={draft.trim() === "" || sending}
 								loading={sending}
 								aria-label={sendLabel}
-								title={running ? (mode === "steer" ? "Steer the run" : "Queue a follow-up") : "Send (Enter)"}
+								title={sendTitle}
 								icon={ArrowUp}
 								className="disabled:border-line disabled:bg-surface-3 disabled:text-fg-disabled disabled:opacity-100"
 							/>

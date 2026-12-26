@@ -32,6 +32,7 @@ import { type ExportedSession, loadExport, resolveSessionFile, Session, SessionE
 import { createSessionWorktree, repoRoot } from "@anvil-agent/worktrees";
 import { decodeId, HttpError, ID, json, readJson, send, sendFrame, sseHead } from "../http.ts";
 import type { RunFrame, RunRecord, RunWorktree } from "../registry.ts";
+import { loadRunHistory } from "../run-history.ts";
 import type { ApiContext } from "./context.ts";
 
 const HEARTBEAT_MS = 15_000;
@@ -70,6 +71,13 @@ export async function handleRuns(ctx: ApiContext, req: IncomingMessage, res: Ser
 			return true;
 		}
 		return false;
+	}
+
+	// The finished runs the workspace remembers from earlier server runs, newest first. Kept apart
+	// from `/api/runs` so a client can tell what it can still stream or stop from what is history.
+	if (path === "/api/runs/history" && req.method === "GET") {
+		json(res, 200, await loadRunHistory(ctx.sessionDir));
+		return true;
 	}
 
 	const match = /^\/api\/runs\/([^/]+)(?:\/(stream|cancel|messages|queue\/[^/]+|approvals\/[^/]+|asks\/[^/]+))?$/.exec(path);

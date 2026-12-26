@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Bell, Clock, FolderGit2, FolderPlus, LoaderCircle, MessagesSquare, Network, Pencil, Plus, Search, SearchX, X } from "lucide-react";
+import { FolderPlus, LoaderCircle, MessagesSquare, Pencil, Plus, Search, SearchX, X } from "lucide-react";
 import type { RunSummary, SessionMatch, SessionSummary } from "@anvil-agent/client-api";
 import { client } from "../client.ts";
-import { actionableNeedsYou, useStore } from "../store.ts";
+import { useStore } from "../store.ts";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { Button, EmptyState, IconButton, Input, Spinner, cn } from "./ui.tsx";
 
@@ -228,27 +228,23 @@ function ThreadRow({ session, active, status, snippet, onPick, onRename }: Threa
 /**
  * The sessions of the workspace, grouped by day, with a search over their titles (instant, local)
  * merged with the messages the server found (debounced `GET /api/sessions?q=`), a status glyph and
- * inline rename on each row, and the Gateway and Automations entries at the bottom.
+ * inline rename on each row. The primary destinations (inbox, automations, gateway, settings) live in the rail.
  */
 export function Sidebar() {
 	const open = useStore((state) => state.sidebar);
 	const sessions = useStore((state) => state.sessions);
 	const sessionId = useStore((state) => state.conversation.sessionId);
-	const cwd = useStore((state) => state.server?.cwd);
 	const openSession = useStore((state) => state.openSession);
+	const setPage = useStore((state) => state.setPage);
+	const setAddProjectOpen = useStore((state) => state.setAddProjectOpen);
 	const refreshSessions = useStore((state) => state.refreshSessions);
 	const setNotice = useStore((state) => state.setNotice);
 	const setNewThreadOpen = useStore((state) => state.setNewThreadOpen);
-	const setAddProjectOpen = useStore((state) => state.setAddProjectOpen);
-	const setPage = useStore((state) => state.setPage);
 	const setPaletteOpen = useStore((state) => state.setPaletteOpen);
 	const page = useStore((state) => state.page);
 	const runs = useStore((state) => state.runs);
 	const runId = useStore((state) => state.runId);
 	const needsYou = useStore((state) => state.needsYou);
-	const needsYouDismissed = useStore((state) => state.needsYouDismissed);
-	const setNeedsYouOpen = useStore((state) => state.setNeedsYouOpen);
-	const gatewayRunning = useStore((state) => state.gatewayRunning);
 	const close = useStore((state) => state.toggleSidebar);
 	const [query, setQuery] = useState("");
 	const [matches, setMatches] = useState<SessionMatch[]>([]);
@@ -288,9 +284,6 @@ export function Sidebar() {
 		}
 		return ids;
 	}, [needsYou]);
-
-	// Approvals and questions waiting on the person: the badge of the Needs you entry in the footer.
-	const waitingCount = useMemo(() => actionableNeedsYou(needsYou, needsYouDismissed).length, [needsYou, needsYouDismissed]);
 
 	// The newest run of each session by `startedAt`: its status decides the done, failed and cancelled glyphs.
 	const latestRun = useMemo(() => {
@@ -418,19 +411,8 @@ export function Sidebar() {
 				<IconButton label="Close threads sidebar" icon={X} onClick={close} className="lg:hidden" />
 			</div>
 
-			<div className="flex shrink-0 items-center gap-1.5 px-3 pt-3">
-				<div className="min-w-0 flex-1">
-					<ProjectSwitcher />
-				</div>
-				<IconButton
-					label="Add project"
-					tooltip="Add project — open a folder or create a new one"
-					icon={FolderPlus}
-					variant="secondary"
-					size="md"
-					onClick={() => setAddProjectOpen(true)}
-					className="shrink-0"
-				/>
+			<div className="shrink-0 px-3 pt-3">
+				<ProjectSwitcher />
 			</div>
 
 			<div className="shrink-0 px-3 pt-2 pb-2">
@@ -531,77 +513,6 @@ export function Sidebar() {
 				)}
 			</nav>
 
-			<div className="shrink-0 border-t border-line">
-				{cwd === undefined ? null : (
-					<div className="flex items-center gap-2 px-3 pt-2.5 pb-1.5" title={cwd}>
-						<FolderGit2 className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
-						<span className="min-w-0 truncate font-mono text-[11px] text-fg-subtle">{cwd}</span>
-					</div>
-				)}
-				<button
-					type="button"
-					onClick={() => setNeedsYouOpen(true)}
-					title="Needs you — approvals, questions and finished runs"
-					className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-fg-muted transition-colors duration-150 ease-snappy outline-none hover:bg-surface-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
-				>
-					<Bell className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
-					<span className="text-xs font-medium">Needs you</span>
-					{waitingCount > 0 ? (
-						<span className="ml-auto rounded-full bg-amber-500/15 px-1.5 py-px font-mono text-[10px] leading-4 font-medium text-amber-300 tabular-nums">
-							{waitingCount}
-						</span>
-					) : (
-						<span className="ml-auto text-[11px] text-fg-subtle">Inbox</span>
-					)}
-				</button>
-				<button
-					type="button"
-					onClick={() => setPage("automations")}
-					aria-current={page === "automations" ? "page" : undefined}
-					title="Automations — scheduled runs in .anvil/schedule.json"
-					className={cn(
-						"flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors duration-150 ease-snappy outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60",
-						page === "automations" ? "bg-surface-3/80 text-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg",
-					)}
-				>
-					<Clock
-						className={cn("size-3.5 shrink-0", page === "automations" ? "text-accent-fg" : "text-fg-subtle")}
-						aria-hidden
-					/>
-					<span className="text-xs font-medium">Automations</span>
-					<span className="ml-auto text-[11px] text-fg-subtle">Scheduled</span>
-				</button>
-				<button
-					type="button"
-					onClick={() => setPage("gateway")}
-					aria-current={page === "gateway" ? "page" : undefined}
-					title="Model routing gateway — accounts, routes and usage"
-					className={cn(
-						"flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors duration-150 ease-snappy outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60",
-						page === "gateway" ? "bg-surface-3/80 text-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg",
-					)}
-				>
-					<Network
-						className={cn("size-3.5 shrink-0", page === "gateway" ? "text-accent-fg" : "text-fg-subtle")}
-						aria-hidden
-					/>
-					<span className="text-xs font-medium">Gateway</span>
-					<span className="ml-auto flex items-center gap-1.5 text-[11px] text-fg-subtle">
-						<span
-							aria-hidden
-							className={cn(
-								"size-1.5 rounded-full",
-								gatewayRunning === true
-									? "bg-emerald-400"
-									: gatewayRunning === false
-										? "bg-zinc-500"
-										: "bg-zinc-600",
-							)}
-						/>
-						{gatewayRunning === true ? "Running" : gatewayRunning === false ? "Offline" : "Checking…"}
-					</span>
-				</button>
-			</div>
 		</aside>
 	);
 }

@@ -265,7 +265,7 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 		workspace: createWorkspace(cwd),
 		// A copy, so onboarding may retune the model, gateway and provider of the runs this server starts.
 		run: { ...run, cwd },
-		registry: new RunRegistry(),
+		registry: new RunRegistry({ historyDir: () => ctx.sessionDir }),
 		sessionApprovals: new Map(),
 		...(options.home === undefined ? {} : { home: options.home }),
 		...(options.demo === true ? { demo: true } : {}),

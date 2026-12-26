@@ -2,7 +2,6 @@ import { Bell, FolderGit2, GitBranch, GitFork, PanelLeft, PanelRight, Plus, Refr
 import type { ConversationStatus } from "@anvil-agent/client-api";
 import { samePath, useGitStatus } from "../hooks.ts";
 import { useStore, actionableNeedsYou } from "../store.ts";
-import { LogoMark, LogoWordmark } from "./Logo.tsx";
 import { NeedsYou } from "./NeedsYou.tsx";
 import { Badge, Button, IconButton, type BadgeTone } from "./ui.tsx";
 
@@ -17,6 +16,7 @@ const STATUS: Record<ConversationStatus, { label: string; tone: BadgeTone; pulse
 const PAGE_TITLES: Record<string, string> = {
 	gateway: "Gateway console",
 	automations: "Automations",
+	settings: "Settings",
 };
 
 /** The project the workspace belongs to, between the brand and the session title. */
@@ -105,15 +105,6 @@ export function Header() {
 		<>
 			<header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-surface-0/90 px-2.5 backdrop-blur sm:px-3">
 				<IconButton label="Toggle threads sidebar" tooltip="Threads (Ctrl+B)" icon={PanelLeft} onClick={toggleSidebar} />
-
-				<div className="hidden items-center gap-2 lg:flex">
-					<span className="flex size-6 items-center justify-center rounded-[7px] border border-accent/30 bg-accent/12">
-						<LogoMark size={18} />
-					</span>
-					<LogoWordmark className="h-4 w-auto text-fg" />
-				</div>
-
-				<span aria-hidden className="hidden h-5 w-px bg-line lg:block" />
 
 				{chat ? (
 					<div className="flex min-w-0 flex-1 items-center gap-2">
