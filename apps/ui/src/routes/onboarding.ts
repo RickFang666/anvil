@@ -2,19 +2,23 @@
  * Onboarding: what a first-time user needs to get a run working, without typing a config file by
  * hand. The GET route shows the providers found on this machine (never their keys), the outside
  * agents Anvil knows and whether each is installed and configured, the gateway state and the active
- * project. Applying a choice writes `.anvil/gateway.json`, `.anvil/config.json` and
- * `.anvil/.gitignore`, then starts or reloads the gateway so the very next run works.
+ * project. A workspace that configures an outside agent whose command is on PATH needs no setup of
+ * its own: it can run on that agent without a model.
+ *
+ * Applying a choice with providers writes `.anvil/gateway.json`, `.anvil/config.json` and
+ * `.anvil/.gitignore`, then starts or reloads the gateway so the very next run works. With no
+ * providers and only agents it configures those agents and leaves the model and gateway alone.
  */
 
-import { accessSync, constants, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { basename, delimiter, join } from "node:path";
-import { OUTSIDE_AGENT_PRESETS, outsideAgentPreset } from "@anvil-agent/acp-client";
+import { basename, join } from "node:path";
+import { findCommandOnPath, OUTSIDE_AGENT_PRESETS, outsideAgentPreset } from "@anvil-agent/acp-client";
 import {
 	accountsFromDiscovered,
 	ConfigError,
 	discoverProviders,
+	loadConfig,
 	parseConfig,
 	setOutsideAgent,
 	type DiscoveredProvider,
@@ -59,11 +63,17 @@ export interface OnboardingView {
 	project: ProjectView;
 }
 
-/** What `POST /api/onboarding/apply` takes: the providers to pool, optional agents to configure, and a model. */
+/**
+ * What `POST /api/onboarding/apply` takes: the providers to add as accounts, optional agents to
+ * configure, and a model. `providerIds` may be empty when `agents` names at least one agent, which
+ * configures the agents only. `pool` defaults to true (every selected provider becomes an account);
+ * false writes only the first selected provider.
+ */
 export interface ApplyOnboardingInput {
 	providerIds: string[];
 	agents?: string[];
 	model?: string;
+	pool?: boolean;
 }
 
 /** What `POST /api/onboarding/apply` answers: the onboarding view as it stands now, and the model chosen. */
@@ -168,29 +178,23 @@ async function configuredAgents(cwd: string, logger?: (message: string) => void)
 	return new Set(Object.keys(raw.agents));
 }
 
-/** Whether a command is a file on PATH (on Windows, with one of PATHEXT's extensions). */
-function commandOnPath(command: string): boolean {
-	const isExecutable = (candidate: string): boolean => {
-		try {
-			if (!statSync(candidate).isFile()) return false;
-			if (process.platform !== "win32") accessSync(candidate, constants.X_OK);
-			return true;
-		} catch {
-			return false;
-		}
-	};
-	if (command.includes("/") || command.includes("\\")) return isExecutable(command);
-	const dirs = (process.env.PATH ?? "").split(delimiter).filter((dir) => dir.length > 0);
-	const extensions =
-		process.platform === "win32"
-			? ["", ...(process.env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";").filter((ext) => ext.length > 0)]
-			: [""];
-	for (const dir of dirs) {
-		for (const extension of extensions) {
-			if (isExecutable(join(dir, `${command}${extension}`))) return true;
-		}
+/**
+ * Whether the workspace configures an outside agent whose command is on PATH, which makes it usable
+ * without a model of its own. Reads the same merged configuration a run reads (the user's file with
+ * the project's laid over it); a missing, unreadable or invalid file counts as no agent.
+ */
+async function hasReadyConfiguredAgent(ctx: ApiContext): Promise<boolean> {
+	let agents: Awaited<ReturnType<typeof loadConfig>>["config"]["agents"];
+	try {
+		const { config } = await loadConfig(ctx.cwd, ctx.home === undefined ? {} : { homeDir: ctx.home });
+		agents = config.agents;
+	} catch (error) {
+		ctx.logger?.(`onboarding: cannot read the agent configuration: ${messageOf(error)}`);
+		return false;
 	}
-	return false;
+	return Object.values(agents ?? {}).some(
+		(agent) => typeof agent.command === "string" && findCommandOnPath(agent.command) !== undefined,
+	);
 }
 
 async function onboardingView(ctx: ApiContext): Promise<OnboardingView> {
@@ -198,6 +202,7 @@ async function onboardingView(ctx: ApiContext): Promise<OnboardingView> {
 	const configured = await configuredAgents(ctx.cwd, ctx.logger);
 	const running = await gatewayRunning(ctx);
 	const hasAccounts = await gatewayFileHasAccounts(ctx.cwd, ctx.logger);
+	const readyAgent = await hasReadyConfiguredAgent(ctx);
 	const url = ctx.run.gatewayUrl;
 	const project = ctx.projects?.currentView() ?? {
 		id: projectId(ctx.cwd),
@@ -207,9 +212,10 @@ async function onboardingView(ctx: ApiContext): Promise<OnboardingView> {
 		isCurrent: true,
 	};
 	return {
-		// A workspace with no accounts and no direct provider still needs setup, even when a gateway
-		// another workspace started answers at the same URL.
-		needsSetup: !hasAccounts && ctx.run.provider === undefined && ctx.demo !== true,
+		// A workspace with no accounts, no direct provider and no configured outside agent whose
+		// command is on PATH still needs setup, even when a gateway another workspace started answers
+		// at the same URL. A ready outside agent is enough to work without a model.
+		needsSetup: !hasAccounts && ctx.run.provider === undefined && ctx.demo !== true && !readyAgent,
 		gateway: {
 			...(url === undefined ? {} : { url }),
 			running,
@@ -219,7 +225,7 @@ async function onboardingView(ctx: ApiContext): Promise<OnboardingView> {
 		agents: OUTSIDE_AGENT_PRESETS.map((preset) => ({
 			name: preset.name,
 			title: preset.title,
-			installed: commandOnPath(preset.agent.command),
+			installed: findCommandOnPath(preset.agent.command) !== undefined,
 			configured: configured.has(preset.name),
 		})),
 		project,
@@ -250,14 +256,20 @@ async function ensureGitignore(cwd: string): Promise<void> {
 }
 
 /**
- * Writes the chosen providers as gateway accounts (pooling every one selected), keeps any other
- * accounts and the file's top-level settings, and adds the chosen outside agents to the project
- * config. Returns the model the project now uses.
+ * Writes the chosen providers as gateway accounts (all of them pooled, or only the first when
+ * `pool` is false), keeps any other accounts and the file's top-level settings, and adds the chosen
+ * outside agents to the project config. With no providers and at least one agent, only the agents
+ * are configured: the model, gateway and config.json are left as they are. Returns the model the
+ * project now uses.
  */
 async function apply(ctx: ApiContext, body: Record<string, unknown>): Promise<{ model: string }> {
 	const providerIds = stringArray(body.providerIds, "providerIds");
-	if (providerIds.length === 0) throw new HttpError(400, "providerIds must name at least one provider");
 	const agentNames = body.agents === undefined ? [] : stringArray(body.agents, "agents");
+	if (providerIds.length === 0 && agentNames.length === 0) {
+		throw new HttpError(400, "providerIds must name at least one provider unless agents names at least one agent");
+	}
+	const pool = body.pool === undefined ? true : body.pool;
+	if (typeof pool !== "boolean") throw new HttpError(400, "pool must be a boolean");
 	for (const name of agentNames) {
 		if (outsideAgentPreset(name) === undefined) {
 			throw new HttpError(
@@ -271,6 +283,29 @@ async function apply(ctx: ApiContext, body: Record<string, unknown>): Promise<{ 
 		throw new HttpError(400, "model must be a non-empty string");
 	}
 
+	// setOutsideAgent reads, validates and writes the project config on its own.
+	const applyAgents = async (): Promise<void> => {
+		for (const name of agentNames) {
+			const preset = outsideAgentPreset(name);
+			if (preset === undefined) continue;
+			try {
+				await setOutsideAgent(ctx.cwd, name, {
+					command: preset.agent.command,
+					...(preset.agent.args === undefined ? {} : { args: preset.agent.args }),
+				});
+			} catch (error) {
+				if (error instanceof ConfigError) throw new HttpError(400, error.message);
+				throw error;
+			}
+		}
+	};
+
+	// Agents only: the workspace runs on the outside agents, so no model or gateway is configured.
+	if (providerIds.length === 0) {
+		await applyAgents();
+		return { model: ctx.run.model };
+	}
+
 	// Discovery runs again here, never trusting a provider the client remembered from an earlier GET.
 	const discovered = await discover(ctx);
 	const byId = new Map(discovered.map((provider) => [provider.id, provider]));
@@ -279,16 +314,18 @@ async function apply(ctx: ApiContext, body: Record<string, unknown>): Promise<{ 
 		const provider = byId.get(id);
 		if (provider !== undefined && !selected.includes(provider)) selected.push(provider);
 	}
-	if (selected.length === 0) {
+	const first = selected[0];
+	if (first === undefined) {
 		throw new HttpError(400, `no discovered provider matches: ${providerIds.join(", ")}`);
 	}
-	const accounts = accountsFromDiscovered(selected);
+	// Pooling writes every selected provider; pool false keeps the choice to the first one selected.
+	const accounts = accountsFromDiscovered(pool ? selected : [first]);
 
 	const anvilDir = join(ctx.cwd, ".anvil");
 	const gatewayFile = join(anvilDir, "gateway.json");
 	const existingGateway = (await readJsonObject(gatewayFile, ctx.logger)) ?? {};
 
-	// Pool every selected provider: a new account replaces an old one with the same id, the rest stay.
+	// A new account replaces an old one with the same id; the rest of the file's accounts stay.
 	const merged = new Map<string, Record<string, unknown>>();
 	if (Array.isArray(existingGateway.accounts)) {
 		for (const entry of existingGateway.accounts) {
@@ -304,21 +341,7 @@ async function apply(ctx: ApiContext, body: Record<string, unknown>): Promise<{ 
 	};
 	await writeFileAtomic(gatewayFile, `${JSON.stringify(nextGateway, null, 2)}\n`);
 	await ensureGitignore(ctx.cwd);
-
-	// Agents first: setOutsideAgent reads, validates and writes the project config on its own.
-	for (const name of agentNames) {
-		const preset = outsideAgentPreset(name);
-		if (preset === undefined) continue;
-		try {
-			await setOutsideAgent(ctx.cwd, name, {
-				command: preset.agent.command,
-				...(preset.agent.args === undefined ? {} : { args: preset.agent.args }),
-			});
-		} catch (error) {
-			if (error instanceof ConfigError) throw new HttpError(400, error.message);
-			throw error;
-		}
-	}
+	await applyAgents();
 
 	const configFile = join(anvilDir, "config.json");
 	let existingConfig: Record<string, unknown> = {};
@@ -335,11 +358,10 @@ async function apply(ctx: ApiContext, body: Record<string, unknown>): Promise<{ 
 	const existingGatewayUrl =
 		typeof existingConfig.gatewayUrl === "string" && existingConfig.gatewayUrl.length > 0 ? existingConfig.gatewayUrl : undefined;
 	const gatewayUrl = existingGatewayUrl ?? ctx.run.gatewayUrl ?? DEFAULT_GATEWAY_URL;
-	const first = selected[0];
 	const chosenModel =
 		(typeof requestedModel === "string" ? requestedModel.trim() : undefined) ??
-		first?.defaultModel ??
-		first?.models[0] ??
+		first.defaultModel ??
+		first.models[0] ??
 		selected.flatMap((provider) => provider.models)[0] ??
 		ctx.run.model;
 	const nextConfig = { ...existingConfig, model: chosenModel, gatewayUrl };

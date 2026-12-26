@@ -6,7 +6,7 @@ import { OnboardingView } from "./components/OnboardingView.tsx";
 import { Panel } from "./components/Panel.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { Timeline, TodoStrip } from "./components/Timeline.tsx";
-import { Banner, Button, Loading } from "./components/ui.tsx";
+import { Banner, Button, Loading, Spinner } from "./components/ui.tsx";
 import { useStore } from "./store.ts";
 
 export function App() {
@@ -18,7 +18,8 @@ export function App() {
 	const gap = useStore((state) => state.conversation.gap);
 	const sidebar = useStore((state) => state.sidebar);
 	const panel = useStore((state) => state.panel);
-	const view = useStore((state) => state.view);
+	const page = useStore((state) => state.page);
+	const reconnecting = useStore((state) => state.reconnecting);
 	const toggleSidebar = useStore((state) => state.toggleSidebar);
 	const togglePanel = useStore((state) => state.togglePanel);
 	const onboarding = useStore((state) => state.onboarding);
@@ -30,10 +31,10 @@ export function App() {
 	const dismissDemo = useStore((state) => state.dismissDemo);
 	const [draft, setDraft] = useState("");
 
-	const gateway = view === "gateway";
+	const gateway = page === "gateway";
 	// The panel belongs to a conversation: the gateway view uses the whole column.
 	const showPanel = !gateway && panel;
-	// A workspace with no model connected opens on the onboarding screen; a demo workspace never does.
+	// A workspace with no model connected opens on onboarding; a demo workspace never does.
 	const showOnboarding = onboarding?.needsSetup === true && !onboardingDismissed && !demo;
 
 	useEffect(() => {
@@ -48,16 +49,21 @@ export function App() {
 				event.preventDefault();
 				toggleSidebar();
 			} else if (key === "j") {
+				// The panel belongs to the chat page: the gateway console uses the whole column.
+				if (page !== "chat") return;
 				event.preventDefault();
 				togglePanel();
 			} else if (key === "i") {
+				if (page !== "chat") return;
+				const composer = document.querySelector<HTMLTextAreaElement>("[data-composer]");
+				if (composer === null) return;
 				event.preventDefault();
-				document.querySelector("textarea")?.focus();
+				composer.focus();
 			}
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [toggleSidebar, togglePanel]);
+	}, [toggleSidebar, togglePanel, page]);
 
 	// The first paint waits for the server's answer, so onboarding never flashes the empty workspace.
 	if (loading && server === undefined) {
@@ -93,6 +99,16 @@ export function App() {
 						</Banner>
 					</div>
 				)}
+				{reconnecting && !gateway ? (
+					<div className="shrink-0 px-3 pt-3 sm:px-4">
+						<Banner tone="warn" className="mx-auto max-w-3xl">
+							<span className="flex items-center gap-2">
+								<Spinner className="size-3.5" />
+								Reconnecting to the run…
+							</span>
+						</Banner>
+					</div>
+				) : null}
 				{gateway ? (
 					<GatewayView />
 				) : (

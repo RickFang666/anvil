@@ -41,6 +41,7 @@ import { handleGateway } from "./routes/gateway.ts";
 import { handleGatewayConfig } from "./routes/gateway-config.ts";
 import { handleJobs } from "./routes/jobs.ts";
 import { handleModels } from "./routes/models.ts";
+import { handleNeedsYou } from "./routes/needs-you.ts";
 import { handleOnboarding } from "./routes/onboarding.ts";
 import { handlePair, handlePairPublic } from "./routes/pair.ts";
 import { handleProjects, Projects } from "./routes/projects.ts";
@@ -584,6 +585,7 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 		}
 
 		if (await handlePair(pairing, req, res, url)) return;
+		if (handleNeedsYou(ctx, req, res, url)) return;
 		if (await handleRuns(ctx, req, res, url)) return;
 		if (await handleAgents(ctx, req, res, url)) return;
 		if (await handleSessions(ctx, req, res, url)) return;

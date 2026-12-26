@@ -223,8 +223,10 @@ export function GatewayView() {
 				? { label: "Running", tone: "success" as const, pulse: false }
 				: { label: "Offline", tone: "neutral" as const, pulse: false };
 
+	// The tab id stays "agents" for links and saved state; the label says what it configures — model routes,
+	// not the coding agents the composer's executor picker lists.
 	const tabs: TabItem<GatewayTab>[] = [
-		{ id: "agents", label: "Agents", icon: Bot, ...(agents.data === undefined ? {} : { badge: agents.data.agents.length }) },
+		{ id: "agents", label: "Routes", icon: Bot, ...(agents.data === undefined ? {} : { badge: agents.data.agents.length }) },
 		{ id: "accounts", label: "Accounts", icon: KeyRound, ...(config.data === undefined ? {} : { badge: config.data.accounts.length }) },
 		{ id: "routing", label: "Routing", icon: Route },
 		{ id: "usage", label: "Usage", icon: ChartColumn },

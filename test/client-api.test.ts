@@ -430,6 +430,59 @@ describe("control client", () => {
 		]);
 	});
 
+	it("reads the needs-you inbox", async () => {
+		const answer = {
+			items: [
+				{ id: "a1", kind: "approval", runId: "r1", sessionId: "s1", tool: "write", effect: "write", at: 5 },
+				{ id: "q1", kind: "ask", runId: "r2", question: "which one?", choices: ["a", "b"], at: 6 },
+				{ id: "r3", kind: "finished", runId: "r3", title: "Fix the tests", at: 7 },
+			],
+		};
+		const { calls, transport } = recorder(answer);
+		const client = createClient(transport);
+		expect(await client.needsYou()).toEqual(answer);
+		expect(calls).toEqual([{ method: "GET", path: "/api/needs-you", body: undefined }]);
+	});
+
+	it("removes a queued message from a run", async () => {
+		const { calls, transport } = recorder({ ok: true });
+		const client = createClient(transport);
+		await client.removeQueuedMessage("r 1", "m/2");
+		expect(calls).toEqual([{ method: "DELETE", path: "/api/runs/r%201/queue/m%2F2", body: undefined }]);
+	});
+
+	it("applies onboarding with a pool choice and with agents only", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.applyOnboarding({ providerIds: ["p1"], agents: ["claude"], model: "m", pool: false });
+		await client.applyOnboarding({ providerIds: [], agents: ["claude"] });
+		expect(calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/onboarding/apply",
+				body: { providerIds: ["p1"], agents: ["claude"], model: "m", pool: false },
+			},
+			{ method: "POST", path: "/api/onboarding/apply", body: { providerIds: [], agents: ["claude"] } },
+		]);
+	});
+
+	it("reads the adapter and docs fields of an agent list", async () => {
+		const agents = [
+			{
+				name: "claude",
+				title: "Claude Code",
+				configured: false,
+				installed: false,
+				adapterInstalled: false,
+				cliInstalled: true,
+				docs: "https://example.test/claude",
+			},
+		];
+		const { transport } = recorder({ agents });
+		const client = createClient(transport);
+		expect(await client.agents()).toEqual({ agents });
+	});
+
 	it("keeps the gateway pool routes and passes an optional account id", async () => {
 		const { calls, transport } = recorder();
 		const client = createClient(transport);

@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OUTSIDE_AGENT_PRESETS, outsideAgentPreset } from "@anvil-agent/acp-client";
 import { eventFileFor, listSessions, loadExport } from "@anvil-agent/session";
 import { startUi, type UiRunOptions, type UiServer } from "@anvil-agent/ui";
@@ -13,8 +13,25 @@ const AGENT = fileURLToPath(new URL("../fixtures/fake-acp-agent.mjs", import.met
 const uis: UiServer[] = [];
 
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await Promise.all(uis.splice(0).map((ui) => ui.close()));
 });
+
+/**
+ * A temporary directory holding stand-in programs with the given names, the way the platform names
+ * them (`name.cmd` on Windows, where npm installs shims, and an executable `name` elsewhere), put in
+ * front of PATH so the PATH lookup finds them without touching the developer's machine.
+ */
+async function stubProgramsOnPath(...names: string[]): Promise<void> {
+	const bin = await mkdtemp(join(tmpdir(), "anvil-agents-bin-"));
+	for (const name of names) {
+		const file = join(bin, process.platform === "win32" ? `${name}.cmd` : name);
+		await writeFile(file, process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\n", "utf8");
+		if (process.platform !== "win32") await chmod(file, 0o755);
+	}
+	const current = process.env.PATH ?? process.env.Path ?? "";
+	vi.stubEnv("PATH", `${bin}${delimiter}${current}`);
+}
 
 /** A stand-in outside agent, configured the way a project configures a real one. */
 function fakeAgent(env: Record<string, string> = {}, description?: string): Record<string, unknown> {
@@ -96,10 +113,12 @@ interface AgentChoice {
 	title?: string;
 	configured?: boolean;
 	installed?: boolean;
+	adapterInstalled?: boolean;
 	cliInstalled?: boolean;
 	install?: string;
 	installCommand?: { command: string; args: string[] };
 	signIn?: string;
+	docs?: string;
 }
 
 async function startRun(ui: UiServer, body: Record<string, unknown>): Promise<string> {
@@ -135,8 +154,11 @@ describe("outside agents over the control API", { timeout: 60_000 }, () => {
 		expect(listed.agents[1]).toMatchObject({ name: "plain", configured: true });
 		expect(names.slice(2)).toEqual(expect.arrayContaining(OUTSIDE_AGENT_PRESETS.map((preset) => preset.name)));
 		expect(names).toHaveLength(2 + OUTSIDE_AGENT_PRESETS.length);
+		// A hand-configured agent has no preset docs and reports its ACP command state as adapterInstalled too.
+		expect(listed.agents[0]?.adapterInstalled).toBe(listed.agents[0]?.installed);
+		expect(listed.agents[0]?.docs).toBeUndefined();
 
-		// Every preset carries what the picker shows: title, description, hints, and where it stands here.
+		// Every preset carries what the picker shows: title, description, hints, docs and where it stands here.
 		for (const preset of OUTSIDE_AGENT_PRESETS) {
 			const entry = listed.agents.find((agent) => agent.name === preset.name);
 			expect(entry, preset.name).toMatchObject({
@@ -146,8 +168,10 @@ describe("outside agents over the control API", { timeout: 60_000 }, () => {
 				configured: false,
 				install: preset.install,
 				signIn: preset.signIn,
+				docs: preset.docs,
 			});
 			expect(typeof entry?.installed).toBe("boolean");
+			expect(entry?.adapterInstalled).toBe(entry?.installed);
 			expect(typeof entry?.cliInstalled).toBe("boolean");
 			if (preset.installCommand === undefined) expect(entry?.installCommand).toBeUndefined();
 			else expect(entry?.installCommand).toEqual(preset.installCommand);
@@ -183,12 +207,21 @@ describe("outside agents over the control API", { timeout: 60_000 }, () => {
 	it("adds a preset to the project's configuration and lists it as configured first", async () => {
 		const { cwd, home } = await workspace();
 		const ui = await startAgentsUi(cwd, home);
+		// The ACP commands the presets start have to be on PATH before they can be added.
+		await stubProgramsOnPath("codex-acp", "kimi");
 
 		const added = await post(`${ui.url}/api/agents/add`, { name: "codex" });
 		expect(added.status).toBe(200);
 		const body = (await added.json()) as { ok: true; agents: AgentChoice[] };
 		expect(body.ok).toBe(true);
-		expect(body.agents[0]).toMatchObject({ name: "codex", title: "Codex CLI", configured: true });
+		expect(body.agents[0]).toMatchObject({
+			name: "codex",
+			title: "Codex CLI",
+			configured: true,
+			installed: true,
+			adapterInstalled: true,
+			docs: outsideAgentPreset("codex")?.docs,
+		});
 		expect(body.agents.filter((agent) => agent.configured === true).map((agent) => agent.name)).toEqual(["codex"]);
 
 		// The preset's own command, arguments and description are what lands in `.anvil/config.json`.
@@ -213,6 +246,27 @@ describe("outside agents over the control API", { timeout: 60_000 }, () => {
 		};
 		expect(Object.keys(merged.agents)).toEqual(["codex", "kimi"]);
 		expect(merged.agents.kimi).toEqual(outsideAgentPreset("kimi")?.agent);
+	});
+
+	it("refuses to add a preset whose ACP command is not on PATH, naming the install command", async () => {
+		const { cwd, home } = await workspace();
+		const ui = await startAgentsUi(cwd, home);
+		// Nothing is on PATH, so no preset's ACP command can be found.
+		vi.stubEnv("PATH", await mkdtemp(join(tmpdir(), "anvil-agents-empty-")));
+
+		for (const name of ["dsh", "devin"]) {
+			const preset = outsideAgentPreset(name);
+			const response = await post(`${ui.url}/api/agents/add`, { name });
+			expect(response.status, name).toBe(409);
+			const body = (await response.json()) as { error: string };
+			expect(body.error).toBe(`${preset?.agent.command} is not installed; install it first: ${preset?.install}`);
+		}
+		// Nothing was written for a refused add.
+		await expect(readFile(join(cwd, ".anvil", "config.json"), "utf8")).rejects.toThrow();
+		// An unknown name is still a 400 that names the presets, before the PATH check.
+		const unknown = await post(`${ui.url}/api/agents/add`, { name: "nope" });
+		expect(unknown.status).toBe(400);
+		expect(((await unknown.json()) as { error: string }).error).toContain("presets:");
 	});
 
 	it("refuses to add an agent that is not a preset, naming the presets there are", async () => {

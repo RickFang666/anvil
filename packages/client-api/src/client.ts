@@ -27,6 +27,7 @@ import type {
 	JobRecord,
 	JobView,
 	ModelList,
+	NeedsYouView,
 	OnboardingView,
 	OutsideAgentChoice,
 	ProjectView,
@@ -78,12 +79,16 @@ export interface ControlClient {
 	applyOnboarding(input: ApplyOnboardingInput, signal?: AbortSignal): Promise<ApplyOnboardingResult>;
 	/** The runs the server keeps, newest first. */
 	runs(signal?: AbortSignal): Promise<RunSummary[]>;
+	/** Everything waiting for the person: pending approvals and questions, and runs that just ended. */
+	needsYou(signal?: AbortSignal): Promise<NeedsYouView>;
 	run(id: string, signal?: AbortSignal): Promise<RunSummary>;
 	/** Follows a run from `since` on: every frame after the sequence it names, until the run ends. */
 	followRun(id: string, since: number, onEvent: (event: RunEvent, seq: number) => void, signal: AbortSignal): Promise<void>;
 	cancelRun(id: string, signal?: AbortSignal): Promise<Ack>;
 	/** Queues a message on a run that is at work: `steer` turns the run, `followUp` waits for the turn it is in. */
 	sendMessage(run: string, text: string, mode?: MessageMode, signal?: AbortSignal): Promise<QueuedMessageAck>;
+	/** Removes a follow-up message that is still queued on a run, when the server supports it. */
+	removeQueuedMessage(run: string, message: string, signal?: AbortSignal): Promise<Ack>;
 	answerApproval(
 		run: string,
 		approval: string,
@@ -167,6 +172,7 @@ export function createClient(transport: Transport): ControlClient {
 		onboarding: (signal) => get("/api/onboarding", signal),
 		applyOnboarding: (input, signal) => post("/api/onboarding/apply", input, signal),
 		runs: (signal) => get("/api/runs", signal),
+		needsYou: (signal) => get("/api/needs-you", signal),
 		run: (id, signal) => get(`/api/runs/${segment(id)}`, signal),
 		followRun: async (id, since, onEvent, signal) => {
 			await transport.stream(`/api/runs/${segment(id)}/stream`, since, (frame) => {
@@ -176,6 +182,8 @@ export function createClient(transport: Transport): ControlClient {
 		cancelRun: (id, signal) => post(`/api/runs/${segment(id)}/cancel`, undefined, signal),
 		sendMessage: (run, text, mode, signal) =>
 			post(`/api/runs/${segment(run)}/messages`, mode === undefined ? { text } : { text, mode }, signal),
+		removeQueuedMessage: (run, message, signal) =>
+			transport.json("DELETE", `/api/runs/${segment(run)}/queue/${segment(message)}`, undefined, signal) as Promise<Ack>,
 		answerApproval: (run, approval, decision, answer, signal) =>
 			post(
 				`/api/runs/${segment(run)}/approvals/${segment(approval)}`,

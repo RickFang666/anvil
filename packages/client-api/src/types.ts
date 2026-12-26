@@ -71,9 +71,15 @@ export interface OnboardingView {
 
 /** What `POST /api/onboarding/apply` takes: the providers to pool, agents to add, and the model to use. */
 export interface ApplyOnboardingInput {
+	/** Provider ids to write as accounts. May be empty when `agents` names at least one agent. */
 	providerIds: string[];
 	agents?: string[];
 	model?: string;
+	/**
+	 * Whether every selected provider is pooled behind the gateway. `false` writes only the first
+	 * selected provider as an account; omitted, the server pools all of them.
+	 */
+	pool?: boolean;
 }
 
 /** What `POST /api/onboarding/apply` answers: the onboarding view after the change, and the model chosen. */
@@ -140,6 +146,8 @@ export interface OutsideAgentChoice {
 	configured?: boolean;
 	/** True when the agent is installed and can be started. */
 	installed?: boolean;
+	/** True when the preset's ACP command is on PATH; sent beside `installed` by newer servers. */
+	adapterInstalled?: boolean;
 	/** True when the agent's own CLI is installed. */
 	cliInstalled?: boolean;
 	/** How to install the agent, in the agent's own words. */
@@ -148,6 +156,33 @@ export interface OutsideAgentChoice {
 	installCommand?: { command: string; args: string[] };
 	/** How to sign in to the agent, in the agent's own words. */
 	signIn?: string;
+	/** The same sign-in as a command to run. */
+	signInCommand?: { command: string; args: string[] };
+	/** Where the agent's documentation lives. */
+	docs?: string;
+}
+
+/** What an item of the Needs you inbox is: a pending approval or question, or a run that just ended. */
+export type NeedsYouKind = "approval" | "ask" | "finished" | "failed";
+
+/** One item of `GET /api/needs-you`: who waits for the person, and what for. */
+export interface NeedsYouItem {
+	id: string;
+	kind: NeedsYouKind;
+	runId: string;
+	sessionId?: string;
+	project?: string;
+	title?: string;
+	tool?: string;
+	effect?: string;
+	question?: string;
+	choices?: string[];
+	at: number;
+}
+
+/** What `GET /api/needs-you` answers: everything waiting for the person, plus recently ended runs. */
+export interface NeedsYouView {
+	items: NeedsYouItem[];
 }
 
 /** A tool call the run asks to have approved. */

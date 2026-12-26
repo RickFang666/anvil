@@ -9,10 +9,14 @@ import {
 	type Conversation,
 	type MessageMode,
 	type ModelList,
+	type NeedsYouItem,
 	type OnboardingView,
 	type OutsideAgentChoice,
 	type ProjectView,
 	type ProjectsView,
+	type QueuedMessage,
+	type RunEvent,
+	type RunSummary,
 	type ServerState,
 	type SessionSummary,
 } from "@anvil-agent/client-api";
@@ -24,15 +28,31 @@ const MODE_KEY = "anvil.permissionMode";
 const SIDEBAR_KEY = "anvil.sidebar";
 const PANEL_KEY = "anvil.panel";
 const TAB_KEY = "anvil.panelTab";
-const VIEW_KEY = "anvil.view";
+const AGENT_KEY = "anvil.agent";
+const ONBOARDING_KEY = "anvil.onboarding.dismissed";
+
+/** How often the client asks what needs the person while the app is open. */
+const NEEDS_YOU_POLL_MS = 5_000;
+
+/** How long the stream waits before each reconnect attempt, in order. Three tries at most. */
+const RECONNECT_DELAYS = [500, 1500, 4000];
 
 /** What the panel on the right shows. */
 export type PanelTab = "changes" | "files" | "usage";
 
 const PANEL_TABS: PanelTab[] = ["changes", "files", "usage"];
 
-/** Which area the app shows: the conversation, or the gateway console. */
-export type View = "chat" | "gateway";
+/** Which page the app shows: the conversation, or the gateway console. Not persisted: a reload lands on chat. */
+export type Page = "chat" | "gateway";
+
+/** Which step of the first-run flow onboarding opens on. */
+export type OnboardingStep = "project" | "executor" | "model";
+
+/** What sending a message answered: it reached the run, or why it did not. */
+export interface SendResult {
+	ok: boolean;
+	error?: string;
+}
 
 function stored(key: string): string | undefined {
 	try {
@@ -61,10 +81,6 @@ function storedTab(): PanelTab {
 	return PANEL_TABS.find((tab) => tab === stored(TAB_KEY)) ?? "changes";
 }
 
-function storedView(): View {
-	return stored(VIEW_KEY) === "gateway" ? "gateway" : "chat";
-}
-
 /**
  * An outside agent as newer servers describe it: whether it is configured for this workspace, whether
  * its CLI or ACP adapter is installed, and how to add or install it. Older servers send only the name
@@ -74,11 +90,13 @@ export type AgentInfo = OutsideAgentChoice & {
 	title?: string;
 	configured?: boolean;
 	installed?: boolean;
+	adapterInstalled?: boolean;
 	cliInstalled?: boolean;
 	install?: string;
 	installCommand?: { command: string; args: string[] };
 	signIn?: string;
 	signInCommand?: { command: string; args: string[] };
+	docs?: string;
 };
 
 export function agentInfo(choice: OutsideAgentChoice): AgentInfo {
@@ -86,7 +104,7 @@ export function agentInfo(choice: OutsideAgentChoice): AgentInfo {
 }
 
 /** Whether an outside agent is ready to run in this workspace. Older servers list only configured agents. */
-function agentConfigured(choice: OutsideAgentChoice): boolean {
+export function agentConfigured(choice: OutsideAgentChoice): boolean {
 	return agentInfo(choice).configured !== false;
 }
 
@@ -106,21 +124,35 @@ function installFailureOf(result: unknown): string | undefined {
 	return output === "" ? text : `${text}\n${output}`;
 }
 
-/** The outside agent a session was recorded with, when it is one this workspace still configures. */
-function outsideAgentOf(model: unknown, agents: OutsideAgentChoice[]): string | undefined {
+/** The executor a session's transcript records, as information only: the next message still uses `agent`. */
+export type RecordedExecutor = { kind: "agent"; name: string } | { kind: "anvil" };
+
+function recordedExecutorOf(model: unknown): RecordedExecutor | undefined {
 	if (typeof model !== "object" || model === null) return undefined;
 	const record = model as { provider?: unknown; model?: unknown };
-	if (record.provider !== "acp" || typeof record.model !== "string") return undefined;
-	return agents.some((choice) => choice.name === record.model && agentConfigured(choice)) ? record.model : undefined;
+	if (record.provider === "acp" && typeof record.model === "string" && record.model !== "") {
+		return { kind: "agent", name: record.model };
+	}
+	if (typeof record.provider === "string" && record.provider !== "") return { kind: "anvil" };
+	return undefined;
 }
 
-/** Keeps the address bar on the session that is open, so a reload or a link comes back to it. */
-function syncUrl(sessionId: string | undefined): void {
+/**
+ * Keeps the address bar on what is open, so a reload or a link comes back to it: the session and the
+ * run being followed. Clearing `run` is explicit — a caller that only names the session drops it.
+ */
+function syncUrl(sessionId: string | undefined, runId?: string): void {
 	const url = new URL(window.location.href);
 	if (sessionId === undefined) url.searchParams.delete("session");
 	else url.searchParams.set("session", sessionId);
-	url.searchParams.delete("run");
+	if (runId === undefined) url.searchParams.delete("run");
+	else url.searchParams.set("run", runId);
 	window.history.replaceState(null, "", url);
+}
+
+/** The needs-you items that still show: finished and failed runs stay until dismissed. */
+export function visibleNeedsYou(items: NeedsYouItem[], dismissed: Record<string, true>): NeedsYouItem[] {
+	return items.filter((item) => !((item.kind === "finished" || item.kind === "failed") && dismissed[item.id] === true));
 }
 
 interface ClientState {
@@ -129,21 +161,37 @@ interface ClientState {
 	models?: ModelList;
 	/** The outside agents the server knows: configured ones, and on newer servers local ones it could add. */
 	agents: OutsideAgentChoice[];
-	/** The outside agent the next run drives, or undefined for Anvil's own agent. */
+	/** The outside agent the next run drives, or undefined for Anvil's own agent. Persisted as the default executor. */
 	agent?: string;
+	/** The executor the open session's transcript records, shown as information rather than as the next executor. */
+	recordedExecutor?: RecordedExecutor;
 	/** The projects the server knows, most recently opened first. */
 	projects: ProjectView[];
 	/** The project sessions and runs belong to. */
 	currentProject?: ProjectView;
 	/** What the server found on this machine for connecting a model; absent on older servers. */
 	onboarding?: OnboardingView;
-	/** Whether the person skipped onboarding for now. Local to this page. */
+	/** Whether the person skipped onboarding. Persisted so a reload or a project switch keeps it skipped. */
 	onboardingDismissed: boolean;
+	/** The step onboarding should open on, when it was reopened from the composer. */
+	onboardingStart?: OnboardingStep;
 	/** Whether the demo-workspace banner was dismissed. Local to this page. */
 	demoDismissed: boolean;
 	conversation: Conversation;
-	/** The run this client follows, while it follows one. */
+	/** The run this client follows, while it follows one. Kept after a lost connection so Stop still works. */
 	runId?: string;
+	/** True while the stream is reconnecting after a drop. */
+	reconnecting: boolean;
+	/** Follow-up messages waiting for the turn to end, shown as cards above the composer. */
+	queued: QueuedMessage[];
+	/** The runs the server keeps, as last read; used to show which sessions are working. */
+	runs: RunSummary[];
+	/** What the server says needs the person: pending approvals and questions, and recently ended runs. */
+	needsYou: NeedsYouItem[];
+	/** Finished and failed items the person put away. Local to this page. */
+	needsYouDismissed: Record<string, true>;
+	/** Whether the gateway answers, for the sidebar's status dot. */
+	gatewayRunning?: boolean;
 	loading: boolean;
 	/** What went wrong outside a run, for a banner. */
 	notice?: string;
@@ -152,9 +200,10 @@ interface ClientState {
 	sidebar: boolean;
 	panel: boolean;
 	panelTab: PanelTab;
-	view: View;
+	page: Page;
 	bootstrap(): Promise<void>;
 	refreshSessions(): Promise<void>;
+	refreshRuns(): Promise<void>;
 	/** Re-reads the local agents, keeping the picked one when it is still there. */
 	refreshAgents(): Promise<void>;
 	/** Configures an installed outside agent for this workspace and picks it for the next run. */
@@ -173,58 +222,156 @@ interface ClientState {
 	/** Applies the picked providers and agents; resolves once the workspace serves real models. */
 	applyOnboarding(input: ApplyOnboardingInput): Promise<void>;
 	dismissOnboarding(): void;
+	/** Shows onboarding again, optionally opening on a given step (the composer opens it on the model step). */
+	reopenOnboarding(start?: OnboardingStep): void;
 	dismissDemo(): void;
 	openSession(id: string): Promise<void>;
 	newSession(): void;
 	reload(): Promise<void>;
-	send(text: string, mode?: MessageMode): Promise<void>;
+	send(text: string, mode?: MessageMode): Promise<SendResult>;
+	/** Steers a queued follow-up into the run now. */
+	sendQueuedNow(id: string): Promise<SendResult>;
+	/** Removes a queued follow-up; a server that cannot remove it still hides it locally. */
+	removeQueued(id: string): Promise<SendResult>;
 	stop(): Promise<void>;
 	answerApproval(id: string, decision: "allow" | "deny", scope?: ApprovalScope, comment?: string): Promise<void>;
 	answerAsk(id: string, answer?: string): Promise<void>;
+	/** Re-reads what needs the person. */
+	pollNeedsYou(): Promise<void>;
+	/** Re-reads whether the gateway is running. */
+	refreshGatewayStatus(): Promise<void>;
+	/** Puts a finished or failed item away. */
+	dismissNeedsYou(id: string): void;
+	/** Opens the session (and run) a needs-you item belongs to. */
+	openNeedsYouItem(item: NeedsYouItem): void;
 	setModel(model: string | undefined): void;
 	setPermissionMode(mode: string | undefined): void;
 	setAgent(agent: string | undefined): void;
 	toggleSidebar(): void;
 	togglePanel(): void;
 	setPanelTab(tab: PanelTab): void;
-	setView(view: View): void;
+	setPage(page: Page): void;
 	dismissNotice(): void;
 }
 
 /** The stream this client follows, so a second one replaces the first instead of racing it. */
 let follower: AbortController | undefined;
 let started = false;
+let pollTimer: number | undefined;
 
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+	return new Promise((resolve) => {
+		if (signal.aborted) {
+			resolve();
+			return;
+		}
+		const onAbort = (): void => {
+			window.clearTimeout(timer);
+			resolve();
+		};
+		const timer = window.setTimeout(() => {
+			signal.removeEventListener("abort", onAbort);
+			resolve();
+		}, ms);
+		signal.addEventListener("abort", onAbort, { once: true });
+	});
+}
+
+/**
+ * Follows a run's stream. A dropped stream is retried with backoff from the last frame seen, keeping
+ * the run id so Stop and answers still reach the run; only a run that ended (or one the server no
+ * longer knows) is let go.
+ */
 async function follow(runId: string, controller: AbortController): Promise<void> {
-	try {
-		await client.followRun(
-			runId,
-			0,
-			(event, seq) => {
-				useStore.setState((state) => ({ conversation: applyRunEvent(state.conversation, event, seq) }));
-			},
-			controller.signal,
-		);
-	} catch (error) {
-		if (!controller.signal.aborted) useStore.setState({ notice: messageOf(error) });
+	let attempt = 0;
+	let ended = false;
+	let knownSession = useStore.getState().conversation.sessionId;
+	const onEvent = (event: RunEvent, seq: number): void => {
+		useStore.setState((state) => {
+			const conversation = applyRunEvent(state.conversation, event, seq);
+			let queued = state.queued;
+			if (event.kind === "queue" && event.message.mode === "followUp" && !queued.some((message) => message.id === event.message.id)) {
+				queued = [...queued, event.message];
+			}
+			if (event.kind === "end") queued = [];
+			// The first frame after a retry means the stream is back: the Reconnecting notice can go.
+			return { conversation, queued, ...(state.reconnecting ? { reconnecting: false } : {}) };
+		});
+		if (event.kind === "end") ended = true;
+		const sessionId = useStore.getState().conversation.sessionId;
+		if (sessionId !== undefined && sessionId !== knownSession) {
+			knownSession = sessionId;
+			syncUrl(sessionId, runId);
+		}
+	};
+	for (;;) {
+		try {
+			await client.followRun(runId, useStore.getState().conversation.lastSeq, onEvent, controller.signal);
+			if (controller.signal.aborted) return;
+			// A stream that closes on its own without an end frame is a drop too: reconnect from where we got.
+			if (ended || useStore.getState().conversation.status !== "running") break;
+		} catch (error) {
+			if (controller.signal.aborted) return;
+			if (error instanceof ApiError && error.status === 404) {
+				// The server no longer knows this run: nothing left to follow or stop.
+				if (follower === controller) {
+					follower = undefined;
+					useStore.setState({
+						runId: undefined,
+						reconnecting: false,
+						queued: [],
+						notice: "The run is no longer on the server.",
+					});
+					syncUrl(useStore.getState().conversation.sessionId);
+					void useStore.getState().refreshSessions();
+					void useStore.getState().refreshRuns();
+				}
+				return;
+			}
+		}
+		if (controller.signal.aborted) return;
+		if (attempt >= RECONNECT_DELAYS.length) {
+			// Out of retries: stop following, but keep runId so Stop and answers still reach the run.
+			if (follower === controller) {
+				follower = undefined;
+				useStore.setState({
+					reconnecting: false,
+					notice: "Lost the connection to the run. You can still stop it, or reload to reconnect.",
+				});
+				syncUrl(useStore.getState().conversation.sessionId, runId);
+			}
+			return;
+		}
+		const delay = RECONNECT_DELAYS[attempt] ?? 0;
+		attempt += 1;
+		useStore.setState({ reconnecting: true });
+		await sleep(delay, controller.signal);
+		if (controller.signal.aborted) return;
 	}
 	if (follower !== controller) return;
 	follower = undefined;
+	useStore.setState({ runId: undefined, reconnecting: false, queued: [] });
 	const sessionId = useStore.getState().conversation.sessionId;
-	useStore.setState({ runId: undefined });
 	syncUrl(sessionId);
 	void useStore.getState().refreshSessions();
+	void useStore.getState().refreshRuns();
+	void useStore.getState().pollNeedsYou();
 }
 
+/** Starts following a run and puts it in the address bar at once, so a reload comes back to it. */
 function attach(runId: string): void {
 	follower?.abort();
 	const controller = new AbortController();
 	follower = controller;
 	useStore.setState((state) => ({
 		runId,
+		reconnecting: false,
+		queued: [],
 		conversation: { ...state.conversation, status: "running", lastSeq: 0 },
 	}));
+	syncUrl(useStore.getState().conversation.sessionId, runId);
 	void follow(runId, controller);
+	void useStore.getState().refreshRuns();
 }
 
 function detach(): void {
@@ -251,7 +398,7 @@ interface WorkspaceSnapshot {
 	onboarding?: OnboardingView;
 }
 
-async function fetchWorkspace(): Promise<WorkspaceSnapshot> {
+async function fetchWorkspace(previousAgents: OutsideAgentChoice[] = []): Promise<WorkspaceSnapshot> {
 	const [server, sessions, models, agentList, projects, onboarding] = await Promise.all([
 		client.state(),
 		client.sessions(),
@@ -260,7 +407,9 @@ async function fetchWorkspace(): Promise<WorkspaceSnapshot> {
 		optional(() => client.projects()),
 		optional(() => client.onboarding()),
 	]);
-	return { server, sessions, models, agents: agentList?.agents ?? [], projects, onboarding };
+	// A failed agent list keeps the ones already known instead of reading as "no agents configured",
+	// which would drop the persisted executor.
+	return { server, sessions, models, agents: agentList?.agents ?? previousAgents, projects, onboarding };
 }
 
 /**
@@ -275,24 +424,25 @@ function workspacePatch(snapshot: WorkspaceSnapshot, state: ClientState): Partia
 			: state.model !== undefined && models.models.some((choice) => choice.id === state.model)
 				? state.model
 				: models.default;
+	const keepAgent = state.agent !== undefined && agents.some((choice) => choice.name === state.agent && agentConfigured(choice));
+	if (state.agent !== undefined && !keepAgent) remember(AGENT_KEY, undefined);
 	return {
 		server,
 		sessions,
 		agents,
 		...(models === undefined ? {} : { models }),
 		...(projects === undefined ? {} : { projects: projects.projects, currentProject: projects.current }),
-		...(onboarding === undefined ? {} : { onboarding }),
+		...(onboarding === undefined ? {} : { onboarding, gatewayRunning: onboarding.gateway.running }),
 		model,
 		permissionMode: state.permissionMode ?? server.permissionMode,
-		...(state.agent !== undefined && !agents.some((choice) => choice.name === state.agent && agentConfigured(choice))
-			? { agent: undefined }
-			: {}),
+		...(state.agent !== undefined && !keepAgent ? { agent: undefined } : {}),
 	};
 }
 
 /**
  * Follows the project the server just switched to: the old conversation is let go at once, so no
  * stale session or run lingers while the new project's state, sessions, models and agents load.
+ * The picked executor and the skipped-onboarding choice carry over.
  */
 async function enterProject(project: ProjectView, projects: ProjectView[]): Promise<void> {
 	detach();
@@ -302,13 +452,14 @@ async function enterProject(project: ProjectView, projects: ProjectView[]): Prom
 		currentProject: project,
 		conversation: emptyConversation(),
 		runId: undefined,
+		reconnecting: false,
+		queued: [],
+		recordedExecutor: undefined,
 		loading: false,
 		notice: undefined,
-		agent: undefined,
-		onboardingDismissed: false,
 	});
 	try {
-		const snapshot = await fetchWorkspace();
+		const snapshot = await fetchWorkspace(useStore.getState().agents);
 		useStore.setState({ ...workspacePatch(snapshot, useStore.getState()), loading: false });
 	} catch (error) {
 		useStore.setState({ notice: messageOf(error) });
@@ -319,23 +470,29 @@ export const useStore = create<ClientState>((set, get) => ({
 	sessions: [],
 	agents: [],
 	projects: [],
-	onboardingDismissed: false,
+	onboardingDismissed: flag(ONBOARDING_KEY, false),
 	demoDismissed: false,
 	conversation: emptyConversation(),
+	reconnecting: false,
+	queued: [],
+	runs: [],
+	needsYou: [],
+	needsYouDismissed: {},
 	loading: true,
 	sidebar: flag(SIDEBAR_KEY, true),
 	panel: flag(PANEL_KEY, false),
 	panelTab: storedTab(),
-	view: storedView(),
+	page: "chat",
 	...(stored(MODEL_KEY) === undefined ? {} : { model: stored(MODEL_KEY) }),
 	...(stored(MODE_KEY) === undefined ? {} : { permissionMode: stored(MODE_KEY) }),
+	...(stored(AGENT_KEY) === undefined ? {} : { agent: stored(AGENT_KEY) }),
 
 	async bootstrap() {
 		if (started) return;
 		started = true;
 		let snapshot: WorkspaceSnapshot;
 		try {
-			snapshot = await fetchWorkspace();
+			snapshot = await fetchWorkspace(get().agents);
 		} catch (error) {
 			set({ loading: false, notice: messageOf(error) });
 			return;
@@ -344,8 +501,30 @@ export const useStore = create<ClientState>((set, get) => ({
 		const params = new URLSearchParams(window.location.search);
 		const session = params.get("session");
 		const run = params.get("run");
-		if (session !== null && session !== "") await get().openSession(session);
-		else if (run !== null && run !== "") attach(run);
+		if (session !== null && session !== "") {
+			await get().openSession(session);
+		} else if (run !== null && run !== "") {
+			attach(run);
+		} else {
+			// A reload with no address lands back on a run that is still working, when there is one.
+			const runs = await optional(() => client.runs());
+			if (runs !== undefined) {
+				set({ runs });
+				const latest = runs.find((entry) => entry.status === "running");
+				if (latest !== undefined) {
+					if (latest.sessionId !== undefined) await get().openSession(latest.sessionId);
+					else attach(latest.id);
+				}
+			}
+		}
+		if (pollTimer === undefined) {
+			pollTimer = window.setInterval(() => {
+				void get().pollNeedsYou();
+				void get().refreshRuns();
+				void get().refreshGatewayStatus();
+			}, NEEDS_YOU_POLL_MS);
+		}
+		void get().pollNeedsYou();
 	},
 
 	async refreshSessions() {
@@ -356,12 +535,44 @@ export const useStore = create<ClientState>((set, get) => ({
 		}
 	},
 
+	async refreshRuns() {
+		const runs = await optional(() => client.runs());
+		if (runs === undefined) return;
+		set({ runs });
+	},
+
+	async pollNeedsYou() {
+		const view = await optional(() => client.needsYou());
+		if (view === undefined) return;
+		set({ needsYou: Array.isArray(view.items) ? view.items : [] });
+	},
+
+	async refreshGatewayStatus() {
+		const config = await optional(() => client.gatewayConfig());
+		if (config === undefined) return;
+		set({ gatewayRunning: config.running });
+	},
+
+	dismissNeedsYou(id) {
+		set((state) => ({ needsYouDismissed: { ...state.needsYouDismissed, [id]: true } }));
+	},
+
+	openNeedsYouItem(item) {
+		set({ page: "chat" });
+		if (item.sessionId !== undefined) {
+			void get().openSession(item.sessionId);
+			return;
+		}
+		attach(item.runId);
+	},
+
 	async refreshAgents() {
 		const list = await optional(() => client.agents());
 		if (list === undefined) return;
 		set((state) => {
 			const agents = list.agents;
-			const keep = state.agent !== undefined && agents.some((choice) => choice.name === state.agent);
+			const keep = state.agent !== undefined && agents.some((choice) => choice.name === state.agent && agentConfigured(choice));
+			if (state.agent !== undefined && !keep) remember(AGENT_KEY, undefined);
 			return { agents, ...(state.agent !== undefined && !keep ? { agent: undefined } : {}) };
 		});
 	},
@@ -369,6 +580,7 @@ export const useStore = create<ClientState>((set, get) => ({
 	async addAgent(name) {
 		await client.addAgent(name);
 		const list = await optional(() => client.agents());
+		remember(AGENT_KEY, name);
 		set({ ...(list === undefined ? {} : { agents: list.agents }), agent: name });
 	},
 
@@ -378,7 +590,8 @@ export const useStore = create<ClientState>((set, get) => ({
 		if (list !== undefined) {
 			set((state) => {
 				const agents = list.agents;
-				const keep = state.agent !== undefined && agents.some((choice) => choice.name === state.agent);
+				const keep = state.agent !== undefined && agents.some((choice) => choice.name === state.agent && agentConfigured(choice));
+				if (state.agent !== undefined && !keep) remember(AGENT_KEY, undefined);
 				return { agents, ...(state.agent !== undefined && !keep ? { agent: undefined } : {}) };
 			});
 		}
@@ -421,23 +634,34 @@ export const useStore = create<ClientState>((set, get) => ({
 		const result = await client.applyOnboarding(input);
 		let snapshot: WorkspaceSnapshot | undefined;
 		try {
-			snapshot = await fetchWorkspace();
+			snapshot = await fetchWorkspace(get().agents);
 		} catch {
 			snapshot = undefined;
 		}
 		const patch = snapshot === undefined ? {} : workspacePatch(snapshot, get());
 		remember(MODEL_KEY, result.model);
+		remember(ONBOARDING_KEY, undefined);
 		// The chosen model wins over whatever default the refreshed workspace reports.
 		set({
 			...patch,
 			onboarding: snapshot?.onboarding ?? result.onboarding,
 			model: result.model,
 			onboardingDismissed: false,
+			onboardingStart: undefined,
 		});
 	},
 
 	dismissOnboarding() {
-		set({ onboardingDismissed: true });
+		remember(ONBOARDING_KEY, "1");
+		set({ onboardingDismissed: true, onboardingStart: undefined });
+	},
+
+	reopenOnboarding(start) {
+		remember(ONBOARDING_KEY, undefined);
+		set({ onboardingDismissed: false, ...(start === undefined ? {} : { onboardingStart: start }) });
+		void get()
+			.refreshOnboarding()
+			.catch(() => undefined);
 	},
 
 	dismissDemo() {
@@ -450,16 +674,25 @@ export const useStore = create<ClientState>((set, get) => ({
 			return;
 		}
 		detach();
-		set({ loading: true, notice: undefined, runId: undefined });
+		set({ loading: true, notice: undefined, runId: undefined, reconnecting: false, queued: [], recordedExecutor: undefined });
 		try {
 			const runs = await client.runs();
 			const running = runs.find((run) => run.status === "running" && run.sessionId === id);
 			const transcript = await client.sessionTranscript(id);
+			const recorded = recordedExecutorOf(transcript.model);
+			// A session an outside agent recorded reopens with that agent chosen, when it is still configured;
+			// otherwise the user's own executor choice stays, and the transcript's executor is shown as information.
+			const selectable =
+				recorded?.kind === "agent" && get().agents.some((choice) => choice.name === recorded.name && agentConfigured(choice))
+					? recorded.name
+					: undefined;
+			if (selectable !== undefined) remember(AGENT_KEY, selectable);
 			set({
+				runs,
 				conversation: conversationFromTranscript(transcript, running === undefined ? {} : { before: running.startedAt }),
-				// A session an outside agent recorded reopens with that agent chosen, when it still exists.
-				agent: outsideAgentOf(transcript.model, get().agents),
+				recordedExecutor: recorded,
 				loading: false,
+				...(selectable === undefined ? {} : { agent: selectable }),
 			});
 			syncUrl(id);
 			if (running !== undefined) attach(running.id);
@@ -470,7 +703,15 @@ export const useStore = create<ClientState>((set, get) => ({
 
 	newSession() {
 		detach();
-		set({ conversation: emptyConversation(), runId: undefined, notice: undefined, loading: false, agent: undefined });
+		set({
+			conversation: emptyConversation(),
+			runId: undefined,
+			reconnecting: false,
+			queued: [],
+			recordedExecutor: undefined,
+			notice: undefined,
+			loading: false,
+		});
 		syncUrl(undefined);
 	},
 
@@ -485,16 +726,23 @@ export const useStore = create<ClientState>((set, get) => ({
 
 	async send(text, mode) {
 		const trimmed = text.trim();
-		if (trimmed === "") return;
+		if (trimmed === "") return { ok: true };
 		const state = get();
 		set({ notice: undefined });
 		if (state.runId !== undefined) {
+			const sendMode = mode ?? "steer";
 			try {
-				await client.sendMessage(state.runId, trimmed, mode ?? "steer");
+				const ack = await client.sendMessage(state.runId, trimmed, sendMode);
+				if (sendMode === "followUp" && ack !== null && typeof ack === "object" && typeof ack.id === "string") {
+					const message: QueuedMessage = { id: ack.id, text: trimmed, mode: "followUp" };
+					set((current) =>
+						current.queued.some((entry) => entry.id === message.id) ? {} : { queued: [...current.queued, message] },
+					);
+				}
+				return { ok: true };
 			} catch (error) {
-				set({ notice: messageOf(error) });
+				return { ok: false, error: messageOf(error) };
 			}
-			return;
 		}
 		try {
 			// An outside agent takes over the open session's transcript when one is named, so switching
@@ -511,6 +759,7 @@ export const useStore = create<ClientState>((set, get) => ({
 				...(state.permissionMode === undefined ? {} : { permissionMode: state.permissionMode }),
 			});
 			attach(runId);
+			return { ok: true };
 		} catch (error) {
 			// A session another run holds is not refused: the client joins the run that holds it.
 			const running =
@@ -519,9 +768,53 @@ export const useStore = create<ClientState>((set, get) => ({
 					: undefined;
 			if (typeof running === "string" && state.conversation.sessionId !== undefined) {
 				await get().openSession(state.conversation.sessionId);
-				return;
 			}
-			set({ notice: messageOf(error) });
+			return { ok: false, error: messageOf(error) };
+		}
+	},
+
+	async sendQueuedNow(id) {
+		const state = get();
+		const message = state.queued.find((entry) => entry.id === id);
+		if (message === undefined) return { ok: true };
+		const hide = (): void => {
+			set((current) => ({ queued: current.queued.filter((entry) => entry.id !== id) }));
+		};
+		const runId = state.runId;
+		if (runId === undefined) {
+			hide();
+			return { ok: true };
+		}
+		try {
+			await client.sendMessage(runId, message.text, "steer");
+			hide();
+			return { ok: true };
+		} catch (error) {
+			return { ok: false, error: messageOf(error) };
+		}
+	},
+
+	async removeQueued(id) {
+		const state = get();
+		const hide = (): void => {
+			set((current) => ({ queued: current.queued.filter((entry) => entry.id !== id) }));
+		};
+		const runId = state.runId;
+		if (runId === undefined) {
+			hide();
+			return { ok: true };
+		}
+		try {
+			await client.removeQueuedMessage(runId, id);
+			hide();
+			return { ok: true };
+		} catch (error) {
+			// A server that cannot remove a queued message still lets the client put it away locally.
+			if (error instanceof ApiError && (error.status === 404 || error.status === 405 || error.status === 501)) {
+				hide();
+				return { ok: true };
+			}
+			return { ok: false, error: messageOf(error) };
 		}
 	},
 
@@ -532,6 +825,23 @@ export const useStore = create<ClientState>((set, get) => ({
 			await client.cancelRun(runId);
 		} catch (error) {
 			set({ notice: messageOf(error) });
+			return;
+		}
+		if (follower === undefined) {
+			// Not following the stream, so the end frame will not arrive: let the run go once the server says it stopped.
+			await get().refreshRuns();
+			const stillRunning = get().runs.some((run) => run.id === runId && run.status === "running");
+			if (!stillRunning && get().runId === runId) {
+				set((state) => ({
+					runId: undefined,
+					queued: [],
+					reconnecting: false,
+					conversation:
+						state.conversation.status === "running" ? { ...state.conversation, status: "cancelled" } : state.conversation,
+				}));
+				syncUrl(get().conversation.sessionId);
+				void get().refreshSessions();
+			}
 		}
 	},
 
@@ -543,6 +853,7 @@ export const useStore = create<ClientState>((set, get) => ({
 				...(scope === undefined ? {} : { scope }),
 				...(comment === undefined || comment === "" ? {} : { comment }),
 			});
+			void get().pollNeedsYou();
 		} catch (error) {
 			set({ notice: messageOf(error) });
 		}
@@ -553,6 +864,7 @@ export const useStore = create<ClientState>((set, get) => ({
 		if (runId === undefined) return;
 		try {
 			await client.answerAsk(runId, id, answer);
+			void get().pollNeedsYou();
 		} catch (error) {
 			set({ notice: messageOf(error) });
 		}
@@ -573,6 +885,7 @@ export const useStore = create<ClientState>((set, get) => ({
 			agent !== undefined && get().agents.some((choice) => choice.name === agent && agentConfigured(choice))
 				? agent
 				: undefined;
+		remember(AGENT_KEY, next);
 		set({ agent: next });
 	},
 
@@ -597,9 +910,8 @@ export const useStore = create<ClientState>((set, get) => ({
 		set({ panelTab });
 	},
 
-	setView(view) {
-		remember(VIEW_KEY, view);
-		set({ view });
+	setPage(page) {
+		set({ page });
 	},
 
 	dismissNotice() {

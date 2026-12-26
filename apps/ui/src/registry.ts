@@ -5,7 +5,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type { Agent } from "@anvil-agent/agent-core";
+import type { Agent, AgentMessage } from "@anvil-agent/agent-core";
 import type { AskRequest } from "@anvil-agent/ask";
 import type { ApprovalDecision } from "@anvil-agent/policy";
 
@@ -34,6 +34,16 @@ export interface RunSummary {
 	droppedThrough: number;
 }
 
+/** A message queued on a running run's agent, kept so it can be listed or taken back before it is sent. */
+export interface QueuedMessage {
+	id: string;
+	text: string;
+	mode: "steer" | "followUp";
+	/** The message object handed to the agent's queue: what identifies it when the agent takes it in. */
+	message: AgentMessage;
+	at: number;
+}
+
 export interface RunRecord {
 	id: string;
 	prompt: string;
@@ -52,8 +62,10 @@ export interface RunRecord {
 	subscribers: Set<(frame: RunFrame) => void>;
 	/** The agent of the run, once it exists: what a message sent mid-run is queued on. */
 	agent?: Agent;
-	approvals: Map<string, { settle: (decision: ApprovalDecision) => void; tool: string; effect: string }>;
-	asks: Map<string, { request: AskRequest; settle: (answer: string | undefined) => void }>;
+	approvals: Map<string, { settle: (decision: ApprovalDecision) => void; tool: string; effect: string; at: number }>;
+	asks: Map<string, { request: AskRequest; settle: (answer: string | undefined) => void; at: number }>;
+	/** Messages queued on the agent and not yet taken in by it, in the order they were sent. */
+	queued: Map<string, QueuedMessage>;
 }
 
 export interface NewRun {
@@ -96,6 +108,7 @@ export class RunRegistry {
 			subscribers: new Set(),
 			approvals: new Map(),
 			asks: new Map(),
+			queued: new Map(),
 		};
 		this.#runs.set(record.id, record);
 		if (input.sessionId !== undefined) this.bind(record, input.sessionId);
@@ -188,12 +201,49 @@ export class RunRegistry {
 		this.settle(record);
 	}
 
+	/** Remembers a message queued on the run's agent, so it can be taken back until the agent takes it in. */
+	enqueue(record: RunRecord, queued: QueuedMessage): void {
+		record.queued.set(queued.id, queued);
+	}
+
+	/** Forgets a queued message once the agent has taken it in, recognised by the message object itself. */
+	consumed(record: RunRecord, message: AgentMessage): void {
+		for (const [id, queued] of record.queued) {
+			if (queued.message === message) {
+				record.queued.delete(id);
+				return;
+			}
+		}
+	}
+
+	/**
+	 * Takes a queued message back out of the run's agent before it is sent: the agent's steering and
+	 * follow-up queues are rebuilt from the messages still waiting, in the order they were queued.
+	 * False when no message with that id is waiting (already sent, taken back, or never queued).
+	 */
+	removeQueued(record: RunRecord, id: string): boolean {
+		const queued = record.queued.get(id);
+		if (queued === undefined) return false;
+		record.queued.delete(id);
+		const agent = record.agent;
+		if (agent !== undefined) {
+			const remaining = [...record.queued.values()];
+			agent.clearAllQueues();
+			for (const entry of remaining) {
+				if (entry.mode === "steer") agent.steer(entry.message);
+				else agent.followUp(entry.message);
+			}
+		}
+		return true;
+	}
+
 	/** Refuses every approval and drops every question the run is still waiting on. */
 	settle(record: RunRecord): void {
 		for (const { settle } of record.approvals.values()) settle("deny");
 		record.approvals.clear();
 		for (const { settle } of record.asks.values()) settle(undefined);
 		record.asks.clear();
+		record.queued.clear();
 	}
 
 	/** Stops every run this registry holds. */

@@ -57,7 +57,7 @@ export async function handleRuns(ctx: ApiContext, req: IncomingMessage, res: Ser
 		return false;
 	}
 
-	const match = /^\/api\/runs\/([^/]+)(?:\/(stream|cancel|messages|approvals\/[^/]+|asks\/[^/]+))?$/.exec(path);
+	const match = /^\/api\/runs\/([^/]+)(?:\/(stream|cancel|messages|queue\/[^/]+|approvals\/[^/]+|asks\/[^/]+))?$/.exec(path);
 	if (match === null) return false;
 	const id = decodeId(match[1] ?? "");
 	const rest = match[2];
@@ -92,11 +92,20 @@ export async function handleRuns(ctx: ApiContext, req: IncomingMessage, res: Ser
 		const agent = record.agent;
 		if (agent === undefined) throw new HttpError(409, "the run has not started its agent yet");
 		const message: UserMessage = { role: "user", content: text, timestamp: Date.now() };
+		const messageId = randomUUID();
 		if (mode === "steer") agent.steer(message);
 		else agent.followUp(message);
-		const messageId = randomUUID();
+		ctx.registry.enqueue(record, { id: messageId, text, mode, message, at: Date.now() });
 		ctx.registry.push(record, "queue", { id: messageId, text, mode });
 		json(res, 202, { id: messageId, mode });
+		return true;
+	}
+	if (rest.startsWith("queue/")) {
+		// A queued follow-up or steer the agent has not taken in yet can be taken back before it is sent.
+		if (req.method !== "DELETE") return false;
+		const messageId = decodeId(rest.slice("queue/".length));
+		if (!ctx.registry.removeQueued(record, messageId)) throw new HttpError(404, "queued message not found");
+		json(res, 200, { ok: true });
 		return true;
 	}
 	if (rest.startsWith("approvals/")) {
@@ -219,7 +228,7 @@ async function execute(ctx: ApiContext, record: RunRecord, input: StartInput): P
 			...(request.choices === undefined ? {} : { choices: request.choices }),
 		});
 		try {
-			return await new Promise<string | undefined>((settle) => record.asks.set(id, { request, settle }));
+			return await new Promise<string | undefined>((settle) => record.asks.set(id, { request, settle, at: Date.now() }));
 		} finally {
 			record.asks.delete(id);
 		}
@@ -245,6 +254,8 @@ async function execute(ctx: ApiContext, record: RunRecord, input: StartInput): P
 			},
 			onTextDelta: (delta) => push("text", { delta }),
 			onEvent: (event: AgentEvent) => {
+				// A message the agent took in from its queue is no longer waiting to be taken back.
+				if (event.type === "message_start") ctx.registry.consumed(record, event.message);
 				if (event.type === "tool_execution_start") {
 					push("tool", { phase: "start", toolCallId: event.toolCallId, toolName: event.toolName, args: event.args });
 				}
@@ -307,6 +318,7 @@ function approvalWaiter(
 				record.approvals.set(id, {
 					tool: request.tool,
 					effect: request.effect,
+					at: Date.now(),
 					settle: (decision) => {
 						record.controller.signal.removeEventListener("abort", onAbort);
 						settle(decision);

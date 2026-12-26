@@ -1,8 +1,8 @@
 import { createServer, type Server } from "node:http";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseGatewayFile } from "@anvil-agent/gateway";
@@ -93,6 +93,20 @@ async function freePort(): Promise<number> {
 	const { port } = server.address() as AddressInfo;
 	await new Promise<void>((resolve) => server.close(() => resolve()));
 	return port;
+}
+
+/**
+ * Puts a stand-in program with this name in front of PATH, named the way the platform names
+ * programs (`name.cmd` on Windows, where npm installs shims, and an executable `name` elsewhere),
+ * so the PATH lookup finds it without depending on what the developer's machine has installed.
+ */
+async function stubProgramOnPath(name: string): Promise<void> {
+	const bin = await mkdtemp(join(tmpdir(), "anvil-onboard-bin-"));
+	const file = join(bin, process.platform === "win32" ? `${name}.cmd` : name);
+	await writeFile(file, process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\n", "utf8");
+	if (process.platform !== "win32") await chmod(file, 0o755);
+	const current = process.env.PATH ?? process.env.Path ?? "";
+	vi.stubEnv("PATH", `${bin}${delimiter}${current}`);
 }
 
 interface CcSwitchRow {
@@ -285,6 +299,35 @@ describe("GET /api/onboarding", () => {
 		expect(body.agents.find((agent: { name: string }) => agent.name === "claude")?.configured).toBe(false);
 		expect(body.needsSetup).toBe(false);
 		expect(body.gateway).toEqual({ running: false, auto: false });
+	});
+
+	it("does not need setup when a configured outside agent's command is on PATH, and does when it is not", async () => {
+		const home = await standardHome();
+		const gatewayUrl = `http://127.0.0.1:${await freePort()}`;
+
+		// A configured agent whose command exists (an absolute path to this node binary) is enough to work.
+		const ready = await mkdtemp(join(tmpdir(), "anvil-onboard-ready-"));
+		await mkdir(join(ready, ".anvil"), { recursive: true });
+		await writeFile(
+			join(ready, ".anvil", "config.json"),
+			JSON.stringify({ agents: { local: { command: process.execPath } } }, null, "\t"),
+			"utf8",
+		);
+		const withAgent = await startUiAt(ready, home, { gatewayUrl });
+		const withAgentBody = (await getJson(`${withAgent.url}/api/onboarding`)).body;
+		expect(withAgentBody.needsSetup).toBe(false);
+
+		// The same configuration naming a command that is not on PATH is not ready: setup is still needed.
+		const missing = await mkdtemp(join(tmpdir(), "anvil-onboard-missing-"));
+		await mkdir(join(missing, ".anvil"), { recursive: true });
+		await writeFile(
+			join(missing, ".anvil", "config.json"),
+			JSON.stringify({ agents: { local: { command: "anvil-no-such-command-xyz" } } }, null, "\t"),
+			"utf8",
+		);
+		const withoutAgent = await startUiAt(missing, home, { gatewayUrl });
+		const withoutAgentBody = (await getJson(`${withoutAgent.url}/api/onboarding`)).body;
+		expect(withoutAgentBody.needsSetup).toBe(true);
 	});
 });
 
@@ -513,5 +556,95 @@ describe("POST /api/onboarding/apply", () => {
 		// The files are still written for a later start.
 		const raw = await readJsonFile(join(cwd, ".anvil", "gateway.json"));
 		expect(raw.accounts.map((account: { id: string }) => account.id)).toEqual([IDS.claudeCurrent]);
+	});
+
+	it("writes only the first selected provider as an account when pool is false", async () => {
+		const home = await standardHome();
+		const cwd = await mkdtemp(join(tmpdir(), "anvil-onboard-proj-"));
+		const gatewayUrl = `http://127.0.0.1:${await freePort()}`;
+		const ui = await startUiAt(cwd, home, { gatewayUrl });
+
+		// A non-boolean pool is refused without writing anything.
+		expect((await send("POST", `${ui.url}/api/onboarding/apply`, { providerIds: [IDS.codex], pool: "no" })).status).toBe(400);
+		await expect(readFile(join(cwd, ".anvil", "gateway.json"), "utf8")).rejects.toThrow();
+
+		const applied = await send("POST", `${ui.url}/api/onboarding/apply`, {
+			providerIds: [IDS.claudeCurrent, IDS.claudeOther, IDS.codex],
+			pool: false,
+		});
+
+		expect(applied.status).toBe(200);
+		expect(applied.body.ok).toBe(true);
+		// The model still comes from the first provider selected.
+		expect(applied.body.model).toBe("claude-sonnet-4-5");
+		expect(applied.body.onboarding.needsSetup).toBe(false);
+		expect(applied.body.onboarding.gateway).toEqual({ url: gatewayUrl, running: true, auto: true });
+
+		// Only the first selected provider became an account; the other two were not pooled.
+		const raw = await readJsonFile(join(cwd, ".anvil", "gateway.json"));
+		expect(raw.accounts.map((account: { id: string }) => account.id)).toEqual([IDS.claudeCurrent]);
+		expect(raw.accounts[0].apiKey).toBe(SECRETS.claudeCurrent);
+		expect(JSON.stringify(raw)).not.toContain(SECRETS.claudeOther);
+		expect(JSON.stringify(raw)).not.toContain(SECRETS.codex);
+
+		const pool = await getJson(`${ui.url}/api/gateway/pool`);
+		expect(pool.body.accounts.map((account: { id: string }) => account.id)).toEqual([IDS.claudeCurrent]);
+		const models = await getJson(`${ui.url}/api/models`);
+		expect(models.body).toMatchObject({ default: "claude-sonnet-4-5", source: "gateway" });
+		expect(models.body.models.map((entry: { id: string }) => entry.id)).toEqual(["claude-sonnet-4-5"]);
+
+		const config = await readJsonFile(join(cwd, ".anvil", "config.json"));
+		expect(config).toMatchObject({ model: "claude-sonnet-4-5", gatewayUrl });
+		const ignore = (await readFile(join(cwd, ".anvil", ".gitignore"), "utf8")).split(/\r?\n/).filter((line) => line.length > 0);
+		expect(ignore).toEqual(["gateway.json", "gateway-usage.jsonl", "gateway-tokens.json", "devices.json"]);
+	});
+
+	it("configures only agents when providerIds is empty, without a gateway or model change", async () => {
+		const home = await standardHome();
+		const cwd = await mkdtemp(join(tmpdir(), "anvil-onboard-proj-"));
+		const gatewayUrl = `http://127.0.0.1:${await freePort()}`;
+		const ui = await startUiAt(cwd, home, { gatewayUrl });
+		// The agent's ACP command has to be on PATH for the workspace to count as ready.
+		await stubProgramOnPath("codex-acp");
+
+		const before = await getJson(`${ui.url}/api/onboarding`);
+		expect(before.body.needsSetup).toBe(true);
+
+		// No providers and no agents is still refused; an unknown agent is too.
+		expect((await send("POST", `${ui.url}/api/onboarding/apply`, { providerIds: [], agents: [] })).status).toBe(400);
+		const ghost = await send("POST", `${ui.url}/api/onboarding/apply`, { providerIds: [], agents: ["ghost"] });
+		expect(ghost.status).toBe(400);
+		expect(ghost.body.error).toContain('unknown agent "ghost"');
+		await expect(readFile(join(cwd, ".anvil", "config.json"), "utf8")).rejects.toThrow();
+
+		const applied = await send("POST", `${ui.url}/api/onboarding/apply`, { providerIds: [], agents: ["codex"] });
+
+		expect(applied.status).toBe(200);
+		expect(applied.body.ok).toBe(true);
+		// The current model is kept and no gateway is written or started.
+		expect(applied.body.model).toBe("mock-anthropic");
+		expect(applied.body.onboarding.needsSetup).toBe(false);
+		expect(applied.body.onboarding.gateway).toEqual({ url: gatewayUrl, running: false, auto: false });
+		expect(applied.body.onboarding.agents.find((agent: { name: string }) => agent.name === "codex")).toMatchObject({
+			title: "Codex CLI",
+			installed: true,
+			configured: true,
+		});
+		await expect(readFile(join(cwd, ".anvil", "gateway.json"), "utf8")).rejects.toThrow();
+		await expect(fetch(`${gatewayUrl}/health`)).rejects.toThrow();
+
+		// config.json names the agent only: no model or gatewayUrl was written for a workspace without a model.
+		const config = await readJsonFile(join(cwd, ".anvil", "config.json"));
+		expect(config).toEqual({ agents: { codex: { command: "codex-acp" } } });
+		expect((await getJson(`${ui.url}/api/state`)).body.model).toBe("mock-anthropic");
+
+		// The onboarding view read back agrees, and the configured agent is listed as ready.
+		const after = await getJson(`${ui.url}/api/onboarding`);
+		expect(after.body.needsSetup).toBe(false);
+		expect(after.body.gateway).toEqual({ url: gatewayUrl, running: false, auto: false });
+		expect(after.body.agents.find((agent: { name: string }) => agent.name === "codex")).toMatchObject({
+			installed: true,
+			configured: true,
+		});
 	});
 });

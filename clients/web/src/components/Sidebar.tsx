@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { FolderGit2, MessageSquare, MessagesSquare, Plus, Search, SearchX, X } from "lucide-react";
+import { FolderGit2, LoaderCircle, MessageSquare, MessagesSquare, Network, Plus, Search, SearchX, X } from "lucide-react";
 import type { SessionSummary } from "@anvil-agent/client-api";
 import { useStore } from "../store.ts";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
@@ -26,7 +26,10 @@ function groupOf(at: number): string {
 	return "Earlier";
 }
 
-/** The sessions of the workspace, grouped by day, with a search over their titles. */
+/**
+ * The sessions of the workspace, grouped by day, with a search over their titles, the working and
+ * needs-you glyphs of each session, and the gateway console entry at the bottom.
+ */
 export function Sidebar() {
 	const open = useStore((state) => state.sidebar);
 	const sessions = useStore((state) => state.sessions);
@@ -34,19 +37,39 @@ export function Sidebar() {
 	const cwd = useStore((state) => state.server?.cwd);
 	const openSession = useStore((state) => state.openSession);
 	const newSession = useStore((state) => state.newSession);
-	const setView = useStore((state) => state.setView);
+	const setPage = useStore((state) => state.setPage);
+	const page = useStore((state) => state.page);
+	const runs = useStore((state) => state.runs);
+	const runId = useStore((state) => state.runId);
+	const needsYou = useStore((state) => state.needsYou);
+	const gatewayRunning = useStore((state) => state.gatewayRunning);
 	const close = useStore((state) => state.toggleSidebar);
 	const [query, setQuery] = useState("");
 
 	// Picking a session is asking for the conversation, even from the gateway console.
 	const pickSession = (id: string) => {
-		setView("chat");
+		setPage("chat");
 		void openSession(id);
 	};
 	const create = () => {
-		setView("chat");
+		setPage("chat");
 		newSession();
 	};
+
+	const workingIds = useMemo(() => {
+		const ids = new Set<string>();
+		for (const run of runs) if (run.status === "running" && run.sessionId !== undefined) ids.add(run.sessionId);
+		if (runId !== undefined && sessionId !== undefined) ids.add(sessionId);
+		return ids;
+	}, [runs, runId, sessionId]);
+
+	const waitingIds = useMemo(() => {
+		const ids = new Set<string>();
+		for (const item of needsYou) {
+			if ((item.kind === "approval" || item.kind === "ask") && item.sessionId !== undefined) ids.add(item.sessionId);
+		}
+		return ids;
+	}, [needsYou]);
 
 	const needle = query.trim().toLowerCase();
 	const groups = useMemo(() => {
@@ -153,6 +176,8 @@ export function Sidebar() {
 							<div className="flex flex-col gap-0.5">
 								{items.map((session) => {
 									const active = session.id === sessionId;
+									const working = workingIds.has(session.id);
+									const waiting = !working && waitingIds.has(session.id);
 									return (
 										<button
 											key={session.id}
@@ -167,19 +192,34 @@ export function Sidebar() {
 													: "text-fg-muted hover:bg-surface-2 hover:text-fg",
 											)}
 										>
-											<MessageSquare
-												className={cn(
-													"mt-0.5 size-3.5 shrink-0",
-													active ? "text-accent-fg" : "text-fg-subtle group-hover:text-fg-muted",
-												)}
-												aria-hidden
-											/>
+											{working ? (
+												<LoaderCircle className="mt-0.5 size-3.5 shrink-0 animate-spin text-amber-400" aria-label="Working" />
+											) : (
+												<MessageSquare
+													className={cn(
+														"mt-0.5 size-3.5 shrink-0",
+														active ? "text-accent-fg" : "text-fg-subtle group-hover:text-fg-muted",
+													)}
+													aria-hidden
+												/>
+											)}
 											<span className="min-w-0 flex-1">
 												<span className="block truncate text-[13px] leading-5 font-medium">{session.title ?? session.id}</span>
 												<span
-													className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-4 text-fg-subtle"
+													className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-4 text-fg-subtle"
 													title={new Date(session.updatedAt).toLocaleString()}
 												>
+													{working ? (
+														<>
+															<span className="font-medium text-amber-300">Working</span>
+															<span aria-hidden>·</span>
+														</>
+													) : waiting ? (
+														<>
+															<span className="font-medium text-sky-300">Needs you</span>
+															<span aria-hidden>·</span>
+														</>
+													) : null}
 													<span>{relativeTime(session.updatedAt)}</span>
 													<span aria-hidden>·</span>
 													<span>
@@ -196,12 +236,44 @@ export function Sidebar() {
 				)}
 			</nav>
 
-			{cwd === undefined ? null : (
-				<div className="flex shrink-0 items-center gap-2 border-t border-line px-3 py-2.5" title={cwd}>
-					<FolderGit2 className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
-					<span className="min-w-0 truncate font-mono text-[11px] text-fg-subtle">{cwd}</span>
-				</div>
-			)}
+			<div className="shrink-0 border-t border-line">
+				{cwd === undefined ? null : (
+					<div className="flex items-center gap-2 px-3 pt-2.5 pb-1.5" title={cwd}>
+						<FolderGit2 className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
+						<span className="min-w-0 truncate font-mono text-[11px] text-fg-subtle">{cwd}</span>
+					</div>
+				)}
+				<button
+					type="button"
+					onClick={() => setPage("gateway")}
+					aria-current={page === "gateway" ? "page" : undefined}
+					title="Model routing gateway — accounts, routes and usage"
+					className={cn(
+						"flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors duration-150 ease-snappy outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60",
+						page === "gateway" ? "bg-surface-3/80 text-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg",
+					)}
+				>
+					<Network
+						className={cn("size-3.5 shrink-0", page === "gateway" ? "text-accent-fg" : "text-fg-subtle")}
+						aria-hidden
+					/>
+					<span className="text-xs font-medium">Gateway</span>
+					<span className="ml-auto flex items-center gap-1.5 text-[11px] text-fg-subtle">
+						<span
+							aria-hidden
+							className={cn(
+								"size-1.5 rounded-full",
+								gatewayRunning === true
+									? "bg-emerald-400"
+									: gatewayRunning === false
+										? "bg-zinc-500"
+										: "bg-zinc-600",
+							)}
+						/>
+						{gatewayRunning === true ? "Running" : gatewayRunning === false ? "Offline" : "Checking…"}
+					</span>
+				</button>
+			</div>
 		</aside>
 	);
 }

@@ -4,9 +4,10 @@
  * it. The project's `.anvil/config.json` (with the user's file under it) is read on every call, so an
  * agent added since the server started is seen without a restart.
  *
- * `POST /api/agents/add` writes a preset into the project's configuration; `POST /api/agents/install`
- * runs the preset's single install command and answers with what it printed. Neither runs anything
- * but the preset's own command.
+ * `POST /api/agents/add` writes a preset into the project's configuration once its ACP command is
+ * on PATH, and refuses with a 409 and the install hint when it is not; `POST /api/agents/install`
+ * runs the preset's single install command and answers with the tail of what it printed. Neither
+ * runs anything but the preset's own command.
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -32,11 +33,15 @@ export interface OutsideAgentChoice {
 	configured?: boolean;
 	/** True when the preset's ACP command is on PATH. */
 	installed?: boolean;
+	/** The same value as `installed`: the ACP command is on PATH, so the agent can be added and run. */
+	adapterInstalled?: boolean;
 	/** True when the CLI a person installs and signs in to is on PATH. */
 	cliInstalled?: boolean;
 	install?: string;
 	installCommand?: { command: string; args: string[] };
 	signIn?: string;
+	/** Where the agent's documentation lives; presets only. */
+	docs?: string;
 }
 
 /** How long an install command may run before it is stopped. */
@@ -64,18 +69,21 @@ async function presetFrom(req: IncomingMessage): Promise<OutsideAgentPreset> {
 
 /** A detected preset as the picker shows it: what it is, where it stands, and how to get it. */
 function choiceOf(agent: InstalledAgent): OutsideAgentChoice {
+	const docs = outsideAgentPreset(agent.name)?.docs;
 	return {
 		name: agent.name,
 		title: agent.title,
 		...(agent.description === undefined ? {} : { description: agent.description }),
 		configured: agent.configured,
 		installed: agent.installed,
+		adapterInstalled: agent.installed,
 		cliInstalled: agent.cliInstalled,
 		install: agent.install,
 		...(agent.installCommand === undefined
 			? {}
 			: { installCommand: { command: agent.installCommand.command, args: [...agent.installCommand.args] } }),
 		signIn: agent.signIn,
+		...(docs === undefined ? {} : { docs }),
 	};
 }
 
@@ -108,6 +116,7 @@ async function listAgents(ctx: ApiContext): Promise<OutsideAgentChoice[]> {
 				...(agent.description === undefined ? {} : { description: agent.description }),
 				configured: true,
 				installed: onPath,
+				adapterInstalled: onPath,
 				cliInstalled: onPath,
 			};
 		});
@@ -141,9 +150,9 @@ function runInstallCommand(command: string, args: readonly string[], cwd: string
 		let output = "";
 		let settled = false;
 		const append = (chunk: Buffer): void => {
-			if (output.length >= INSTALL_OUTPUT_LIMIT) return;
 			output += chunk.toString("utf8");
-			if (output.length > INSTALL_OUTPUT_LIMIT) output = output.slice(0, INSTALL_OUTPUT_LIMIT);
+			// Keep the tail: a failed install's reason is at the end, and the answer stays bounded.
+			if (output.length > INSTALL_OUTPUT_LIMIT) output = output.slice(output.length - INSTALL_OUTPUT_LIMIT);
 		};
 		child.stdout.on("data", append);
 		child.stderr.on("data", append);
@@ -175,6 +184,10 @@ export async function handleAgents(ctx: ApiContext, req: IncomingMessage, res: S
 	if (path === "/api/agents/add") {
 		if (req.method !== "POST") return false;
 		const preset = await presetFrom(req);
+		// Adding an agent whose ACP command is not on PATH would only write a config that cannot start.
+		if (findCommandOnPath(preset.agent.command) === undefined) {
+			throw new HttpError(409, `${preset.agent.command} is not installed; install it first: ${preset.install}`);
+		}
 		try {
 			await setOutsideAgent(ctx.cwd, preset.name, preset.agent);
 		} catch (error) {
