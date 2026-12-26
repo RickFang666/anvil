@@ -303,14 +303,18 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 	const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
 		const url = new URL(req.url ?? "/", "http://localhost");
 		const path = url.pathname;
+
+		// The client's own files are what a browser loads before it can carry a token, and they hold no
+		// workspace data: every route under /api still wants one.
+		if (options.assets !== undefined && req.method === "GET" && (path === "/app" || path.startsWith("/app/"))) {
+			return await serveAsset(res, options.assets.dir, path.slice("/app".length));
+		}
+
 		authorize(req, url);
 
 		if (req.method === "GET" && path === "/") return asset(res, "text/html; charset=utf-8", PAGE_HTML);
 		if (req.method === "GET" && path === "/app.css") return asset(res, "text/css; charset=utf-8", APP_CSS);
 		if (req.method === "GET" && path === "/app.js") return asset(res, "text/javascript; charset=utf-8", APP_JS);
-		if (options.assets !== undefined && req.method === "GET" && (path === "/app" || path.startsWith("/app/"))) {
-			return await serveAsset(res, options.assets.dir, path.slice("/app".length));
-		}
 
 		if (req.method === "GET" && path === "/api/state") {
 			return json(res, 200, {

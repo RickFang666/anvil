@@ -121,7 +121,7 @@ Usage:
   anvil checkpoints [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--json]
   anvil diff [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--json]
   anvil undo [--cwd <dir>] [--session <id>] [--session-dir <dir>] [--id <n>]
-  anvil ui [--cwd <dir>] [--port 8788] [--host 127.0.0.1] [--gateway http://127.0.0.1:8787]
+  anvil ui [--cwd <dir>] [--port 8788] [--host 127.0.0.1] [--token <token>] [--assets <dir>] [--gateway http://127.0.0.1:8787]
           [--provider <id>] [--model mock-anthropic] [--permission read-only|approval-required|auto-edit|full-access]
   anvil mcp [--cwd <dir>] [--session-dir <dir>] [--permission read-only|approval-required|auto-edit|full-access]
           [--no-sessions] [--no-commands]
@@ -1190,13 +1190,18 @@ async function ui(flags: Record<string, string>): Promise<void> {
 	const port = Number(flags.port ?? "8788");
 	if (!Number.isInteger(port) || port < 0) throw new Error(`invalid --port ${flags.port}`);
 	const { resume: _resume, fork: _fork, forkEntry: _forkEntry, ...run } = await runOptionsOf(flags);
+	const assets = flags.assets;
+	if (assets !== undefined && !existsSync(resolve(assets))) throw new Error(`no directory ${assets}`);
 	const server = await startUi({
 		run,
 		port,
 		...(flags.host === undefined ? {} : { host: flags.host }),
+		...(flags.token === undefined ? {} : { token: flags.token }),
+		...(assets === undefined ? {} : { assets: { dir: resolve(assets) } }),
 		logger: (message) => console.log(`[ui] ${message}`),
 	});
 	console.log(`[ui] open ${server.url} in a browser`);
+	if (assets !== undefined) console.log(`[ui] the client is at ${server.url}/app/`);
 }
 
 const SESSIONS_URI = "anvil://sessions";
