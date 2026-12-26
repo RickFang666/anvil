@@ -9,7 +9,7 @@ export interface Loaded<T> {
 
 /**
  * Loads something from the control API whenever `key` changes, and again on demand. A load that is
- * still running when the key changes or the screen goes away is aborted, and its answer is dropped.
+ * still running when the key changes or the panel goes away is aborted, and its answer is dropped.
  */
 export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, key: string): Loaded<T> {
 	const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: true });

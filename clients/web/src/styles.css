@@ -1,1 +1,170 @@
 @import "tailwindcss";
+
+html,
+body,
+#root {
+	height: 100%;
+}
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: #3f3f46 transparent;
+}
+
+.markdown > *:first-child {
+	margin-top: 0;
+}
+
+.markdown > *:last-child {
+	margin-bottom: 0;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote,
+.markdown pre,
+.markdown table {
+	margin: 0.5rem 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+	margin: 1rem 0 0.5rem;
+	font-weight: 600;
+	line-height: 1.3;
+	color: #f4f4f5;
+}
+
+.markdown h1 {
+	font-size: 1.25rem;
+}
+
+.markdown h2 {
+	font-size: 1.1rem;
+}
+
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+	font-size: 0.95rem;
+}
+
+.markdown ul {
+	list-style: disc;
+	padding-left: 1.25rem;
+}
+
+.markdown ol {
+	list-style: decimal;
+	padding-left: 1.25rem;
+}
+
+.markdown li {
+	margin: 0.125rem 0;
+}
+
+.markdown li > ul,
+.markdown li > ol {
+	margin: 0.125rem 0;
+}
+
+.markdown blockquote {
+	border-left: 2px solid #3f3f46;
+	padding-left: 0.75rem;
+	color: #a1a1aa;
+}
+
+.markdown hr {
+	margin: 0.75rem 0;
+	border-color: #27272a;
+}
+
+.markdown a {
+	color: #fcd34d;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.markdown img {
+	max-width: 100%;
+	border-radius: 0.375rem;
+}
+
+.markdown th,
+.markdown td {
+	border: 1px solid #27272a;
+	padding: 0.25rem 0.5rem;
+	text-align: left;
+}
+
+.markdown th {
+	background: #18181b;
+	font-weight: 600;
+}
+
+.hljs-comment,
+.hljs-quote {
+	color: #71717a;
+	font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag,
+.hljs-formula {
+	color: #fbbf24;
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+	color: #86efac;
+}
+
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-deletion {
+	color: #fca5a5;
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class {
+	color: #7dd3fc;
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-property {
+	color: #fcd34d;
+}
+
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-type {
+	color: #c4b5fd;
+}
+
+.hljs-meta {
+	color: #a1a1aa;
+}
+
+.hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-strong {
+	font-weight: 600;
+}
