@@ -2,59 +2,35 @@
 //! and `cargo run` mount.
 
 pub mod api;
+pub mod ui;
+
+use std::time::Duration;
 
 use nsh_core::element::desktop::window as app_window;
 use nsh_core::prelude::*;
-use nsh_base::theme;
 
 /// The app's UI set (`nsh.json` `"rust"`): what a TSX entry may import from
 /// `anvil/native` (`README.md`, "Adding a TSX entry").
 #[native_module("anvil/native")]
 fn native(registry: &mut Registry) {
-    registry.register::<App>();
+	registry.register::<App>();
 }
 
 /// The application's root component: the first window's content on the
 /// desktops, the app's screen off them.
 #[component]
 pub fn App() -> impl IntoElement {
-    let count = signal(0_u32);
-    let content = move || {
-        view()
-            .flex_1()
-            .bg(move || theme().background)
-            .text_color(move || theme().foreground)
-            .child(
-                view()
-                    .flex_1()
-                    .p_safe_area()
-                    .child(
-                        view()
-                            .flex_1()
-                            .items_center()
-                            .justify_center()
-                            .gap_4()
-                            .child(
-                                text(move || format!("Count: {}", count.get())).text_size(px(28.0)),
-                            )
-                            .child(
-                                view()
-                                    .px_5()
-                                    .py_3()
-                                    .rounded(px(10.0))
-                                    .bg(move || theme().primary)
-                                    .active(|s| s.opacity(0.6))
-                                    .on_press(move || count.update(|value| *value += 1))
-                                    .child(
-                                        text("Tap").text_size(px(17.0)).text_color(move || {
-                                            theme().primary_foreground
-                                        }),
-                                    ),
-                            ),
-                    ),
-            )
-    };
-    // One declaration everywhere: off the desktops `window()` shows its
-    // content in the app's one surface.
-    app_window().id("main").content(content)
+	let app = ui::App::new();
+	// The client answers on its own threads; the frames they hand over are
+	// taken on the one that draws.
+	let pump = app.clone();
+	set_interval(Duration::from_millis(16), move || {
+		if let Some(client) = pump.client() {
+			client.drain();
+		}
+	});
+	let content = move || ui::root(app.clone());
+	// One declaration everywhere: off the desktops `window()` shows its
+	// content in the app's one surface.
+	app_window().id("main").content(content)
 }

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// What the server is: the workspace it runs in, what a run starts with, and the sessions it keeps.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerState {
 	pub cwd: String,
@@ -62,7 +62,7 @@ pub struct RunSummary {
 }
 
 /// The answer to a run that was started: the id to follow it by.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunStarted {
 	pub run_id: String,
@@ -237,7 +237,7 @@ fn frame_of<T: serde::de::DeserializeOwned>(event: &str, value: Value) -> Result
 }
 
 /// A session on disk, as the list of them shows it.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionSummary {
 	pub id: String,
@@ -253,7 +253,7 @@ pub struct SessionSummary {
 }
 
 /// One entry of a session that a search found.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionMatch {
 	pub session_id: String,
@@ -267,14 +267,14 @@ pub struct SessionMatch {
 }
 
 /// An item of the todo list a session holds.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct TodoItem {
 	pub content: String,
 	pub status: String,
 }
 
 /// What a transcript spent.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptUsage {
 	pub input_tokens: u64,
@@ -286,14 +286,14 @@ pub struct TranscriptUsage {
 }
 
 /// The delegations of a session: the ones that came back and the ones still at work.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Delegations {
 	pub records: Vec<Value>,
 	pub pending: Vec<Value>,
 }
 
 /// A file a tool changed, as it was before the change.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Checkpoint {
 	pub id: String,
@@ -304,7 +304,7 @@ pub struct Checkpoint {
 }
 
 /// What a session changed in one file, from before its first checkpoint to now.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckpointDiff {
 	pub path: String,
@@ -317,13 +317,13 @@ pub struct CheckpointDiff {
 }
 
 /// The checkpoint an undo put back.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Undone {
 	pub undone: Checkpoint,
 }
 
 /// An entry of a directory of the workspace.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct DirEntry {
 	pub name: String,
 	pub kind: String,
@@ -334,7 +334,7 @@ pub struct DirEntry {
 }
 
 /// One directory of the workspace.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct DirListing {
 	pub path: String,
 	pub entries: Vec<DirEntry>,
@@ -342,7 +342,7 @@ pub struct DirListing {
 }
 
 /// One text file of the workspace.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct FileText {
 	pub path: String,
 	pub text: String,
@@ -351,7 +351,7 @@ pub struct FileText {
 }
 
 /// A job as the workspace recorded it.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JobRecord {
 	pub id: String,
@@ -374,7 +374,7 @@ pub struct JobRecord {
 
 /// A job the workspace left running, or that ended: whether its process is still there, and where
 /// its output went.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JobView {
 	#[serde(flatten)]
@@ -384,14 +384,14 @@ pub struct JobView {
 }
 
 /// The tail of a job's output.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct JobLog {
 	pub log: String,
 	pub truncated: bool,
 }
 
 /// One entry of a project's schedule, with whether it runs and when it runs next.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduleEntry {
 	pub id: String,
@@ -402,13 +402,13 @@ pub struct ScheduleEntry {
 }
 
 /// A project's schedule.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Schedule {
 	pub entries: Vec<ScheduleEntry>,
 }
 
 /// The `{ ok: true }` a request that changes nothing answers with.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Ack {
 	#[serde(default)]
 	pub ok: bool,
