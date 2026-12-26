@@ -5,7 +5,8 @@ import { AutomationsView } from "./components/AutomationsView.tsx";
 import { CommandPalette } from "./components/CommandPalette.tsx";
 import { Composer } from "./components/Composer.tsx";
 import { GatewayView } from "./components/GatewayView.tsx";
-import { Header } from "./components/Header.tsx";
+import { PageHeader, ThreadMeta } from "./components/Header.tsx";
+import { NeedsYou } from "./components/NeedsYou.tsx";
 import { NewThreadDialog } from "./components/NewThreadDialog.tsx";
 import { OnboardingView } from "./components/OnboardingView.tsx";
 import { Panel } from "./components/Panel.tsx";
@@ -50,6 +51,9 @@ export function App() {
 	const openRunningTask = useStore((state) => state.openRunningTask);
 	const stopRunningTask = useStore((state) => state.stopRunningTask);
 	const newThreadOpen = useStore((state) => state.newThreadOpen);
+	const sessionId = useStore((state) => state.conversation.sessionId);
+	const needsYouOpen = useStore((state) => state.needsYouOpen);
+	const setNeedsYouOpen = useStore((state) => state.setNeedsYouOpen);
 
 	const chat = page === "chat";
 	const gateway = page === "gateway";
@@ -165,8 +169,8 @@ export function App() {
 				/>
 			) : null}
 			<main className="flex min-w-0 flex-1 flex-col">
-				<Header />
-				{chat ? <ThreadTabs /> : null}
+				{chat ? <ThreadTabs /> : <PageHeader />}
+				{chat && sessionId !== undefined ? <ThreadMeta /> : null}
 				{blocked === undefined ? null : (
 					<div className="shrink-0 px-3 pt-3 sm:px-4">
 						<Banner
@@ -247,6 +251,7 @@ export function App() {
 			</main>
 			{chat ? <Panel /> : null}
 			<CommandPalette />
+			<NeedsYou open={needsYouOpen} onClose={() => setNeedsYouOpen(false)} />
 			<AddProjectDialog />
 			{newThreadOpen ? <NewThreadDialog /> : null}
 		</div>

@@ -140,7 +140,7 @@ describe("POST /api/git/commit-message", { timeout: 60_000 }, () => {
 		const ui = await startUiAt(repo, gateway.url);
 		const clean = await post(`${ui.url}/api/git/commit-message`, {});
 		expect(clean.status).toBe(400);
-		expect((await clean.json()).error).toContain("nothing to summarize");
+		expect(((await clean.json()) as { error: string }).error).toContain("nothing to summarize");
 
 		const plain = await tempDir("anvil-commit-message-plain-");
 		const plainUi = await startUiAt(plain, gateway.url);
@@ -150,7 +150,7 @@ describe("POST /api/git/commit-message", { timeout: 60_000 }, () => {
 		const noModel = await startUiAt(repo);
 		const missing = await post(`${noModel.url}/api/git/commit-message`, {});
 		expect(missing.status).toBe(400);
-		expect((await missing.json()).error).toContain("no model is connected");
+		expect(((await missing.json()) as { error: string }).error).toContain("no model is connected");
 		expect(await realpath(repo)).toBe(repo);
 	});
 });

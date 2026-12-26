@@ -27,8 +27,9 @@ function baseName(path: string | undefined): string | undefined {
 }
 
 /**
- * The current project at the top of the sidebar: a button that opens the recent projects, lets one
- * be picked or removed, and opens another folder by path. Sessions and runs follow the picked project.
+ * The header of the Projects section in the sidebar: a row with the section name and the two actions
+ * that open a folder or create a project, plus the popover for managing recent projects (open a
+ * folder by path, pick or remove one). The project tree itself is rendered by the sidebar.
  */
 export function ProjectSwitcher() {
 	const projects = useStore((state) => state.projects);
@@ -221,40 +222,6 @@ export function ProjectSwitcher() {
 				</div>
 			</div>
 
-			<ul className="flex flex-col gap-0.5">
-				{projects.map((project) => {
-					const active = project.id === currentId;
-					const selecting = busy === `select:${project.id}`;
-					return (
-						<li key={project.id}>
-							<button
-								type="button"
-								onClick={() => void choose(project)}
-								aria-current={active ? "true" : undefined}
-								disabled={busy !== undefined}
-								title={project.path}
-								className={cn(
-									"flex w-full min-w-0 items-center gap-2 rounded-control px-2 py-1.5 text-left text-[13px] transition-colors duration-150 ease-snappy outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:pointer-events-none disabled:opacity-60",
-									active
-										? "bg-surface-3/80 font-medium text-fg shadow-card ring-1 ring-accent/25"
-										: "text-fg-muted hover:bg-surface-2 hover:text-fg",
-								)}
-							>
-								{selecting ? (
-									<Spinner className="size-3.5 shrink-0" />
-								) : (
-									<FolderGit2
-										className={cn("size-3.5 shrink-0", active ? "text-accent-fg" : "text-fg-subtle")}
-										aria-hidden
-									/>
-								)}
-								<span className="min-w-0 flex-1 truncate">{project.name}</span>
-								{active ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" /> : null}
-							</button>
-						</li>
-					);
-				})}
-			</ul>
 
 			{open ? (
 				<div

@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { FolderPlus, LoaderCircle, MessagesSquare, Pencil, Plus, Search, SearchX, X } from "lucide-react";
-import type { RunSummary, SessionMatch, SessionSummary } from "@anvil-agent/client-api";
+import { FolderGit2, LoaderCircle, Pencil, Plus, Search, X } from "lucide-react";
+import { ApiError, type ProjectView, type RunSummary, type SessionMatch, type SessionSummary } from "@anvil-agent/client-api";
 import { client } from "../client.ts";
+import { messageOf } from "../hooks.ts";
 import { useStore } from "../store.ts";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
-import { Button, EmptyState, IconButton, Input, Spinner, cn } from "./ui.tsx";
-
-const DAY = 86_400_000;
+import { Button, IconButton, Input, Spinner, cn } from "./ui.tsx";
 
 /** How long the search box waits after the last keystroke before asking the server. */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -26,30 +25,22 @@ const STATUS_LABEL: Record<ThreadStatus, string> = {
 	idle: "Idle",
 };
 
+/** A compact age: `now`, `5m`, `2h`, `3d`, then the date. */
 function relativeTime(at: number): string {
 	const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
-	if (seconds < 60) return "just now";
-	if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-	if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`;
+	if (seconds < 60) return "now";
+	if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+	if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h`;
 	const days = Math.floor(seconds / 86_400);
-	if (days === 1) return "yesterday";
-	if (days < 7) return `${days}d ago`;
+	if (days < 7) return `${days}d`;
 	return new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-function groupOf(at: number): string {
-	const now = new Date();
-	const day = new Date(at);
-	if (now.toDateString() === day.toDateString()) return "Today";
-	if (new Date(now.getTime() - DAY).toDateString() === day.toDateString()) return "Yesterday";
-	return "Earlier";
 }
 
 /** The glyph beside a thread: a spinner while working, `?` when the person is needed, a dot otherwise. */
 function StatusGlyph({ status }: { status: ThreadStatus }) {
 	const label = STATUS_LABEL[status];
 	return (
-		<span className="mt-0.5 flex size-3.5 shrink-0 items-center justify-center" role="img" aria-label={label} title={label}>
+		<span className="flex size-3.5 shrink-0 items-center justify-center" role="img" aria-label={label} title={label}>
 			{status === "working" ? (
 				<LoaderCircle className="size-3.5 animate-spin text-amber-400" aria-hidden />
 			) : status === "waiting" ? (
@@ -85,9 +76,9 @@ interface ThreadRowProps {
 }
 
 /**
- * One thread row: the status glyph, the title, the optional search snippet and the time and
- * message count. The pencil button, F2 or a double-click on the title turns the title into an
- * input: Enter or blur saves, Escape cancels, and an empty or unchanged title is not sent.
+ * One thread row under its project: the status glyph, the title and the age on the right. The
+ * pencil button, F2 or a double-click on the title turns the title into an input: Enter or blur
+ * saves, Escape cancels, and an empty or unchanged title is not sent.
  */
 function ThreadRow({ session, active, status, snippet, onPick, onRename }: ThreadRowProps) {
 	const [renaming, setRenaming] = useState(false);
@@ -133,42 +124,26 @@ function ThreadRow({ session, active, status, snippet, onPick, onRename }: Threa
 		}
 	};
 
-	const meta = (
-		<span
-			className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-4 text-fg-subtle"
-			title={new Date(session.updatedAt).toLocaleString()}
-		>
-			<span>{relativeTime(session.updatedAt)}</span>
-			<span aria-hidden>·</span>
-			<span>
-				{session.messages} {session.messages === 1 ? "message" : "messages"}
-			</span>
-		</span>
-	);
-
 	return (
 		<div
 			className={cn(
-				"group relative flex w-full items-start rounded-control transition-colors duration-150 ease-snappy",
+				"group relative flex h-8 w-full items-center rounded-control transition-colors duration-150 ease-snappy",
 				active ? "bg-surface-3/80 text-fg shadow-card ring-1 ring-accent/25" : "text-fg-muted hover:bg-surface-2 hover:text-fg",
 			)}
 		>
 			{renaming ? (
-				<div className="flex min-w-0 flex-1 items-start gap-2.5 px-2.5 py-2">
+				<div className="flex min-w-0 flex-1 items-center gap-2 px-2">
 					<StatusGlyph status={status} />
-					<span className="min-w-0 flex-1">
-						<Input
-							ref={inputRef}
-							value={draft}
-							onChange={(event) => setDraft(event.target.value)}
-							onBlur={() => finish(true)}
-							onKeyDown={onInputKeyDown}
-							maxLength={TITLE_MAX}
-							aria-label="Thread title"
-							className="h-5 px-1.5 py-0 text-[13px] leading-5 font-medium"
-						/>
-						{meta}
-					</span>
+					<Input
+						ref={inputRef}
+						value={draft}
+						onChange={(event) => setDraft(event.target.value)}
+						onBlur={() => finish(true)}
+						onKeyDown={onInputKeyDown}
+						maxLength={TITLE_MAX}
+						aria-label="Thread title"
+						className="h-6 px-1.5 py-0 text-[13px] leading-5 font-medium"
+					/>
 				</div>
 			) : (
 				<>
@@ -186,27 +161,25 @@ function ThreadRow({ session, active, status, snippet, onPick, onRename }: Threa
 							}
 						}}
 						aria-current={active ? "page" : undefined}
-						title={title}
-						className="flex min-w-0 flex-1 items-start gap-2.5 rounded-control px-2.5 py-2 pr-7 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+						title={snippet ?? title}
+						className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-control px-2 pr-11 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
 					>
 						<StatusGlyph status={status} />
-						<span className="min-w-0 flex-1">
-							<span
-								className="block truncate text-[13px] leading-5 font-medium"
-								onDoubleClick={(event) => {
-									event.preventDefault();
-									event.stopPropagation();
-									startRename();
-								}}
-							>
-								{title}
-							</span>
-							{snippet === undefined ? null : (
-								<span className="mt-0.5 block truncate text-[11px] leading-4 text-fg-muted" title={snippet}>
-									{snippet}
-								</span>
-							)}
-							{meta}
+						<span
+							className="min-w-0 flex-1 truncate text-[13px] leading-5"
+							onDoubleClick={(event) => {
+								event.preventDefault();
+								event.stopPropagation();
+								startRename();
+							}}
+						>
+							{title}
+						</span>
+						<span
+							className="shrink-0 font-mono text-[10px] text-fg-subtle tabular-nums"
+							title={new Date(session.updatedAt).toLocaleString()}
+						>
+							{relativeTime(session.updatedAt)}
 						</span>
 					</button>
 					<IconButton
@@ -217,7 +190,7 @@ function ThreadRow({ session, active, status, snippet, onPick, onRename }: Threa
 							event.stopPropagation();
 							startRename();
 						}}
-						className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+						className="absolute top-1/2 right-1 -translate-y-1/2 bg-surface-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
 					/>
 				</>
 			)}
@@ -226,22 +199,25 @@ function ThreadRow({ session, active, status, snippet, onPick, onRename }: Threa
 }
 
 /**
- * The sessions of the workspace, grouped by day, with a search over their titles (instant, local)
- * merged with the messages the server found (debounced `GET /api/sessions?q=`), a status glyph and
- * inline rename on each row. The primary destinations (inbox, automations, gateway, settings) live in the rail.
+ * The sidebar: a search box, then the projects as a tree. The active project is expanded and its
+ * threads sit directly beneath it — one line each, with a status glyph, the title and the age —
+ * while the other projects stay collapsed to a single row and switch the workspace when clicked.
+ * Each project row has a `+` that starts a new thread in it; the Projects header opens a folder or
+ * creates a project.
  */
 export function Sidebar() {
 	const open = useStore((state) => state.sidebar);
 	const sessions = useStore((state) => state.sessions);
 	const sessionId = useStore((state) => state.conversation.sessionId);
+	const projects = useStore((state) => state.projects);
+	const currentProject = useStore((state) => state.currentProject);
+	const serverProject = useStore((state) => state.server?.project);
+	const selectProject = useStore((state) => state.selectProject);
 	const openSession = useStore((state) => state.openSession);
 	const setPage = useStore((state) => state.setPage);
-	const setAddProjectOpen = useStore((state) => state.setAddProjectOpen);
-	const refreshSessions = useStore((state) => state.refreshSessions);
-	const setNotice = useStore((state) => state.setNotice);
 	const setNewThreadOpen = useStore((state) => state.setNewThreadOpen);
-	const setPaletteOpen = useStore((state) => state.setPaletteOpen);
-	const page = useStore((state) => state.page);
+	const setNotice = useStore((state) => state.setNotice);
+	const refreshSessions = useStore((state) => state.refreshSessions);
 	const runs = useStore((state) => state.runs);
 	const runId = useStore((state) => state.runId);
 	const needsYou = useStore((state) => state.needsYou);
@@ -249,22 +225,22 @@ export function Sidebar() {
 	const [query, setQuery] = useState("");
 	const [matches, setMatches] = useState<SessionMatch[]>([]);
 	const [searching, setSearching] = useState(false);
+	const [switching, setSwitching] = useState<string>();
 
-	// Picking a session is asking for the conversation, even from another page.
+	const currentId = currentProject?.id ?? serverProject?.id;
+
+	// Picking a thread is asking for the conversation, even from another page.
 	const pickSession = (id: string) => {
 		setPage("chat");
 		void openSession(id);
 	};
-	// "New thread" opens the launcher: project, executor, worktree and an optional first message.
-	const create = () => {
-		setNewThreadOpen(true);
-	};
+
 	// The row shows what the server stored: save the title first, then re-read the list.
 	const renameThread = async (id: string, title: string): Promise<void> => {
 		try {
 			await client.renameSession(id, title);
 		} catch (error) {
-			setNotice(error instanceof Error ? error.message : String(error));
+			setNotice(messageOf(error));
 			return;
 		}
 		await refreshSessions();
@@ -287,25 +263,23 @@ export function Sidebar() {
 
 	// The newest run of each session by `startedAt`: its status decides the done, failed and cancelled glyphs.
 	const latestRun = useMemo(() => {
-		const latest = new Map<string, RunSummary>();
+		const map = new Map<string, RunSummary>();
 		for (const run of runs) {
 			if (run.sessionId === undefined) continue;
-			const current = latest.get(run.sessionId);
-			if (current === undefined || run.startedAt > current.startedAt) latest.set(run.sessionId, run);
+			const previous = map.get(run.sessionId);
+			if (previous === undefined || run.startedAt > previous.startedAt) map.set(run.sessionId, run);
 		}
-		return latest;
+		return map;
 	}, [runs]);
 
-	// Working wins over everything, then a pending approval or question, then how the newest run ended.
 	const statusOf = (id: string): ThreadStatus => {
-		if (workingIds.has(id)) return "working";
 		if (waitingIds.has(id)) return "waiting";
-		const run = latestRun.get(id);
-		if (run === undefined) return "idle";
-		if (run.status === "running") return "working";
-		if (run.status === "done") return "done";
-		if (run.status === "error") return "failed";
-		return "cancelled";
+		if (workingIds.has(id)) return "working";
+		const latest = latestRun.get(id);
+		if (latest?.status === "done") return "done";
+		if (latest?.status === "error") return "failed";
+		if (latest?.status === "cancelled") return "cancelled";
+		return "idle";
 	};
 
 	const needle = query.trim();
@@ -342,7 +316,7 @@ export function Sidebar() {
 		};
 	}, [needle]);
 
-	const { groups, snippets } = useMemo(() => {
+	const { threads, snippets } = useMemo(() => {
 		const byId = new Map(sessions.map((session) => [session.id, session] as const));
 		const matchBySession = new Map<string, SessionMatch>();
 		if (lower !== "") {
@@ -369,53 +343,58 @@ export function Sidebar() {
 			}
 		}
 		matched.sort((left, right) => right.updatedAt - left.updatedAt);
-		const limited = matched.slice(0, 60);
-		const grouped = new Map<string, SessionSummary[]>();
-		for (const session of limited) {
-			const label = groupOf(session.updatedAt);
-			const bucket = grouped.get(label);
-			if (bucket === undefined) grouped.set(label, [session]);
-			else bucket.push(session);
-		}
 		const found = new Map<string, string>();
 		if (lower !== "") {
-			for (const session of limited) {
+			for (const session of matched) {
 				const match = matchBySession.get(session.id);
 				if (match !== undefined && match.snippet.trim() !== "") found.set(session.id, match.snippet.trim());
 			}
 		}
-		return { groups: [...grouped.entries()], snippets: found };
+		return { threads: matched, snippets: found };
 	}, [sessions, matches, lower]);
 
 	if (!open) return null;
 
+	// The registry may lag behind the server (or be absent on older servers): the active project always shows.
+	const listed: ProjectView[] = [...projects];
+	if (currentProject !== undefined && !listed.some((project) => project.id === currentProject.id)) listed.unshift(currentProject);
+	if (currentProject === undefined && serverProject !== undefined && !listed.some((project) => project.id === serverProject.id)) {
+		listed.unshift(serverProject);
+	}
+
+	// Switching to another project switches the whole workspace; a run still working holds it and the
+	// banner above the workspace says so, so nothing is repeated here.
+	const chooseProject = async (project: ProjectView): Promise<void> => {
+		if (switching !== undefined || project.id === currentId) return;
+		setSwitching(project.id);
+		try {
+			await selectProject(project.id);
+		} catch (error) {
+			if (!(error instanceof ApiError && error.status === 409)) setNotice(messageOf(error));
+		} finally {
+			setSwitching(undefined);
+		}
+	};
+
+	// `+` on a project row: switch to that project first when it is not the active one, then launch.
+	const newThreadIn = async (project: ProjectView): Promise<void> => {
+		if (project.id !== currentId) {
+			setSwitching(project.id);
+			try {
+				await selectProject(project.id);
+			} catch (error) {
+				if (!(error instanceof ApiError && error.status === 409)) setNotice(messageOf(error));
+				return;
+			} finally {
+				setSwitching(undefined);
+			}
+		}
+		setNewThreadOpen(true);
+	};
+
 	return (
-		<aside className="fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col border-r border-line bg-surface-1 shadow-dialog lg:static lg:z-auto lg:max-w-none lg:shadow-none">
-			<div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-3">
-				<span className="text-[13px] font-semibold tracking-tight text-fg">Threads</span>
-				{sessions.length === 0 ? null : (
-					<span className="rounded-full border border-line bg-surface-2 px-1.5 py-px font-mono text-[10px] leading-4 text-fg-subtle tabular-nums">
-						{sessions.length}
-					</span>
-				)}
-				<IconButton
-					label="Open command palette"
-					tooltip="Search and jump (Ctrl+K)"
-					icon={Search}
-					onClick={() => setPaletteOpen(true)}
-					className="ml-auto"
-				/>
-				<Button size="sm" variant="secondary" icon={Plus} onClick={create} title="New thread (Ctrl+N)">
-					New thread
-				</Button>
-				<IconButton label="Close threads sidebar" icon={X} onClick={close} className="lg:hidden" />
-			</div>
-
-			<div className="shrink-0 px-3 pt-3">
-				<ProjectSwitcher />
-			</div>
-
-			<div className="shrink-0 px-3 pt-2 pb-2">
+		<aside className="fixed inset-y-0 left-[52px] z-40 flex w-[280px] max-w-[86vw] flex-col border-r border-line bg-surface-1 shadow-dialog lg:static lg:z-auto lg:max-w-none lg:shadow-none">
+			<div className="shrink-0 px-3 pt-3 pb-2">
 				<div className="relative flex items-center">
 					<Search className="pointer-events-none absolute left-2.5 size-3.5 text-fg-subtle" aria-hidden />
 					<Input
@@ -452,67 +431,88 @@ export function Sidebar() {
 				) : null}
 			</div>
 
-			<nav aria-label="Threads" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-				{groups.length === 0 ? (
-					sessions.length === 0 ? (
-						<EmptyState
-							size="sm"
-							icon={MessagesSquare}
-							title="No threads yet"
-							description="Start a thread in this project and it shows up here."
-							action={
-								<div className="flex flex-wrap items-center justify-center gap-1.5">
-									<Button variant="primary" size="sm" icon={Plus} onClick={create}>
-										New thread
-									</Button>
-									<Button variant="secondary" size="sm" icon={FolderPlus} onClick={() => setAddProjectOpen(true)}>
-										Add project
-									</Button>
-								</div>
-							}
-						/>
-					) : (
-						<EmptyState
-							size="sm"
-							icon={SearchX}
-							title="No matching threads"
-							description={`Nothing matches “${needle}”.`}
-							action={
-								<Button variant="ghost" size="sm" onClick={() => setQuery("")}>
-									Clear search
-								</Button>
-							}
-						/>
-					)
-				) : (
-					groups.map(([label, items]) => (
-						<div key={label} className="mb-1">
-							<p className="flex items-center gap-2 px-2.5 pt-3 pb-1.5 text-[11px] font-medium tracking-wider text-fg-subtle uppercase">
-								{label}
-								<span className="h-px flex-1 bg-line/70" aria-hidden />
-								<span className="font-mono text-[10px] tracking-normal tabular-nums">{items.length}</span>
-							</p>
-							<div className="flex flex-col gap-0.5">
-								{items.map((session) => {
-									const snippet = snippets.get(session.id);
-									return (
-										<ThreadRow
-											key={session.id}
-											session={session}
-											active={session.id === sessionId}
-											status={statusOf(session.id)}
-											{...(snippet === undefined ? {} : { snippet })}
-											onPick={pickSession}
-											onRename={renameThread}
-										/>
-									);
-								})}
-							</div>
-						</div>
-					))
-				)}
-			</nav>
+			<div className="shrink-0 px-3">
+				<ProjectSwitcher />
+			</div>
 
+			<nav aria-label="Projects and threads" className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-3">
+				{listed.length === 0 ? (
+					<p className="px-2 py-2 text-[11px] leading-relaxed text-fg-subtle">No projects yet. Use the + above to add one.</p>
+				) : null}
+				{listed.map((project) => {
+					const active = project.id === currentId;
+					const busy = switching === project.id;
+					return (
+						<div key={project.id} className="mb-0.5">
+							<div
+								className={cn(
+									"group flex h-8 items-center gap-0.5 rounded-control pr-1 transition-colors duration-150 ease-snappy",
+									active
+										? "bg-surface-3/80 text-fg shadow-card ring-1 ring-accent/25"
+										: "text-fg-muted hover:bg-surface-2 hover:text-fg",
+								)}
+							>
+								<button
+									type="button"
+									onClick={() => void chooseProject(project)}
+									aria-current={active ? "true" : undefined}
+									aria-expanded={active}
+									disabled={switching !== undefined}
+									title={project.path}
+									className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-60"
+								>
+									{busy ? (
+										<Spinner className="size-3.5 shrink-0" />
+									) : (
+										<FolderGit2
+											className={cn("size-3.5 shrink-0", active ? "text-accent-fg" : "text-fg-subtle")}
+											aria-hidden
+										/>
+									)}
+									<span className="min-w-0 flex-1 truncate text-[13px] leading-5 font-medium">{project.name}</span>
+								</button>
+								<IconButton
+									label={`New thread in ${project.name}`}
+									tooltip={`New thread in ${project.name} (Ctrl+N)`}
+									icon={Plus}
+									onClick={() => void newThreadIn(project)}
+									disabled={switching !== undefined}
+									className={cn(
+										"shrink-0 transition-opacity duration-150",
+										active ? "opacity-70 hover:opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+									)}
+								/>
+							</div>
+							{active ? (
+								<div className="mt-0.5 ml-3.5 flex flex-col gap-0.5 border-l border-line/70 pb-1 pl-2">
+									{threads.length === 0 ? (
+										<p className="px-2 py-1.5 text-[11px] text-fg-subtle">
+											{needle === "" ? "No threads yet — start one with +." : `No threads match “${needle}”.`}
+										</p>
+									) : (
+										threads.map((session) => (
+											<ThreadRow
+												key={session.id}
+												session={session}
+												active={session.id === sessionId}
+												status={statusOf(session.id)}
+												{...(snippets.get(session.id) === undefined ? {} : { snippet: snippets.get(session.id) })}
+												onPick={pickSession}
+												onRename={renameThread}
+											/>
+										))
+									)}
+									{needle !== "" && threads.length > 0 ? (
+										<Button variant="ghost" size="xs" onClick={() => setQuery("")} className="mt-0.5 self-start">
+											Clear search
+										</Button>
+									) : null}
+								</div>
+							) : null}
+						</div>
+					);
+				})}
+			</nav>
 		</aside>
 	);
 }
