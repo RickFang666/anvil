@@ -1,0 +1,33 @@
+{
+	"name": "@anvil-agent/client-api",
+	"version": "0.1.1",
+	"type": "module",
+	"license": "MIT",
+	"description": "The control API of `anvil ui` as a typed client: every route as one method, a run's server-sent frames as events, and a transport a desktop shell or a phone can replace.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/RickFang666/anvil.git",
+		"directory": "packages/client-api"
+	},
+	"homepage": "https://github.com/RickFang666/anvil/tree/main/packages/client-api",
+	"keywords": ["control-api", "sse", "agent-client", "typescript", "anvil"],
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"types": "./src/index.ts",
+			"default": "./src/index.ts"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"publishConfig": {
+		"access": "public",
+		"exports": {
+			".": {
+				"types": "./dist/src/index.d.ts",
+				"default": "./dist/src/index.js"
+			}
+		}
+	}
+}

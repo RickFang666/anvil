@@ -1,0 +1,246 @@
+import { describe, expect, it } from "vitest";
+import {
+	ApiError,
+	createClient,
+	FrameError,
+	httpTransport,
+	parseRunEvent,
+	SseParser,
+	type SseFrame,
+	type Transport,
+} from "@anvil-agent/client-api";
+
+/** A response whose body hands out the given chunks, one read at a time. */
+function response(chunks: string[], status = 200): Response {
+	const body = {
+		getReader() {
+			let index = 0;
+			return {
+				async read() {
+					if (index >= chunks.length) return { done: true, value: undefined };
+					return { done: false, value: new TextEncoder().encode(chunks[index++]) };
+				},
+				async cancel() {
+					return undefined;
+				},
+			};
+		},
+	};
+	return { ok: status < 400, status, statusText: "", body, text: async () => "" } as unknown as Response;
+}
+
+/** A fetch that answers with `answer` and remembers what it was asked. */
+function fetchOf(answer: (url: string, init: RequestInit) => Response) {
+	const asked: { url: string; init: RequestInit }[] = [];
+	const fetch = (async (url: string, init: RequestInit) => {
+		asked.push({ url, init });
+		return answer(url, init);
+	}) as unknown as typeof globalThis.fetch;
+	return { asked, fetch };
+}
+
+/** A transport that remembers every call and answers with `answer`. */
+function recorder(answer: unknown = {}) {
+	const calls: { method: string; path: string; body: unknown }[] = [];
+	const transport: Transport = {
+		async json(method, path, body) {
+			calls.push({ method, path, body });
+			return answer;
+		},
+		async stream(path, since, onFrame) {
+			calls.push({ method: "GET", path: `${path}?since=${since}`, body: undefined });
+			onFrame({ id: 7, event: "text", data: '{"delta":"hi"}' });
+		},
+	};
+	return { calls, transport };
+}
+
+describe("sse parser", () => {
+	it("reads a frame the server sends whole", () => {
+		const parser = new SseParser();
+		expect(parser.push('id: 7\nevent: text\ndata: {"delta":"hi"}\n\n')).toEqual([
+			{ id: 7, event: "text", data: '{"delta":"hi"}' },
+		]);
+		expect(parser.partial).toBe(false);
+	});
+
+	it("keeps a frame a chunk cut in half", () => {
+		const parser = new SseParser();
+		expect(parser.push("id: 3\nevent: te")).toEqual([]);
+		expect(parser.partial).toBe(true);
+		expect(parser.push("xt\ndata: {}\n")).toEqual([]);
+		expect(parser.push("\n")).toEqual([{ id: 3, event: "text", data: "{}" }]);
+		expect(parser.partial).toBe(false);
+	});
+
+	it("skips a comment and a frame without data", () => {
+		const parser = new SseParser();
+		expect(parser.push(": ping\n\n")).toEqual([]);
+		expect(parser.push("id: 4\nevent: end\n\n")).toEqual([]);
+		expect(parser.push("data: x\n\n")).toEqual([{ id: -1, event: "message", data: "x" }]);
+	});
+
+	it("joins data lines and takes carriage returns", () => {
+		const parser = new SseParser();
+		expect(parser.push("id: 5\r\nevent: domain\r\ndata: one\r\ndata: two\r\n\r\n")).toEqual([
+			{ id: 5, event: "domain", data: "one\ntwo" },
+		]);
+	});
+
+	it("reads an id that is not a number as none", () => {
+		const parser = new SseParser();
+		expect(parser.push("id: abc\ndata: x\n\n")).toEqual([{ id: -1, event: "message", data: "x" }]);
+	});
+});
+
+describe("run events", () => {
+	it("reads the frames of a run", () => {
+		expect(parseRunEvent("text", '{"delta":"hi"}')).toEqual({ kind: "text", delta: "hi" });
+		expect(parseRunEvent("tool", '{"phase":"start","toolCallId":"a","toolName":"read","args":{"path":"x"}}')).toEqual({
+			kind: "tool-start",
+			toolCallId: "a",
+			toolName: "read",
+			args: { path: "x" },
+		});
+		expect(
+			parseRunEvent("tool", '{"phase":"end","toolCallId":"a","toolName":"read","result":"ok","isError":true,"durationMs":12}'),
+		).toEqual({ kind: "tool-end", toolCallId: "a", toolName: "read", result: "ok", isError: true, durationMs: 12 });
+		expect(parseRunEvent("domain", '{"type":"run.started","seq":1}')).toEqual({
+			kind: "domain",
+			type: "run.started",
+			event: { type: "run.started", seq: 1 },
+		});
+		expect(parseRunEvent("end", '{"status":"done","sessionId":"s1"}')).toEqual({
+			kind: "end",
+			status: "done",
+			sessionId: "s1",
+		});
+		expect(parseRunEvent("error", '{"message":"no"}')).toEqual({ kind: "error", message: "no" });
+		expect(parseRunEvent("approval", '{"id":"a1","tool":"shell","effect":"write","params":{"cmd":"ls"}}')).toEqual({
+			kind: "approval",
+			approval: { id: "a1", tool: "shell", effect: "write", params: { cmd: "ls" } },
+		});
+		expect(parseRunEvent("ask", '{"id":"q1","question":"which?","choices":["a","b"]}')).toEqual({
+			kind: "ask",
+			ask: { id: "q1", question: "which?", choices: ["a", "b"] },
+		});
+	});
+
+	it("reads a frame it does not know and refuses one that is broken", () => {
+		expect(parseRunEvent("ping", '{"n":1}')).toEqual({ kind: "other", event: "ping", data: { n: 1 } });
+		expect(() => parseRunEvent("text", "not json")).toThrow(FrameError);
+		expect(() => parseRunEvent("text", '{"delta":7}')).toThrow(FrameError);
+		expect(() => parseRunEvent("end", '{"status":"gone"}')).toThrow(FrameError);
+	});
+});
+
+describe("http transport", () => {
+	it("asks the server with the token it was given", async () => {
+		const { asked, fetch } = fetchOf(() => response([]));
+		const transport = httpTransport({ base: "http://127.0.0.1:8788/", token: "secret", fetch });
+		// The response has no text, so the answer is null; what matters here is what was asked.
+		await transport.json("POST", "/api/runs/r1/cancel", undefined);
+		expect(asked[0]?.url).toBe("http://127.0.0.1:8788/api/runs/r1/cancel");
+		expect(asked[0]?.init.method).toBe("POST");
+		expect((asked[0]?.init.headers as Record<string, string>).authorization).toBe("Bearer secret");
+		expect(asked[0]?.init.body).toBe("{}");
+	});
+
+	it("refuses with the status and the message the server sent", async () => {
+		const refused = {
+			ok: false,
+			status: 409,
+			statusText: "Conflict",
+			text: async () => '{"error":"run r1 already ended as done"}',
+		} as unknown as Response;
+		const { fetch } = fetchOf(() => refused);
+		const transport = httpTransport({ base: "http://127.0.0.1:8788", fetch });
+		await expect(transport.json("POST", "/api/runs/r1/cancel")).rejects.toThrow(
+			new ApiError(409, "run r1 already ended as done"),
+		);
+	});
+
+	it("reads the frames of a stream from the sequence it was given", async () => {
+		const { asked, fetch } = fetchOf(() =>
+			response(['id: 4\nevent: text\ndata: {"delta":"hi"}\n\n', "id: 5\nevent: end\ndata: {}\n\n"]),
+		);
+		const transport = httpTransport({ base: "http://127.0.0.1:8788", fetch });
+		const frames: SseFrame[] = [];
+		await transport.stream("/api/runs/r1/stream", 3, (frame) => frames.push(frame), new AbortController().signal);
+		expect(asked[0]?.url).toBe("http://127.0.0.1:8788/api/runs/r1/stream?since=3");
+		expect(frames).toEqual([
+			{ id: 4, event: "text", data: '{"delta":"hi"}' },
+			{ id: 5, event: "end", data: "{}" },
+		]);
+	});
+});
+
+describe("control client", () => {
+	it("asks the routes that take no name by their paths", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.runs();
+		await client.sessions();
+		await client.jobs();
+		await client.schedule();
+		await client.gatewayHealth();
+		expect(calls.map((call) => call.path)).toEqual([
+			"/api/runs",
+			"/api/sessions",
+			"/api/jobs",
+			"/api/schedule",
+			"/api/gateway/health",
+		]);
+	});
+
+	it("builds the paths of the routes that take a name", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.checkpoints("s 1");
+		await client.files("src/main.ts");
+		await client.jobLog("j1");
+		expect(calls.map((call) => call.path)).toEqual([
+			"/api/checkpoints?session=s%201",
+			"/api/files?path=src%2Fmain.ts",
+			"/api/jobs/j1/log",
+		]);
+	});
+
+	it("sends no answer as an empty body and an answer as it is", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.answerAsk("r1", "q1");
+		await client.answerAsk("r1", "q1", "yes");
+		expect(calls[0]?.path).toBe("/api/runs/r1/asks/q1");
+		expect(calls[0]?.body).toEqual({});
+		expect(calls[1]?.body).toEqual({ answer: "yes" });
+	});
+
+	it("sends the decision of an approval and the name of an undo", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.answerApproval("r1", "a1", "deny");
+		await client.undoCheckpoint("s1", "c1");
+		expect(calls[0]?.path).toBe("/api/runs/r1/approvals/a1");
+		expect(calls[0]?.body).toEqual({ decision: "deny" });
+		expect(calls[1]?.path).toBe("/api/checkpoints/undo");
+		expect(calls[1]?.body).toEqual({ session: "s1", id: "c1" });
+	});
+
+	it("stops a run and a job without a body of their own", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.cancelRun("r1");
+		await client.cancelJob("j1");
+		expect(calls[0]).toEqual({ method: "POST", path: "/api/runs/r1/cancel", body: undefined });
+		expect(calls[1]).toEqual({ method: "POST", path: "/api/jobs/j1/cancel", body: undefined });
+	});
+
+	it("turns the frames of a run into events", async () => {
+		const { transport } = recorder();
+		const client = createClient(transport);
+		const seen: unknown[] = [];
+		await client.followRun("r1", 0, (event, seq) => seen.push([seq, event]), new AbortController().signal);
+		expect(seen).toEqual([[7, { kind: "text", delta: "hi" }]]);
+	});
+});

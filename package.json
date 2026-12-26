@@ -10,7 +10,7 @@
 	},
 	"packageManager": "pnpm@12.21.0",
 	"scripts": {
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p clients/web/tsconfig.json",
 		"build": "node scripts/build.mjs",
 		"test": "vitest run",
 		"anvil": "tsx apps/cli/bin/anvil.ts",
@@ -23,6 +23,7 @@
 		"@anvil-agent/ask": "workspace:*",
 		"@anvil-agent/checkpoints": "workspace:*",
 		"@anvil-agent/cli": "workspace:*",
+		"@anvil-agent/client-api": "workspace:*",
 		"@anvil-agent/codemode": "workspace:*",
 		"@anvil-agent/compaction": "workspace:*",
 		"@anvil-agent/config": "workspace:*",
