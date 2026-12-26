@@ -20,6 +20,12 @@ a browser has to load them before it can carry a token and they hold no workspac
 has a client sends `/` to `/app/`; one that ships none serves a single built-in page at `/` instead, so
 an older package still opens.
 
+`anvil ui --pair` adds a pairing code: the server prints `[ui] pair: ABCD-EFGH (valid 5 min) at …`, and
+the phone app (or any client) trades that single-use code at `POST /api/pair/claim` for a device token
+that is stored hashed in `.anvil/devices.json` and can be revoked. With `--pair`, a non-loopback
+`--host` no longer needs a static `--token`; every `/api` route accepts the static token or any paired
+device token.
+
 From a clone, `pnpm build:client` builds `clients/web` into `apps/ui/client` first, and
 `pnpm -C clients/web dev` serves it from Vite with `/api` proxied to a server on port 8788.
 
@@ -49,6 +55,7 @@ until a release decides its icons and its signing.
 | The composer | Starts a run, or sends a message to the one at work — `steer` turns it, `followUp` waits for the turn to end. The model and the permission mode are picked beside it and remembered, and the todo list the run keeps sits above it. |
 | The sessions | Every session of the workspace, newest first, grouped by day, with a search over their titles. |
 | The panel | What the session changed, as a diff per file with the newest checkpoint undone in one click; the files of the workspace, one directory and one text file at a time; the tokens and the cost the session spent. |
+| The gateway console | The gateway button in the header switches the main area to the gateway console: **Agents** points Claude Code, Codex CLI, Gemini CLI or OpenCode at the gateway and restores them; **Accounts** adds, edits and deletes the accounts of `.anvil/gateway.json`, with keys kept in environment variables or inline; **Routing** sets the pool's strategy and cooldown and shows the live pool and its keys; **Usage** shows what the gateway spent per account and model. A saved edit applies to a running gateway at once when it can reload. |
 
 `Ctrl+B` hides the sessions, `Ctrl+J` the panel, `Ctrl+I` focuses the composer and `Esc` stops the run.
 The address bar carries `?session=<id>`, so a reload or a link comes back to the same session, and
@@ -62,7 +69,8 @@ Everything the client does is one of these routes, under the same origin as the 
 | What | Route |
 | --- | --- |
 | The server's state | `GET /api/state` — the workspace, the model and the permission mode a run starts with, and the sessions. |
-| Start a run | `POST /api/runs` with `{ prompt, model?, permissionMode?, resume?, fork?, forkEntry?, images? }`; answers `201 { runId }`, or `409 { error, runningRunId }` when the session it resumes is already at work. |
+| Start a run | `POST /api/runs` with `{ prompt, model?, permissionMode?, resume?, fork?, forkEntry?, images?, agent? }`; answers `201 { runId }`, or `409 { error, runningRunId }` when the session it resumes is already at work. `agent` names an outside agent from the `agents` of `.anvil/config.json`: the run drives it over ACP instead of the kernel, with the same frames, approvals, cancel and session record (its session's model is `{ provider: "acp", model: <name> }`). |
+| Outside agents | `GET /api/agents` — the outside agents the workspace configures (`{ agents: [{ name, description? }] }`), for the composer's agent picker. |
 | The runs it keeps | `GET /api/runs`, `GET /api/runs/<id>` — what each was asked, how it stands, and which frames it still holds. |
 | Follow a run | `GET /api/runs/<id>/stream?since=<n>` — server-sent events, from the sequence `n` on. |
 | Stop a run | `POST /api/runs/<id>/cancel`. |
@@ -76,6 +84,9 @@ Everything the client does is one of these routes, under the same origin as the 
 | Jobs | `GET /api/jobs`, `GET /api/jobs/<id>`, `GET /api/jobs/<id>/log`, `POST /api/jobs/<id>/cancel`. |
 | Schedule | `GET /api/schedule`. |
 | Gateway | `GET /api/gateway/health`, `/api/gateway/models`, `/api/gateway/usage`, `/api/gateway/pool`, and `POST /api/gateway/pool/refresh` with `{ id? }`. |
+| Gateway console · config | `GET /api/gateway/config` — the accounts of `.anvil/gateway.json` without their secrets (an `apiKeyEnv` is named and `hasKey` says whether it is set), the route, the cooldown, the routing groups, the provider presets and whether the gateway answers. `PUT /api/gateway/config` with `{ route?, cooldownSeconds?, groups?, accounts }` validates, writes the file, and asks a running gateway to reload; answers `{ config, applied }`. A routing group is `group/<name>` → an ordered list of `{ account, model }` targets that a request fails over along, across providers if it must. |
+| Pairing | `GET /api/pair/status`, `POST /api/pair/claim` with `{ code, name? }` → `{ token, device }`; with a token: `GET /api/devices`, `DELETE /api/devices/<id>` and `POST /api/pair/code` (mint a fresh code). |
+| Gateway console · agents | `GET /api/gateway/agents` — the four routable agents, their config files, whether each is routed and the models the gateway serves. `POST /api/gateway/agents/<name>/route` with `{ model }` routes it; `POST /api/gateway/agents/<name>/restore` puts it back. `POST /api/gateway/reload` asks the gateway to re-read its accounts. |
 
 A refusal answers with its status and a body of `{"error": "..."}`.
 

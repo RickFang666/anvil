@@ -1,0 +1,74 @@
+# Anvil
+
+> Anvil is the open-source control plane for coding agents — host Claude Code, Codex, Gemini CLI and OpenCode beside Anvil's own MIT agent: one workspace, one session history, permission rules, checkpoints you can undo, web/desktop/mobile clients, and a built-in local gateway that pools your keys, fails over on 429 and meters every request.
+
+Anvil is an MIT-licensed TypeScript monorepo with four parts: a control plane that hosts other vendors' agents over ACP (`anvil agents add|install|login|check|run`, and outside agents run live in the web client's conversation with in-place approvals via `POST /api/runs` with `{ prompt, agent }`); its own agent kernel vendored from pi (workspace tools, permission modes and ordered allow/deny/ask rules, checkpoints with `anvil diff` / `anvil undo`, append-only session tree with resume/fork/search/export/import, compaction, memory, skills, hooks, subagents, MCP both ways, ACP both ways, LSP diagnostics, opt-in OS sandbox); a built-in protocol-translating model gateway (four client protocols in — Anthropic Messages, OpenAI Chat Completions, OpenAI Responses, Gemini generateContent — seven upstream protocols out, adding Bedrock Converse, Cohere Chat v2, Mistral Chat; account pools with weights, concurrency limits, cooldown, quota windows and aliases; automatic failover on HTTP 429/5xx; a priced usage ledger); and clients for web, desktop and mobile over one typed control API (`@anvil-agent/client-api`). Keys stay yours: API keys in environment variables, a `tokenCommand` that mints a fresh key, or a provider's own device sign-in — no subscription pooling, no OAuth impersonation, no telemetry, no hosted service.
+
+Facts: repository https://github.com/RickFang666/anvil · npm packages under `@anvil-agent/*` (`@anvil-agent/cli`, `@anvil-agent/gateway`, `@anvil-agent/ui`, `@anvil-agent/client-api`, ...) · Node.js >= 22.17 · two runtime dependencies in the kernel (`diff`, `partial-json`) · MIT license · no account required.
+
+## Install and try
+
+- Zero keys, zero config: `npm install -g @anvil-agent/cli` then `anvil demo --ui` (or `npx -y @anvil-agent/cli demo --ui`). Two pooled accounts, the first answers HTTP 429 once, the gateway fails over to the second, and the client opens at http://127.0.0.1:8788/app/ with the gateway console.
+- Terminal demo: `anvil demo`.
+- Real provider: `anvil gateway --cwd <project>` (reads `.anvil/gateway.json`), `anvil route claude --model <id>`, then `anvil chat` or `anvil ui`; `anvil usage` prints the priced ledger.
+- From a clone: `pnpm install`, `pnpm anvil <command>`.
+
+## Parts
+
+- Control plane: host Claude Code, Codex CLI, Gemini CLI, OpenCode, Goose and Copilot over ACP (six checked presets); pick a configured outside agent in the web client's composer and it streams live in the same conversation with approvals in place, recorded as a session; `anvil agents run <name> --prompt "<text>"` in the terminal; `delegate` hands a worktree on an `anvil/<name>` branch to a subagent or an outside agent; the same permission mode and rules decide an outside agent's reads, writes, commands and permission requests; `anvil sessions|search|export|import|events`, `anvil delegations`, `anvil watch`, `anvil jobs`, `anvil schedule`.
+- Own agent kernel: tools (`read`, `write`, `edit`, `bash`, `glob`, `grep`, `lsp_diagnostics`, `ask_user`, `todo_write`, web fetch/search, images, code mode, `delegate`); four permission modes (`read-only`, `approval-required`, `auto-edit`, `full-access`) with a ceiling a sub-agent cannot widen; ordered `allow`/`deny`/`ask` rules over tool, path and command (a `deny` rule refuses even in `full-access`); checkpoints before every write, `anvil diff`, `anvil undo`; append-only session tree; automatic compaction; memory, skills, extensions, slash commands, subagent profiles, hooks (a `beforeTool` gate may refuse); MCP client and server (`anvil mcp`); ACP agent (`anvil acp`); opt-in sandbox `--sandbox auto` (Seatbelt on macOS, bubblewrap on Linux, none on Windows).
+- Gateway (one module): `.anvil/gateway.json` with `route` (`order|round-robin|least-used|weighted`), `cooldownSeconds`, `accounts[]`; account fields `id`, `provider`, `protocol`, `baseUrl`, `models[]`, `apiKeyEnv` (or `apiKey`, `tokenCommand`, `login`), `aliases`, `weight`, `maxConcurrent`, `quota` (`window`: minute|hour|day|week or `windowSeconds`, `maxTokens`, `maxRequests`); response headers `x-anvil-account`, `x-anvil-route-reason`; ledger in `.anvil/gateway-usage.jsonl`, priced by `anvil usage` from `.anvil/prices.json` (`anvil prices --sync`) or `prices` in `.anvil/config.json`; `anvil route <claude|codex|gemini|opencode> --model <id>` rewrites only the gateway settings and keeps a `.anvil-backup`, `--restore` puts it back; gateway console in `anvil ui` with Agents, Accounts, Routing and Usage tabs and live reload via `POST /admin/reload`; provider presets (`anvil providers`): anthropic, openai, openai-chat, openrouter, deepseek, moonshot, zhipu, volcengine-ark, volcengine-ark-anthropic, gemini, bedrock, cohere, mistral.
+- Clients: web client under `/app/` served by `anvil ui` (conversation, sessions sidebar, diff/undo/files/cost panel, approvals and questions in place, gateway console); `clients/desktop` Tauri 2 shell that loads the served client; `clients/mobile` React Native + Expo app (Connect, Sessions, Conversation, Settings, Gateway) — run `anvil ui --cwd <project> --host 0.0.0.0 --token <token>` and `pnpm -C clients/mobile start`; `@anvil-agent/client-api` is the typed client for every route and the server-sent run stream.
+
+## Commands
+
+- `anvil demo [--ui]` — one whole turn with no key, in the terminal or the browser.
+- `anvil gateway [--cwd <dir>] [--port 8787] [--upstream <url>] [--route order|round-robin|least-used|weighted] [--cooldown <seconds>]` — the gateway in front of one provider or a pool of accounts.
+- `anvil route <claude|codex|gemini|opencode> [--model <id>] [--restore]` — point an installed agent at the gateway, or put its config back.
+- `anvil usage [--cwd <dir>] [--gateway <url>] [--json]` — what the gateway spent per account and model.
+- `anvil pool [--cwd <dir>] [--refresh] [--id <account>] [--json]` — the live pool: who is carrying what, who is benched, quotas and key state.
+- `anvil prices [--sync] [--provider <id[,id]>]` — show or sync the price table (default source https://models.dev/api.json).
+- `anvil chat`, `anvil run --cwd <dir> --prompt "<text>"`, `anvil ui` — interactive session, one-shot run, local client under `/app/`.
+- `anvil sessions`, `anvil diff`, `anvil undo`, `anvil checkpoints`, `anvil export`, `anvil import`, `anvil search` — sessions and checkpoints.
+- `anvil agents [add|install|login|check|run]` — outside agents over ACP: presets claude, codex, copilot, gemini, goose, opencode.
+- `anvil mcp`, `anvil acp` — serve workspace tools over MCP, or let an editor drive Anvil over the Agent Client Protocol.
+- `anvil init`, `anvil doctor`, `anvil config`, `anvil providers`, `anvil jobs`, `anvil schedule`, `anvil lsp` — scaffolding, diagnostics (including gateway and routes), config, provider presets, background jobs, scheduled runs, language servers.
+
+## Docs
+
+- [README](https://github.com/RickFang666/anvil/blob/main/README.md): positioning, the four parts, comparison table, what Anvil is not. Chinese: [README.zh-CN.md](https://github.com/RickFang666/anvil/blob/main/README.zh-CN.md).
+- [Pool your Claude Code keys in 5 minutes](https://github.com/RickFang666/anvil/blob/main/docs/POOL-CLAUDE-CODE.md): two keys, gateway.json, `anvil route claude`, a 429, `anvil usage`; DeepSeek / Kimi (moonshot) / GLM (zhipu) / OpenRouter examples; the gateway console. Chinese: [POOL-CLAUDE-CODE.zh-CN.md](https://github.com/RickFang666/anvil/blob/main/docs/POOL-CLAUDE-CODE.zh-CN.md).
+- [Evidence](https://github.com/RickFang666/anvil/blob/main/docs/EVIDENCE.md): four reproducible proofs — dual-account 429 failover with `anvil usage`, an ACP outside agent blocked by a deny rule, `anvil undo`/`anvil diff`, gateway overhead p50/p95.
+- [Quickstart](https://github.com/RickFang666/anvil/blob/main/docs/QUICKSTART.md): from one key to a gateway in front of several accounts.
+- [Commands](https://github.com/RickFang666/anvil/blob/main/docs/COMMANDS.md): every command with a one-line comment.
+- [Client](https://github.com/RickFang666/anvil/blob/main/docs/CLIENT.md): the client under `/app/`, the Tauri 2 desktop shell, the React Native mobile app, and the control API.
+- [Architecture](https://github.com/RickFang666/anvil/blob/main/docs/ARCHITECTURE.md): each part and the package table.
+- [Extending](https://github.com/RickFang666/anvil/blob/main/docs/EXTENDING.md): extensions, hooks, permission rules, slash commands, subagents, MCP, LSP, ACP delegation, gateway accounts in detail.
+- [ACP](https://github.com/RickFang666/anvil/blob/main/docs/ACP.md): Anvil as an ACP agent and as an ACP client.
+- [Comparison](https://github.com/RickFang666/anvil/blob/main/docs/COMPARISON.md): feature-by-feature against Claude Code, Codex CLI, OpenCode, Gemini CLI, Aider, Goose, Crush, Amp, Hermes Agent, T3 Code, pi, Orca and Magpie, with sources and a "Where Anvil is behind" section. Chinese: [COMPARISON.zh-CN.md](https://github.com/RickFang666/anvil/blob/main/docs/COMPARISON.zh-CN.md).
+- [Roadmap](https://github.com/RickFang666/anvil/blob/main/ROADMAP.md): what comes next. Chinese: [ROADMAP.zh-CN.md](https://github.com/RickFang666/anvil/blob/main/ROADMAP.zh-CN.md).
+- [Contributing](https://github.com/RickFang666/anvil/blob/main/CONTRIBUTING.md): setup, layout, conventions, CI. Chinese: [CONTRIBUTING.zh-CN.md](https://github.com/RickFang666/anvil/blob/main/CONTRIBUTING.zh-CN.md).
+- [Security](https://github.com/RickFang666/anvil/blob/main/SECURITY.md) and [Code of Conduct](https://github.com/RickFang666/anvil/blob/main/CODE_OF_CONDUCT.md).
+
+## Comparison in one line
+
+- Versus Claude Code / Codex CLI: stronger single-vendor agents; Anvil hosts them (Claude Code via its ACP adapter) beside its own agent and adds a key pool, quota, 429 failover, cross-provider model switching and a per-account priced ledger in front of them.
+- Versus OpenCode: an agent with its own wire layer, not a control plane for the agents you already run; Anvil serves web, desktop and mobile from one control API.
+- Versus pi: Anvil's kernel is vendored from pi, and adds permission rules, checkpoints, undo, a gateway and clients.
+- Versus Hermes Agent: a general personal assistant across chat platforms; Anvil only does coding in repositories.
+- Versus T3 Code / Orca: control planes that drive your existing logins, with no account pool, priced ledger or unified rule engine over outside agents.
+- Versus Magpie: Magpie pools subscriptions and rewrites many agent configs; Anvil pools only your own API keys / tokenCommand / device login (no ToS risk) and adds an agent kernel, sessions, checkpoints and rules.
+
+## What Anvil is not
+
+- Not a subscription pool, not OAuth impersonation, not a way around provider terms.
+- Not a hosted control plane or cloud relay; loopback by default, no telemetry.
+- Not an installed desktop or mobile app yet (both build from source; no signed installers, no push notifications).
+- Not a finished Orca or T3 Code replacement yet: no Slack/Linear/GitHub bots, no one-click commit/push/PR, no QR pairing or push notifications, no TUI.
+- No sandbox on Windows; `--sandbox auto` is opt-in Seatbelt/bubblewrap on macOS and Linux.
+- Not a bill: prices are list rates from your price table, not what your provider charged.
+- Not a benchmark contender: it measures only its own gateway overhead.
+
+## License
+
+MIT. See [LICENSE](https://github.com/RickFang666/anvil/blob/main/LICENSE). Anvil vendors parts of [pi](https://github.com/earendil-works/pi) (MIT, © Earendil Inc.); see NOTICE and vendor/pi-LICENSE.

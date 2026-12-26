@@ -14,6 +14,9 @@ pnpm test
 # 不需要密钥，也不需要配置：对着一个脚本化的上游跑完一整轮
 pnpm anvil demo
 
+# 同样的一轮，在浏览器里：客户端在 http://127.0.0.1:8788/app/，直到 Ctrl+C
+pnpm anvil demo --ui
+
 # 起步用的 .anvil/config.json、.anvil/.gitignore 与 AGENTS.md，再看本次运行会读到什么
 pnpm anvil init --cwd .tmp-m0
 pnpm anvil config --cwd .tmp-m0
@@ -42,6 +45,12 @@ pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799 --cwd .tmp-m0 --
 # 只读运行：能看不能改，写入会被拒绝，磁盘上不会留下文件
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
 
+# plan 模式：只读调研并给出计划，写入与命令都被拒绝
+pnpm anvil run --cwd .tmp-m0 --prompt "plan the refactor" --permission plan
+
+# .anvil/gateway.json 里的路由组沿目标顺序故障转移，必要时跨服务商：
+# "groups": { "fast": [{ "account": "a", "model": "m1" }, { "account": "b", "model": "m2" }] } -> 模型名 "group/fast"
+
 # 把被放行的命令关进本机提供的沙箱，或者没有沙箱就拒绝启动
 pnpm anvil run --cwd .tmp-m0 --prompt "build it" --sandbox auto
 pnpm anvil run --cwd .tmp-m0 --prompt "build it" --sandbox required
@@ -65,6 +74,9 @@ pnpm anvil jobs logs <id> --cwd .tmp-m0 --follow
 # 浏览器界面 http://127.0.0.1:8788：会话、对话记录、事件与就地审批
 pnpm anvil ui --cwd .tmp-m0
 
+# 让手机用一次性配对码配对，而不是手写静态 token
+pnpm anvil ui --cwd .tmp-m0 --host 0.0.0.0 --pair
+
 # 通过 stdio 把工作区工具暴露给别的 agent
 pnpm anvil mcp --cwd .tmp-m0
 
@@ -81,6 +93,10 @@ pnpm anvil agents --cwd .tmp-m0
 # 从预设注册表里加一个，再证明它能应答握手
 pnpm anvil agents add codex --cwd .tmp-m0
 pnpm anvil agents check --cwd .tmp-m0
+
+# 把一个提示词直接交给配置好的外部 agent（经 ACP），按项目的权限模式与规则运行，
+# 并像其它运行一样记成一个会话
+pnpm anvil agents run codex --prompt "add a test for the parser" --cwd .tmp-m0 --permission approval-required
 
 # 让一个已经装好的 agent 改走你用 `anvil gateway` 起的网关，之后再把配置放回去
 pnpm anvil route claude --model mock-anthropic --home .tmp-home

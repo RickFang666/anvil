@@ -67,7 +67,7 @@ Anvil 目前还落后在哪些地方。写这一页的目的，是让读者能�
 | pi | 没有：不存在工具审批系统，只有对项目内 `.pi` 与 `.agents/skills` 的项目信任（`-a/--approve`、`-na/--no-approve`） | 不会在每次工具调用前询问 | 没有内置；文档建议用 Gondolin、Docker 或 OpenShell | 扩展事件：`session_start`、`project_trust`、`before_agent_start`、`context`、`turn_end`、`bash` 的 `spawnHook` |
 | Orca | 每个 agent 可选 Yolo 或 Manual | **Yolo**：它会替你填好各 CLI 的跳过审批参数 | 对 agent 没有——“worktree 是隔离的检出，不是安全沙箱” | worktree 初始化钩子与 Orca 托管的状态钩子 |
 | Magpie | 不适用：没有工具审批；网关密钥带日、周、月 token 与成本上限 | 不适用 | 未确认 | 插件中间件（`onRequest`、`onEvent`、`onResponse`）与插件鉴权钩子 |
-| Anvil | `read-only`、`approval-required`、`auto-edit`、`full-access`，并有子代理无法突破的上限，另有一份按顺序匹配的 `allow`/`deny`/`ask` 规则（针对工具、路径与命令），且规则无法放宽模式 | 不指定时为 `full-access` | 可选（`--sandbox auto`）：macOS 用 Seatbelt、Linux 用 bubblewrap，信任前先探测，除非模式是 `full-access` 否则断网；Windows 上没有，且只覆盖本地 shell | `beforeTool`、`afterTool`、`runFinished`，只观察不拦截，只有自己声明为闸门的 `beforeTool` 钩子可以拒绝调用 |
+| Anvil | `read-only`、`plan`、`approval-required`、`auto-edit`、`full-access`，并有子代理无法突破的上限，另有一份按顺序匹配的 `allow`/`deny`/`ask` 规则（针对工具、路径与命令），且规则无法放宽模式 | 不指定时为 `full-access` | 可选（`--sandbox auto`）：macOS 用 Seatbelt、Linux 用 bubblewrap，信任前先探测，除非模式是 `full-access` 否则断网；Windows 上没有，且只覆盖本地 shell | `beforeTool`、`afterTool`、`runFinished`，只观察不拦截，只有自己声明为闸门的 `beforeTool` 钩子可以拒绝调用 |
 
 ## 触达
 

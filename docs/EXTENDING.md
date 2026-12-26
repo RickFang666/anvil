@@ -206,7 +206,7 @@ an agent does not answer.
 The agent works in its own worktree on an `anvil/<name>` branch, so its result is a diff the parent
 run merges with `worktree_merge` or throws away with `worktree_discard`. It never sees the parent's
 transcript and cannot delegate further. The run's permission mode applies to it unchanged: a
-`read-only` run is offered neither a way to write nor a terminal, an `approval-required` run asks
+`read-only` or `plan` run is offered neither a way to write nor a terminal, an `approval-required` run asks
 before each write the agent asks for and before each command it starts, and a permission request the
 agent sends is decided by the same policy as Anvil's own tools. A command runs in the worktree, its
 newest output is kept up to a byte limit the agent names, and it is killed when the delegation ends.

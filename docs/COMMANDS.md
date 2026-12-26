@@ -15,6 +15,9 @@ pnpm test
 # no key and no configuration: one whole turn through the kernel, against a scripted upstream
 pnpm anvil demo
 
+# the same turn in the browser: the client at http://127.0.0.1:8788/app/ until Ctrl+C
+pnpm anvil demo --ui
+
 # a starter .anvil/config.json, .anvil/.gitignore and AGENTS.md, then what a run would read
 pnpm anvil init --cwd .tmp-m0
 pnpm anvil config --cwd .tmp-m0
@@ -43,6 +46,12 @@ pnpm anvil gateway --port 8787 --upstream http://127.0.0.1:8799 --cwd .tmp-m0 --
 # a run that may look but not touch: the write is refused and nothing lands on disk
 pnpm anvil run --cwd .tmp-m0 --prompt "create hello.ts" --permission read-only
 
+# plan mode: reads and proposes a plan; writes and commands are refused
+pnpm anvil run --cwd .tmp-m0 --prompt "plan the refactor" --permission plan
+
+# a routing group in .anvil/gateway.json fails over along its targets, across providers if it must:
+# "groups": { "fast": [{ "account": "a", "model": "m1" }, { "account": "b", "model": "m2" }] } -> model "group/fast"
+
 # keep an allowed command inside the sandbox the machine offers, or refuse to run without one
 pnpm anvil run --cwd .tmp-m0 --prompt "build it" --sandbox auto
 pnpm anvil run --cwd .tmp-m0 --prompt "build it" --sandbox required
@@ -66,6 +75,9 @@ pnpm anvil jobs logs <id> --cwd .tmp-m0 --follow
 # a browser UI on http://127.0.0.1:8788: sessions, transcript, events and inline approvals
 pnpm anvil ui --cwd .tmp-m0
 
+# let a phone pair with a one-time code instead of a static token
+pnpm anvil ui --cwd .tmp-m0 --host 0.0.0.0 --pair
+
 # serve the workspace tools to another agent over MCP on stdio
 pnpm anvil mcp --cwd .tmp-m0
 
@@ -82,6 +94,10 @@ pnpm anvil agents --cwd .tmp-m0
 # add one from the registry of presets, then prove that it answers a handshake
 pnpm anvil agents add codex --cwd .tmp-m0
 pnpm anvil agents check --cwd .tmp-m0
+
+# hand one prompt straight to a configured outside agent over ACP, under the project's mode and rules,
+# and record it as a session like any other run
+pnpm anvil agents run codex --prompt "add a test for the parser" --cwd .tmp-m0 --permission approval-required
 
 # point an agent that is already installed at a gateway you started with `anvil gateway`, and put it back
 pnpm anvil route claude --model mock-anthropic --home .tmp-home

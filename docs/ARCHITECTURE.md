@@ -384,7 +384,9 @@ What each part of Anvil does and where it lives: first the tour by area, then th
   running is left alone until it ends, a schedule file that cannot be read names the file and the
   entry, and `--now <iso>` with `--json` makes a pass reproducible and scriptable.
 - **Permission modes** (`packages/policy`) — every tool call is classified as a read, a write or an
-  execute, and the run's mode decides what happens: `read-only` refuses changes, `approval-required`
+  execute, and the run's mode decides what happens: `read-only` refuses changes, `plan` refuses
+  changes too and tells the model to propose the change in a plan instead (its authority ranks with
+  read-only and no rule widens it), `approval-required`
   asks before every change, `auto-edit` lets writes through and asks before commands, `full-access`
   allows everything. A refused call never reaches the tool and comes back as an error the model can
   read. A sub-agent inherits its parent's mode and cannot widen it: an inherited mode above the

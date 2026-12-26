@@ -18,6 +18,11 @@ anvil ui --cwd <项目目录>      # 然后打开 http://127.0.0.1:8788/app/
 令牌，因为浏览器得先加载它们才可能带上令牌，而且它们不含任何工作区数据。服务带着客户端时，`/` 会把你送到
 `/app/`；不带客户端时，`/` 上提供的是一个内置单页，所以旧版本的包也打得开。
 
+`anvil ui --pair` 增加配对码：服务打印 `[ui] pair: ABCD-EFGH (valid 5 min) at …`，手机 App（或任何客户端）
+用这个一次性配对码调用 `POST /api/pair/claim` 换一个设备令牌——令牌以哈希形式存在 `.anvil/devices.json`，
+可以吊销。开了 `--pair` 后，非回环的 `--host` 不再需要静态 `--token`；`/api` 下每条路由接受静态令牌或任意已配对
+的设备令牌。
+
 从克隆的仓库里，先用 `pnpm build:client` 把 `clients/web` 构建到 `apps/ui/client`；`pnpm -C clients/web dev`
 则由 Vite 提供客户端，并把 `/api` 转发给 8788 端口上的服务。
 
@@ -44,6 +49,7 @@ cd clients/desktop/src-tauri && cargo run   # 终端 2：外壳
 | 输入框 | 发起一次运行，或者给正在干活的运行发消息——`steer` 让它转向，`followUp` 等它当前这一轮结束。模型与权限模式在它旁边选，并会记住；运行维护的待办清单就在它上面。 |
 | 会话 | 工作区的每个会话，按新旧排序、按天分组，标题可检索。 |
 | 面板 | 这个会话改了什么（按文件给出 diff，最新一个检查点一键撤销）、工作区的文件（一次一个目录、一个文本文件），以及这个会话花掉的 token 与费用。 |
+| 网关控制台 | 标题栏里的网关按钮把主区域切到网关控制台：**Agents** 把 Claude Code、Codex CLI、Gemini CLI 或 OpenCode 指向网关，或把配置放回去；**Accounts** 增删改 `.anvil/gateway.json` 里的账户，密钥放在环境变量或内联；**Routing** 设置账户池的策略与冷却，并显示实时池与密钥状态；**Usage** 按账户与模型显示网关花掉的 token 与请求。保存的修改在网关支持热重载时立即生效。 |
 
 `Ctrl+B` 收起会话，`Ctrl+J` 收起面板，`Ctrl+I` 聚焦输入框，`Esc` 停掉运行。地址栏带着
 `?session=<id>`，所以刷新或一个链接会回到同一个会话；`?run=<id>` 单独跟随一次运行。打开一个仍被别的
@@ -57,7 +63,8 @@ cd clients/desktop/src-tauri && cargo run   # 终端 2：外壳
 | 做什么 | 路由 |
 | --- | --- |
 | 服务的状态 | `GET /api/state`——工作区、一次运行默认的模型与权限模式，以及会话列表。 |
-| 发起运行 | `POST /api/runs`，请求体 `{ prompt, model?, permissionMode?, resume?, fork?, forkEntry?, images? }`，应答 `201 { runId }`；要继续的会话正在干活时应答 `409 { error, runningRunId }`。 |
+| 发起运行 | `POST /api/runs`，请求体 `{ prompt, model?, permissionMode?, resume?, fork?, forkEntry?, images?, agent? }`，应答 `201 { runId }`；要继续的会话正在干活时应答 `409 { error, runningRunId }`。`agent` 写 `.anvil/config.json` 的 `agents` 里某个外部 agent 的名字：这次运行经 ACP 驱动它而不是内核，帧、审批、取消与会话记录都和普通运行一样（会话的模型记为 `{ provider: "acp", model: <名字> }`）。 |
+| 外部 agent | `GET /api/agents`——工作区配置的外部 agent（`{ agents: [{ name, description? }] }`），供输入框的 agent 选择器使用。 |
 | 它保留的运行 | `GET /api/runs`、`GET /api/runs/<id>`——每次运行被问了什么、现在如何、还留着哪些帧。 |
 | 跟随一次运行 | `GET /api/runs/<id>/stream?since=<n>`——server-sent events，从序号 `n` 起。 |
 | 停止运行 | `POST /api/runs/<id>/cancel`。 |
@@ -71,6 +78,9 @@ cd clients/desktop/src-tauri && cargo run   # 终端 2：外壳
 | 任务 | `GET /api/jobs`、`GET /api/jobs/<id>`、`GET /api/jobs/<id>/log`、`POST /api/jobs/<id>/cancel`。 |
 | 定时计划 | `GET /api/schedule`。 |
 | 网关 | `GET /api/gateway/health`、`/api/gateway/models`、`/api/gateway/usage`、`/api/gateway/pool`，以及 `POST /api/gateway/pool/refresh`，请求体 `{ id? }`。 |
+| 网关控制台 · 配置 | `GET /api/gateway/config`——`.anvil/gateway.json` 的账户（不含密钥：只给出 `apiKeyEnv` 的名字与 `hasKey` 是否已设置）、路由策略、冷却、路由组、服务商预设，以及网关是否在应答。`PUT /api/gateway/config`，请求体 `{ route?, cooldownSeconds?, groups?, accounts }`：校验、写文件，并让运行中的网关重载；应答 `{ config, applied }`。路由组就是 `group/<名字>` → 一串有序的 `{ account, model }` 目标，请求按顺序沿它们故障转移，必要时跨服务商。 |
+| 配对 | `GET /api/pair/status`、`POST /api/pair/claim`（请求体 `{ code, name? }` → `{ token, device }`）；带令牌时：`GET /api/devices`、`DELETE /api/devices/<id>`、`POST /api/pair/code`（再生成一个配对码）。 |
+| 网关控制台 · agent | `GET /api/gateway/agents`——四个可路由的 agent、各自的配置文件、是否已路由，以及网关提供的模型。`POST /api/gateway/agents/<name>/route`（请求体 `{ model }`）把它指过来；`POST /api/gateway/agents/<name>/restore` 把配置放回去。`POST /api/gateway/reload` 让网关重新读取账户。 |
 
 被拒绝时，应答带上状态码，请求体是 `{"error": "..."}`。
 
