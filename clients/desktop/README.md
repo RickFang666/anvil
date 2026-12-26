@@ -3,8 +3,9 @@
 A native window around the Anvil client. On start it uses the server it remembers, or a local one at
 `http://127.0.0.1:8788`; when nothing answers there and an `anvil` command is installed (beside the
 app, in its resources, or on PATH) the window starts `anvil ui` for the home directory itself, so
-opening the app is all a person has to do. The kernel, the gateway and the workspace stay in the
-server process.
+opening the app is all a person has to do. The packaged app carries that command and its own Node
+runtime in `resources/`, so it needs nothing installed. The kernel, the gateway and the workspace
+stay in the server process.
 
 ## Run it
 
@@ -17,23 +18,38 @@ cd clients/desktop/src-tauri && cargo run   # the desktop window
 
 The window goes straight to the server it used last when that server still answers, else to a local
 one at `http://127.0.0.1:8788` (starting `anvil ui` with the `anvil` command found through `ANVIL_CLI`,
-next to the program, in `resources/`, or on PATH). Only when neither answers does the connect form
-wait for an address and, when the server was started with `--token`, a token. Both are kept in
-`connection.json` in the application's own configuration directory.
+next to the program, in `resources/` or `resources/cli/`, or on PATH). Only when neither answers does
+the connect form wait for an address and, when the server was started with `--token`, a token. Both
+are kept in `connection.json` in the application's own configuration directory.
 
 ## Package it
 
-An installer or a portable binary needs the Tauri CLI: `pnpm dlx @tauri-apps/cli@2 build` from
-`clients/desktop/src-tauri`. Bundling is off in `tauri.conf.json` until a release decides its icons,
-its signing and whether it carries a copy of the CLI beside the app.
+The installer carries its own runtime, so the installed app needs no Node, npm or terminal:
+
+```bash
+node scripts/desktop-bundle.mjs             # from the repository root, after `pnpm build`: packs the CLI into
+                                            # src-tauri/resources/cli and fetches Node 22.17 into src-tauri/resources/node
+cd clients/desktop/src-tauri && pnpm dlx @tauri-apps/cli@2 build
+```
+
+The NSIS installer lands in `src-tauri/target/release/bundle/nsis/Anvil_<version>_x64-setup.exe`
+and installs `anvil-desktop.exe` beside `resources\cli` (the packed `@anvil-agent/cli` with
+`anvil.cmd` and `anvil` wrappers that run it with the bundled Node) and `resources\node`
+(`node.exe`). `resources/`
+is generated and gitignored; `scripts/desktop-bundle.mjs` is idempotent and takes `--skip-node`,
+`--skip-cli` and `--force-node`. A debug `cargo build` without `resources/` still works and falls
+back to `anvil` on PATH. See [docs/RELEASING.md](../../docs/RELEASING.md#desktop-installer) for
+signing and what is still to do.
 
 ## What is in it
 
 - `shell/` — the connect screen: one page, no build step, and the script that calls the window's
   commands (`read_connection`, `save_connection`, `local_server`, `server_answers`).
 - `src-tauri/` — the Tauri 2 application: `src/main.rs` holds the window, the saved connection and
-  the local server it may start, `tauri.conf.json` the window, the content security policy and the
-  identifier, `capabilities/` what the page may call.
+  the local server it may start, `tauri.conf.json` the window, the content security policy, the
+  identifier and the NSIS bundle with its resources (`tauri.macos.conf.json` and
+  `tauri.linux.conf.json` override the targets and resource paths for those platforms),
+  `capabilities/` what the page may call.
 
 ## Part of Anvil
 

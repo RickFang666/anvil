@@ -70,3 +70,24 @@ jobs:
         with:
           workspaces: clients/desktop/src-tauri
       - run: cargo build --locked --manifest-path clients/desktop/src-tauri/Cargo.toml
+
+  # Non-blocking: the bundle downloads the Node archive and npm-installs the packed tarballs, so a
+  # network hiccup should not fail the build. It checks that scripts/desktop-bundle.mjs produces the
+  # resources the installer ships and that the bundled wrapper runs the packed CLI.
+  desktop-bundle:
+    name: desktop bundle (non-blocking)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "!@anvil-agent/mobile"
+      - run: pnpm build
+      - run: node scripts/desktop-bundle.mjs
+      - name: Bundled CLI answers
+        shell: cmd
+        run: call clients\desktop\src-tauri\resources\cli\anvil.cmd help

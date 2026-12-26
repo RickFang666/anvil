@@ -8,23 +8,41 @@
 	</head>
 	<body>
 		<main>
-			<h1>Connect to Anvil</h1>
-			<p>Anvil opens its local server when one is installed; or start one with <code>anvil ui</code> and give its address here.</p>
-			<form id="connect">
-				<label for="server">Server</label>
-				<input
-					id="server"
-					name="server"
-					type="url"
-					placeholder="http://127.0.0.1:8788"
-					autocomplete="off"
-					required
-				/>
-				<label for="token">Token</label>
-				<input id="token" name="token" type="password" placeholder="optional" autocomplete="off" />
-				<button type="submit">Connect</button>
-			</form>
-			<p id="said" role="status"></p>
+			<section id="starting">
+				<div class="brand" aria-hidden="true">⚒</div>
+				<h1>Starting the local server…</h1>
+				<div class="spinner" aria-hidden="true"></div>
+				<p id="starting-detail">Anvil is bringing up its local server on 127.0.0.1:8788. This takes a few seconds the first time.</p>
+				<div class="actions">
+					<button type="button" id="cancel-start" class="secondary">Connect to another server</button>
+				</div>
+			</section>
+			<section id="connect-panel" hidden>
+				<div class="brand" aria-hidden="true">⚒</div>
+				<h1>Connect to a server</h1>
+				<p id="connect-detail">No local server answered. Retry starting it, or connect to a server that is already running.</p>
+				<p id="said" role="status"></p>
+				<div class="actions">
+					<button type="button" id="retry-start">Retry starting the local server</button>
+				</div>
+				<details id="advanced" open>
+					<summary>Advanced connection options</summary>
+					<form id="connect">
+						<label for="server">Server</label>
+						<input
+							id="server"
+							name="server"
+							type="url"
+							placeholder="http://127.0.0.1:8788"
+							autocomplete="off"
+							required
+						/>
+						<label for="token">Token</label>
+						<input id="token" name="token" type="password" placeholder="optional" autocomplete="off" />
+						<button type="submit">Connect</button>
+					</form>
+				</details>
+			</section>
 		</main>
 		<script type="module" src="main.js"></script>
 	</body>

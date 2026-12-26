@@ -1,0 +1,9 @@
+{
+	"bundle": {
+		"targets": ["deb", "appimage"],
+		"resources": {
+			"resources/cli": "cli",
+			"resources/node": "node"
+		}
+	}
+}

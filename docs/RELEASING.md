@@ -204,3 +204,63 @@ npm publish .tmp-pack/anvil-agent-<name>-<version>.tgz --access public --provena
 Publishing from a laptop cannot produce GitHub Actions provenance (`--provenance` needs the OIDC
 token of a supported CI); drop `--provenance` for a manual publish, or run the same command inside
 `publish.yml` through **Re-run jobs**.
+
+## Desktop installer
+
+The desktop client (`clients/desktop`) is a Tauri 2 window around `anvil ui`. Its installer carries
+everything it needs — the packed CLI and a Node runtime — so a person installs it and opens it with
+no Node, npm or terminal on the machine.
+
+What gets bundled, generated and never committed (`clients/desktop/src-tauri/resources/` is
+gitignored):
+
+- `resources/cli/` — the same packed tarballs the Docker image and the installed-CLI smoke use
+  (`pnpm -r --filter './packages/*' --filter './apps/*' pack`, then `npm install --omit=dev` into a
+  clean tree), plus `anvil.cmd` (Windows) and `anvil` (macOS/Linux) wrappers that run
+  `node_modules/@anvil-agent/cli/dist/bin/anvil.js` with the bundled Node, never the system's.
+- `resources/node/` — the official Node v22.17.0 runtime (`node.exe` on Windows, `bin/node`
+  elsewhere), downloaded from nodejs.org and checked against `SHASUMS256.txt`. When the download
+  fails (offline), the local `node` running the script (it must be >= 22.17) is copied in its place
+  and the script says so.
+
+Steps (Windows, from the repository root after `pnpm install` and `pnpm build`):
+
+```bash
+node scripts/desktop-bundle.mjs                 # pack the CLI, install it, fetch Node (~50 s the first time)
+node scripts/desktop-bundle.mjs --skip-node     # reuse the Node runtime already in resources/node
+cd clients/desktop/src-tauri && pnpm dlx @tauri-apps/cli@2 build
+```
+
+`scripts/desktop-bundle.mjs` is idempotent: it reinstalls the CLI tree only when the packed tarballs
+or the wrappers changed, and leaves an existing Node runtime alone (no network on a re-run).
+`--skip-cli` keeps the CLI tree as it is; `--force-node` fetches the runtime again.
+
+The Tauri build compiles the release binary, copies `bundle.resources` beside it, and runs NSIS
+(downloaded on first use), writing the installer to:
+
+```
+clients/desktop/src-tauri/target/release/bundle/nsis/Anvil_<version>_x64-setup.exe
+```
+
+The NSIS installer installs per user (`%LOCALAPPDATA%\Anvil`) with `anvil-desktop.exe` beside
+`resources\cli` and `resources\node`. Cargo's `target/<profile>` gets the same layout from
+`tauri-build`, so a debug `cargo run` also starts the bundled CLI; a debug `cargo build` without
+`resources/` keeps working and falls back to `anvil` on PATH, while a release build without the
+bundle fails in `build.rs` with a pointer to the script.
+
+At start the app looks for the server it remembers, else a local one at `http://127.0.0.1:8788`;
+when nothing answers it starts `resources/cli/anvil.cmd ui --cwd <home> --port 8788` itself and
+stops it (with the Node process under it) when the window closes. `ANVIL_CLI` overrides the command
+it runs; `anvil` on PATH is the last fallback.
+
+Still to do before the installer is a public download:
+
+- **Code signing on Windows** (Authenticode certificate; SmartScreen otherwise warns about an
+  unknown publisher) and **signing and notarization on macOS** — no certificate is configured yet.
+- **macOS and Linux installers**: `tauri.macos.conf.json` and `tauri.linux.conf.json` map the
+  resources to `Contents/Resources/cli` and `/usr/lib/<app>/cli`, and `main.rs` looks there, but
+  neither has been built or tested; `scripts/desktop-bundle.mjs` fetches the matching Node archive
+  for those platforms.
+- **Auto-update**: no Tauri updater plugin or signing keys yet; a new version is a manual download.
+- **Release attachment**: no workflow uploads the installer to the GitHub Release yet (step 5).
+

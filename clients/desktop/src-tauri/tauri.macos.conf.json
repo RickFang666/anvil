@@ -1,0 +1,9 @@
+{
+	"bundle": {
+		"targets": ["app", "dmg"],
+		"resources": {
+			"resources/cli": "cli",
+			"resources/node": "node"
+		}
+	}
+}
