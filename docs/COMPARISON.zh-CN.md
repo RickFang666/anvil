@@ -228,7 +228,8 @@ PII 脱敏默认关闭；订阅发现（读取 Claude 与 Codex 的登录态、K
   bubblewrap，但默认关闭；ACP 客户端在自己终端里跑的命令、MCP 工具的进程与外部 agent 的进程都不在沙箱里；
   Windows 上 Node 进程没有任何可用的强制手段，所以计划恒为 `none`。Codex CLI 仍然领先：它的边界在预设里
   默认开启，而且覆盖 Windows。
-- **没有桌面或移动客户端，也没有 IDE 插件。** `anvil ui` 只是一个本地页面。
+- **还没有可安装的桌面或移动应用，也没有自己的 IDE 插件。** `anvil ui` 在 `/app/` 下提供一个六个界面的
+  浏览器客户端，编辑器也可以通过 ACP 驱动 Anvil，但目前还没有以安装包形式发布的应用。
 - **agent 托管还很薄。** `delegate` 可以把一个 worktree 交给另一个厂商的、通过 ACP 说话的 agent，这个
   agent 在发起委派的那次运行的策略之下通过 Anvil 读文件、写文件、执行命令。`anvil agents add` 能把六个
   逐一核对过的预设之一写进项目，`anvil agents install` 会运行预设自带的安装命令，`anvil agents login`

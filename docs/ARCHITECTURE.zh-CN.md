@@ -18,6 +18,15 @@ Anvil 的每一部分做什么、代码在哪：先是按领域展开的能力�
   （`GET /api/state`、`GET /api/sessions/<id>`、`GET /api/sessions/<id>/events`）和一个流式端点
   （`POST /api/run`），后者会送出 `text`、`tool`、`domain`、`approval` 与 `result` 事件。服务只监听
   回环地址，只打开 id 形似会话 id 的会话，请求体按固定上限读取，并且绝不把运行输出当作标记渲染。
+- **客户端**（`clients/web`、`packages/client-api`）—— 同一个服务还在 `/app/` 下提供一个 React 客户端，由
+  Vite 构建到 `apps/ui/client`：六个界面走控制 API，一个给一次运行（文本与工具调用随流到达，审批或提问
+  就地回答），其余分别给会话、检查点、文件、任务与网关，而且每个界面都有自己的链接（`?tab=`、
+  `?session=`、`?run=`）。它走的 API 就是控制 API：`POST /api/runs` 发起一次运行，
+  `GET /api/runs/<id>/stream?since=<n>` 以带序号的 server-sent 帧跟随它，`/api/sessions`、
+  `/api/checkpoints`、`/api/files`、`/api/jobs`、`/api/schedule` 与 `/api/gateway` 下的路由读其余部分——
+  只要不是回环地址就必须给令牌，此后 `/api` 下每条路由都要它。`@anvil-agent/client-api` 就是这套 API 的
+  带类型客户端：每条路由一个方法，一次运行的帧作为事件，一个会把被切断成两半的帧留到后半段到达的解析器，
+  以及一个桌面外壳或手机可以替换的 `Transport`。两者都写在 [docs/CLIENT.zh-CN.md](CLIENT.zh-CN.md) 里。
 - **网关**（`packages/gateway`）—— 单一 HTTP 入口，同时接受 Anthropic Messages（`POST /v1/messages`）、
   OpenAI Chat Completions（`POST /v1/chat/completions`）、OpenAI Responses（`POST /v1/responses`）与
   Gemini `generateContent`（`POST /v1beta/models/<model>:generateContent` 与 `:streamGenerateContent`，
@@ -365,5 +374,6 @@ Anvil 的每一部分做什么、代码在哪：先是按领域展开的能力�
 | `@anvil-agent/acp` | Agent Client Protocol agent：v1 的报文形状、会话与权限处理，以及把客户端的文件与终端当作宿主。 |
 | `@anvil-agent/gateway` | 从文件读取的账户、路由、故障转移、协议转换、模型别名、模型切换闸门、由命令签发或由服务商自己的登录签发的密钥、每个账户在一个时间窗口里允许花多少，以及用量账本与它的 JSONL 文件。 |
 | `@anvil-agent/server` | 单次运行的组装根：模型、工具、会话、持久化。 |
-| `@anvil-agent/ui` | 本地 Web UI：一个页面、一组 JSON API，以及以 server-sent events 流式送出的运行。 |
+| `@anvil-agent/ui` | 本地 Web UI：一个页面、`/api` 下的控制 API、以 server-sent events 流式送出的运行，以及 `/app/` 下客户端的文件。 |
+| `@anvil-agent/client-api` | 控制 API 的带类型客户端：每条路由一个方法、一次运行的帧作为事件、流解析器，以及桌面外壳或手机可以替换的传输层。 |
 | `@anvil-agent/cli` | `anvil gateway`、`anvil login`、`anvil usage`、`anvil pool`、`anvil run`、`anvil demo`、`anvil chat`、`anvil ui`、`anvil sessions`、`anvil search`、`anvil events`、`anvil delegations`、`anvil todos`、`anvil watch`、`anvil export`、`anvil import`、`anvil checkpoints`、`anvil diff`、`anvil undo`、`anvil mcp`、`anvil lsp`、`anvil acp`、`anvil agents`、`anvil route`、`anvil commands`、`anvil subagents`、`anvil jobs`、`anvil schedule`、`anvil providers`、`anvil prices`、`anvil config`、`anvil init` 与 `anvil doctor`。 |

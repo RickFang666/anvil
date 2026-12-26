@@ -42,6 +42,9 @@ pnpm anvil run --cwd .tmp-dev --prompt "create hello.ts then read it back"   # t
 | `packages/server` | The composition root of one run. |
 | `packages/*` (the rest) | One concern each: policy, memory, skills, deferral, codemode, extensions, worktrees, mcp, config. |
 | `apps/cli` | The `anvil` command: argument parsing and the terminal, nothing else. |
+| `packages/client-api` | The control API of `anvil ui` as a typed client: one method per route, the stream parser, the transport a shell replaces. |
+| `clients/web` | The React client `anvil ui` serves under `/app/`. `pnpm build:client` builds it into `apps/ui/client`; `pnpm -C clients/web dev` serves it from Vite with `/api` proxied to a server on port 8788. |
+| `experiments` | Kept but not shipped: nothing here is built, tested or published. |
 | `test` | One Vitest file per feature; `fixtures` and `scripts` hold the things tests and demos share. |
 | `vendor` | Code copied from pi (MIT). Do not edit it here; change it upstream or wrap it. |
 
@@ -64,7 +67,8 @@ A new capability is a new package under `packages/`, wired into `packages/server
 
 - One logical change per commit; the subject is an imperative sentence ("Add grep and glob tools").
 - Do not add generated-by or co-author trailers to commits.
-- Run `pnpm typecheck` and `pnpm test` before you push; CI runs both on Linux and Windows.
+- Run `pnpm typecheck`, `pnpm build:client` and `pnpm test` before you push; CI runs all three on
+  Linux and Windows.
 - A pull request says what changed and why, and checks the boxes in the template.
 
 ## Build and publish

@@ -254,7 +254,9 @@ gateway.
   terminal, an MCP tool's process and an outside agent's process are not contained, and a Node
   process has nothing to enforce with on Windows, so a plan there is `none`. Codex CLI still leads:
   its boundary is on by default in its presets and covers Windows too.
-- **No desktop or mobile client, and no IDE extension.** `anvil ui` is one local page.
+- **No installed desktop or mobile application, and no IDE extension of its own.** `anvil ui`
+  serves a six-screen client in the browser under `/app/`, and an editor can drive Anvil over ACP,
+  but nothing ships as an installed app yet.
 - **A thin host of agents.** `delegate` can hand a worktree to another vendor's agent over ACP, and
   that agent reads, writes and runs commands through Anvil under the delegating run's policy.
   `anvil agents add` writes one of six checked presets into a project, `anvil agents install`

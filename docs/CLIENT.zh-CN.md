@@ -1,0 +1,112 @@
+# 客户端
+
+[English](CLIENT.md) | 简体中文
+
+`anvil ui` 在 `/app/` 下提供一个客户端：六个界面，走控制 API，用 React 写成、由 Vite 构建。这一页讲
+怎么打开它、每个界面做什么、它走哪些路由，以及另一个程序——桌面外壳、手机、你自己的脚本——怎么驱动
+同一套 API。
+
+## 打开它
+
+```bash
+anvil ui --cwd <项目目录>      # 然后打开 http://127.0.0.1:8788/app/
+```
+
+`@anvil-agent/ui` 包里带着构建好的客户端，所以装好的 `anvil ui` 不加参数就提供它，并打印它的地址。
+`--assets <目录>` 可以提供另一份构建，`--port <端口>` 换端口，而只要 `--host` 不是回环地址，就必须给
+`--token <令牌>`：此后 `/api` 下的每条路由都要带上 `Authorization: Bearer <令牌>`。客户端自己的文件不需要
+令牌，因为浏览器得先加载它们才可能带上令牌，而且它们不含任何工作区数据。
+
+从克隆的仓库里，先用 `pnpm build:client` 把 `clients/web` 构建到 `apps/ui/client`；`pnpm -C clients/web dev`
+则由 Vite 提供客户端，并把 `/api` 转发给 8788 端口上的服务。
+
+## 六个界面
+
+| 界面 | 做什么 |
+| --- | --- |
+| 运行 | 发起一次运行并看着它：文本与工具调用随流到达，审批与提问就地回答，Stop 停止，也能重新打开之前任何一次运行。 |
+| 会话 | 项目的会话、跨会话记录的检索，以及某个会话的用量、待办、委派与事件。 |
+| 检查点 | 某个会话把工作区改成了什么样，以及撤销最新一个检查点。 |
+| 文件 | 工作区目录树与某个文件的文本。 |
+| 任务 | 后台运行与它们的日志，以及项目的定时计划。 |
+| 网关 | 模型网关的健康状态、模型、用量与账户池。 |
+
+每个界面都是一个链接：`?tab=<界面>`、`?session=<id>` 与 `?run=<id>` 可以单独打开某一个，所以一次运行
+可以收藏，也可以发给别人。
+
+## 控制 API
+
+客户端做的每一件事都是下面这些路由之一，与客户端同源。
+
+| 做什么 | 路由 |
+| --- | --- |
+| 服务的状态 | `GET /api/state`——工作区、一次运行默认的模型与权限模式，以及会话列表。 |
+| 发起运行 | `POST /api/runs`，请求体 `{ prompt, model?, permissionMode?, resume?, fork?, forkEntry?, images? }`，应答 `201 { runId }`。 |
+| 它保留的运行 | `GET /api/runs`、`GET /api/runs/<id>`——每次运行被问了什么、现在如何、还留着哪些帧。 |
+| 跟随一次运行 | `GET /api/runs/<id>/stream?since=<n>`——server-sent events，从序号 `n` 起。 |
+| 停止运行 | `POST /api/runs/<id>/cancel`。 |
+| 回答审批 | `POST /api/runs/<id>/approvals/<aid>`，请求体 `{ decision: "allow" \| "deny" }`。 |
+| 回答提问 | `POST /api/runs/<id>/asks/<qid>`，请求体 `{ answer? }`；不回答，运行就按它自己假定的继续。 |
+| 会话 | `GET /api/sessions`、`GET /api/sessions?q=<文本>`、`GET /api/sessions/<id>/tail?since=<n>`，以及 `GET /api/sessions/<id>/todos`、`/delegations` 与 `/usage`。 |
+| 检查点 | `GET /api/checkpoints?session=<id>`、`GET /api/checkpoints/diff?session=<id>`、`POST /api/checkpoints/undo`，请求体 `{ session, id? }`。 |
+| 文件 | `GET /api/files?path=<路径>` 列一个目录，`GET /api/file?path=<路径>` 读一个文本文件。 |
+| 任务 | `GET /api/jobs`、`GET /api/jobs/<id>`、`GET /api/jobs/<id>/log`、`POST /api/jobs/<id>/cancel`。 |
+| 定时计划 | `GET /api/schedule`。 |
+| 网关 | `GET /api/gateway/health`、`/api/gateway/models`、`/api/gateway/usage`、`/api/gateway/pool`，以及 `POST /api/gateway/pool/refresh`，请求体 `{ id? }`。 |
+
+被拒绝时，应答带上状态码，请求体是 `{"error": "..."}`。
+
+## 一次运行的流
+
+一次运行的帧有 `text`（`{ delta }`）、`tool`（`{ toolCallId, toolName, phase?, args?, result?, isError?, durationMs? }`）、
+`domain`（`{ type, ... }`，这次运行对会话做了什么）、`approval`（`{ id, tool, effect?, mode?, params? }`）、
+`ask`（`{ id, question, choices? }`）、`result`、`error`（`{ message }`）与 `end`
+（`{ status, sessionId?, error? }`）。每一帧都把服务给它的序号写进事件的 `id`，所以断了流的客户端只要请求
+`since=<它读到的最后一个序号>` 就能拿到之后的帧；一次运行摘要里的 `firstSeq` 与 `lastSeq` 说明它还留着
+哪些帧。
+
+审批与提问会一直挂着这次运行，直到客户端回答，所以一个既不显示审批也不显示提问的客户端，会让运行干等。
+
+## 用程序驱动它
+
+`@anvil-agent/client-api` 就是控制 API 的带类型客户端：每条路由是一个方法，一次运行的帧以事件到达。
+
+```ts
+import { createClient, httpTransport } from "@anvil-agent/client-api";
+
+const client = createClient(httpTransport({ base: "http://127.0.0.1:8788" }));
+const { runId } = await client.startRun({ prompt: "what does this project do?" });
+
+await client.followRun(
+	runId,
+	0,
+	(event) => {
+		if (event.kind === "text") process.stdout.write(event.delta);
+		if (event.kind === "approval") console.log(`\n${event.approval.tool} wants to run`);
+	},
+	AbortSignal.timeout(120_000),
+);
+```
+
+- `httpTransport({ base, token?, fetch? })` 在浏览器或 Node 里通过 HTTP 访问服务，服务带令牌启动时就把令牌
+  带上；它用自己的解析器读流，所以被切断成两半的帧会留到后半段到达。被拒绝时抛出 `ApiError`，带上状态码
+  与服务发来的消息。
+- `Transport` 是外壳替换的那道缝：桌面或手机交进自己的 `json` 与 `stream`，它上面的客户端一行都不用改。
+- `parseRunEvent(event, data)` 读一帧，不认识的帧保留为 `other`，所以更新的服务不等于坏掉的服务；一帧
+  不该是那个样子时抛出 `FrameError`。
+- `SseParser` 把流的文本变成完整的帧：留下半截的一帧，合并多行 `data`，跳过心跳那条注释，并取走服务给
+  帧编的 `id`。
+
+## 代码在哪
+
+- `clients/web`——客户端：`src/client.ts` 用 `@anvil-agent/client-api` 把它建起来，`src/hooks.ts` 放
+  `useLoad`，`src/ui.tsx` 放各界面共用的面板与输入框，`src/screens` 下每个界面一个文件，样式用 Tailwind。
+  打包产物不含内联脚本与内联样式，这正是服务的内容安全策略所允许的。
+- `packages/client-api`——带类型的客户端、它的 HTTP 传输与帧解析器。
+- `apps/ui`——服务端：`/api` 下的控制 API、`/` 上的单页，以及 `/app/` 下客户端的文件。
+- `experiments/nsh-client`——走同一套 API 的原生 Rust 客户端，作为实验保留。
+
+## 接下来
+
+桌面外壳与手机客户端会加载这同一个客户端，而不是各自抄一份；[ROADMAP.zh-CN.md](../ROADMAP.zh-CN.md)
+列出了计划的先后顺序。

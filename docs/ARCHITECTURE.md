@@ -22,6 +22,17 @@ What each part of Anvil does and where it lives: first the tour by area, then th
   one streaming endpoint (`POST /api/run`), which sends `text`, `tool`, `domain`, `approval` and
   `result` events. The server binds to the loopback interface, only opens a session whose id looks
   like one, reads a body up to a fixed limit, and never renders a run's output as markup.
+- **Client** (`clients/web`, `packages/client-api`) — the same server serves a React client under
+  `/app/`, built by Vite into `apps/ui/client`: six screens over the control API, one for a run
+  (text and tool calls as they stream, an approval or a question answered in place), one each for
+  sessions, checkpoints, files, jobs and the gateway, and every screen is a link of its own
+  (`?tab=`, `?session=`, `?run=`). The API it talks to is the control API: `POST /api/runs` starts a
+  run, `GET /api/runs/<id>/stream?since=<n>` follows it as numbered server-sent frames, and the
+  routes under `/api/sessions`, `/api/checkpoints`, `/api/files`, `/api/jobs`, `/api/schedule` and
+  `/api/gateway` read the rest — a host that is not loopback needs a token, which every route under
+  `/api` then wants. `@anvil-agent/client-api` is that API as a typed client: one method per route, a
+  run's frames as events, a parser that keeps a frame a chunk cut in half, and a `Transport` a
+  desktop shell or a phone replaces. [docs/CLIENT.md](CLIENT.md) describes both.
 - **Gateway** (`packages/gateway`) — one HTTP surface that accepts Anthropic Messages
   (`POST /v1/messages`), OpenAI Chat Completions (`POST /v1/chat/completions`), OpenAI Responses
   (`POST /v1/responses`) and Gemini `generateContent`
@@ -475,5 +486,6 @@ What each part of Anvil does and where it lives: first the tour by area, then th
 | `@anvil-agent/acp` | The Agent Client Protocol agent: the v1 shapes, the session and permission handlers, and the client's files and terminal as a host. |
 | `@anvil-agent/gateway` | Accounts from a file, routing, failover, protocol translation, model aliases, the model-switch gate, keys minted by a command or issued by a provider's own sign-in, what each account may spend in a window of time, and the usage ledger with its JSONL file. |
 | `@anvil-agent/server` | Composition root for one run: model, tools, session, persistence. |
-| `@anvil-agent/ui` | The local web UI: one page, a JSON API, and a run streamed as server-sent events. |
+| `@anvil-agent/ui` | The local web UI: one page, the control API under `/api`, a run streamed as server-sent events, and the client's files under `/app/`. |
+| `@anvil-agent/client-api` | The control API as a typed client: one method per route, a run's frames as events, the stream parser, and the transport a desktop shell or a phone replaces. |
 | `@anvil-agent/cli` | `anvil gateway`, `anvil login`, `anvil usage`, `anvil pool`, `anvil run`, `anvil demo`, `anvil chat`, `anvil ui`, `anvil sessions`, `anvil search`, `anvil events`, `anvil delegations`, `anvil todos`, `anvil watch`, `anvil export`, `anvil import`, `anvil checkpoints`, `anvil diff`, `anvil undo`, `anvil mcp`, `anvil lsp`, `anvil acp`, `anvil agents`, `anvil route`, `anvil commands`, `anvil subagents`, `anvil jobs`, `anvil schedule`, `anvil providers`, `anvil prices`, `anvil config`, `anvil init` and `anvil doctor`. |

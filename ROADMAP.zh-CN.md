@@ -161,30 +161,38 @@ Gemini 客户端现在也可以直接对话网关：`POST /v1beta/models/<model>
 回答——`candidates`、`usageMetadata`、`alt=sse` 帧与 Gemini 的错误体；`GET /v1beta/models` 则按 Gemini
 的形状列出账户池。不带调用 id 的函数结果会匹配上这次请求里同名的那次调用，畸形请求也用 Gemini 的错误体
 拒绝。
-这些包已经发布到 npm：32 个包都会构建到 `dist`，并以 `@anvil-agent/*` 发布，所以
+这些包已经发布到 npm：其中 32 个都会构建到 `dist`，并以 `@anvil-agent/*` 发布，所以
 `npm install -g @anvil-agent/cli` 就能把 `anvil` 命令装到 PATH 上，各个库也可以脱离本仓库被依赖。
 scope 用 `anvil-agent`，是因为 npm 上不带 scope 的 `anvil` 已经是别人的。
 每一项的说明见
 [docs/ARCHITECTURE.zh-CN.md](docs/ARCHITECTURE.zh-CN.md)。
+`anvil ui` 现在同时是客户端驱动的控制 API，而且它自己就提供一个客户端：`/app/` 下六个 React 界面——
+一次运行及其流、审批与提问，以及工作区的会话、检查点、文件、任务与网关——走的是被
+`@anvil-agent/client-api` 包成一个个带类型方法的路由，一次运行的帧以事件到达，另有一道桌面外壳或手机
+可以替换的 `Transport`。构建产物落在 `apps/ui/client`，所以装好的 `anvil ui` 不加参数就提供这个客户端；
+走同一套 API 的原生 Rust 客户端留在 `experiments/nsh-client`。客户端与这套 API 都写在
+[docs/CLIENT.zh-CN.md](docs/CLIENT.zh-CN.md) 里。
 
 ## 下一步
 
-### 1. 完整 Web UI —— 暂停中
+### 1. 桌面外壳，以及手机
 
-用 React + Vite 取代现在 `anvil ui` 的单页：文件树、diff 视图、终端与成本图表，沿用同一套 JSON API
-与同一条运行流。目前暂停。
+用 Tauri 2 装起同一个客户端：给桌面与手机的可安装应用，加载 `clients/web`，经控制 API 与 `anvil ui`
+对话，并带上服务启动时的令牌。不做第二个客户端，也不做第二套 API。
 
 ## 更远
 
 - 给工作区工具加 Windows 沙箱：今天 Node 进程在那里没有任何可用的强制手段，所以计划恒为 `none` 并如实说明。
 - 一个把进行中的委派并排展示的视图，而不是 `anvil watch` 的逐事件单行与 `anvil delegations` 在结束之后才打印的那张表。
-- 桌面与移动外壳（Electron、Expo），以及它们之间的端到端加密同步。
+- 桌面外壳与手机之间的端到端加密同步，让在一边发起的运行能在另一边被跟随。
 - 跟着账户实际被扣的费用走的成本，而不是 `anvil prices --sync` 读来的标价。
 
 ## 下一次发布之前
 
 - 接上 GitHub Actions 的 trusted publishing，让打 tag 就能发布、不需要 token；npm 会在 2027 年 1 月取消
   bypass-2FA token 的直接发布权限。
+- 一次带上客户端的发布：`@anvil-agent/client-api` 还没发布过，而 `@anvil-agent/ui` 的 tarball 要等
+  `pnpm build` 把客户端放进包里，才会在 `/app/` 下提供它。
 
 ## 接着做
 

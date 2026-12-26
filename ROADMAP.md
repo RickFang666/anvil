@@ -211,18 +211,26 @@ any other client protocol and answer in Gemini's own shape — candidates, `usag
 frames and Gemini's error body — while `GET /v1beta/models` lists the pool in Gemini's shape. A
 function response that carries no call id is matched to the call of that name the request made
 earlier, and a malformed request is refused in Gemini's error shape.
-The packages are on npm: all 32 build to `dist` and ship under `@anvil-agent/*`, so
+The packages are on npm: 32 of them build to `dist` and ship under `@anvil-agent/*`, so
 `npm install -g @anvil-agent/cli` puts the `anvil` command on the path and the libraries can be
 depended on outside this repository. The scope is `anvil-agent` because the plain `anvil` name on
 npm belongs to someone else.
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes each of them.
+`anvil ui` is now the control API a client drives as well, and it serves a client of its own: six
+screens in React under `/app/` — a run with its stream, its approvals and its questions, and the
+sessions, checkpoints, files, jobs and gateway of the workspace — over routes that
+`@anvil-agent/client-api` wraps as one typed method each, with a run's frames arriving as events and
+a `Transport` a desktop shell or a phone replaces. The build lands in `apps/ui/client`, so an
+installed `anvil ui` serves the client without a flag, and a native Rust client over the same API
+stays in `experiments/nsh-client`. [docs/CLIENT.md](docs/CLIENT.md) describes the client and the API.
 
 ## Next
 
-### 1. A full web UI — on hold
+### 1. A desktop shell, and a phone
 
-React and Vite in place of the single page `anvil ui` serves today: a file tree, a diff view, a
-terminal and cost charts, on the same JSON API and the same run stream. Paused for now.
+The same client in Tauri 2: an installed application for the desktop and for the phone that loads
+`clients/web` and talks to `anvil ui` over the control API, with the token the server was started
+with. No second client and no second API.
 
 ## Later
 
@@ -230,7 +238,8 @@ terminal and cost charts, on the same JSON API and the same run stream. Paused f
   today: a plan there stays `none` and says so.
 - A side-by-side view of the delegations at work, instead of the one line per event `anvil watch`
   prints and the table `anvil delegations` prints once they are over.
-- Desktop and mobile shells (Electron, Expo), with end-to-end encrypted sync between them.
+- End-to-end encrypted sync between the desktop shell and the phone, so a run started on one can be
+  followed on the other.
 - Prices that follow what an account was actually charged, instead of the list prices
   `anvil prices --sync` reads.
 
@@ -238,6 +247,8 @@ terminal and cost charts, on the same JSON API and the same run stream. Paused f
 
 - Trusted publishing from GitHub Actions, so a tag publishes the packages without a token; npm takes
   direct publishing through a bypass-2FA token away in January 2027.
+- A release that carries the client: `@anvil-agent/client-api` has never been published, and the
+  `@anvil-agent/ui` tarball only serves `/app/` once `pnpm build` has put the client in it.
 
 ## Picking the work up
 
