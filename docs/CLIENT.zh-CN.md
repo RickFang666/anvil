@@ -56,13 +56,15 @@ cd clients/desktop/src-tauri && cargo run   # 终端 2：外壳
 | 做什么 | 路由 |
 | --- | --- |
 | 服务的状态 | `GET /api/state`——工作区、一次运行默认的模型与权限模式，以及会话列表。 |
-| 发起运行 | `POST /api/runs`，请求体 `{ prompt, model?, permissionMode?, resume?, fork?, forkEntry?, images? }`，应答 `201 { runId }`。 |
+| 发起运行 | `POST /api/runs`，请求体 `{ prompt, model?, permissionMode?, resume?, fork?, forkEntry?, images? }`，应答 `201 { runId }`；要继续的会话正在干活时应答 `409 { error, runningRunId }`。 |
 | 它保留的运行 | `GET /api/runs`、`GET /api/runs/<id>`——每次运行被问了什么、现在如何、还留着哪些帧。 |
 | 跟随一次运行 | `GET /api/runs/<id>/stream?since=<n>`——server-sent events，从序号 `n` 起。 |
 | 停止运行 | `POST /api/runs/<id>/cancel`。 |
-| 回答审批 | `POST /api/runs/<id>/approvals/<aid>`，请求体 `{ decision: "allow" \| "deny" }`。 |
+| 排队一条消息 | `POST /api/runs/<id>/messages`，请求体 `{ text, mode?: "steer" \| "followUp" }`，应答 `202 { id, mode }`。`steer` 让运行转向，`followUp` 等它当前这一轮结束。 |
+| 回答审批 | `POST /api/runs/<id>/approvals/<aid>`，请求体 `{ decision: "allow" \| "deny", scope?: "once" \| "session", comment? }`；`session` 让这个工具与效果在这个会话里不再询问。 |
 | 回答提问 | `POST /api/runs/<id>/asks/<qid>`，请求体 `{ answer? }`；不回答，运行就按它自己假定的继续。 |
-| 会话 | `GET /api/sessions`、`GET /api/sessions?q=<文本>`、`GET /api/sessions/<id>/tail?since=<n>`，以及 `GET /api/sessions/<id>/todos`、`/delegations` 与 `/usage`。 |
+| 会话 | `GET /api/sessions`、`GET /api/sessions?q=<文本>`、`GET /api/sessions/<id>/tail?since=<n>`、`GET /api/sessions/<id>/transcript?entry=<id>`——从根到该条目的分支，每条都带自己的 id——以及 `GET /api/sessions/<id>/todos`、`/delegations` 与 `/usage`。 |
+| 模型 | `GET /api/models`——网关提供哪些模型；没有网关时，就是服务启动时用的那一个。 |
 | 检查点 | `GET /api/checkpoints?session=<id>`、`GET /api/checkpoints/diff?session=<id>`、`POST /api/checkpoints/undo`，请求体 `{ session, id? }`。 |
 | 文件 | `GET /api/files?path=<路径>` 列一个目录，`GET /api/file?path=<路径>` 读一个文本文件。 |
 | 任务 | `GET /api/jobs`、`GET /api/jobs/<id>`、`GET /api/jobs/<id>/log`、`POST /api/jobs/<id>/cancel`。 |
@@ -75,10 +77,12 @@ cd clients/desktop/src-tauri && cargo run   # 终端 2：外壳
 
 一次运行的帧有 `text`（`{ delta }`）、`tool`（`{ toolCallId, toolName, phase?, args?, result?, isError?, durationMs? }`）、
 `domain`（`{ type, ... }`，这次运行对会话做了什么）、`approval`（`{ id, tool, effect?, mode?, params? }`）、
-`ask`（`{ id, question, choices? }`）、`result`、`error`（`{ message }`）与 `end`
-（`{ status, sessionId?, error? }`）。每一帧都把服务给它的序号写进事件的 `id`，所以断了流的客户端只要请求
-`since=<它读到的最后一个序号>` 就能拿到之后的帧；一次运行摘要里的 `firstSeq` 与 `lastSeq` 说明它还留着
-哪些帧。
+`approval-resolved`（`{ id, decision, scope, comment?, auto? }`，审批是怎么了结的——会话已经放行过、不需要人回答时带
+`auto`）、`queue`（`{ id, text, mode }`，运行干活时客户端发来的消息）、`ask`（`{ id, question, choices? }`）、`result`、
+`error`（`{ message }`）与 `end`（`{ status, sessionId?, error? }`）。每一帧都把服务给它的序号写进事件的 `id`，所以断了流的
+客户端只要请求 `since=<它读到的最后一个序号>` 就能拿到之后的帧；一次运行摘要里的 `firstSeq` 与 `lastSeq` 说明它还留着
+哪些帧，`droppedThrough` 是服务已经不再保留的最大序号。客户端要了服务已经丢掉的帧时，会先收到一帧 `gap`（`{ from, to }`），
+而不是悄悄漏掉它们。
 
 审批与提问会一直挂着这次运行，直到客户端回答，所以一个既不显示审批也不显示提问的客户端，会让运行干等。
 

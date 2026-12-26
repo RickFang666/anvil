@@ -7,6 +7,7 @@ import { parseRunEvent, type RunEvent } from "./events.ts";
 import type { Transport } from "./transport.ts";
 import type {
 	Ack,
+	ApprovalAnswer,
 	Checkpoint,
 	CheckpointDiff,
 	Delegations,
@@ -15,12 +16,16 @@ import type {
 	JobLog,
 	JobRecord,
 	JobView,
+	ModelList,
+	QueuedMessageAck,
+	MessageMode,
 	RunStarted,
 	RunSummary,
 	Schedule,
 	ServerState,
 	SessionMatch,
 	SessionSummary,
+	SessionTranscript,
 	StartRun,
 	TodoItem,
 	TranscriptUsage,
@@ -43,13 +48,23 @@ export interface ControlClient {
 	/** Follows a run from `since` on: every frame after the sequence it names, until the run ends. */
 	followRun(id: string, since: number, onEvent: (event: RunEvent, seq: number) => void, signal: AbortSignal): Promise<void>;
 	cancelRun(id: string, signal?: AbortSignal): Promise<Ack>;
-	answerApproval(run: string, approval: string, decision: "allow" | "deny", signal?: AbortSignal): Promise<Ack>;
+	/** Queues a message on a run that is at work: `steer` turns the run, `followUp` waits for the turn it is in. */
+	sendMessage(run: string, text: string, mode?: MessageMode, signal?: AbortSignal): Promise<QueuedMessageAck>;
+	answerApproval(
+		run: string,
+		approval: string,
+		decision: "allow" | "deny",
+		answer?: ApprovalAnswer,
+		signal?: AbortSignal,
+	): Promise<Ack>;
 	/** Answers a question a run asked. No answer is an answer of its own: the run goes on without one. */
 	answerAsk(run: string, question: string, answer?: string, signal?: AbortSignal): Promise<Ack>;
 	/** The sessions on disk, newest first. */
 	sessions(signal?: AbortSignal): Promise<SessionSummary[]>;
 	/** The entries of the sessions that hold `query`. */
 	searchSessions(query: string, signal?: AbortSignal): Promise<SessionMatch[]>;
+	/** The branch of a session, from its root to the entry named, or to its leaf. */
+	sessionTranscript(id: string, entry?: string, signal?: AbortSignal): Promise<SessionTranscript>;
 	/** Follows the events a session keeps appending, from the index `since` on. */
 	followSession(id: string, since: number, onEvent: (event: unknown, index: number) => void, signal: AbortSignal): Promise<void>;
 	sessionTodos(id: string, signal?: AbortSignal): Promise<TodoItem[]>;
@@ -73,6 +88,8 @@ export interface ControlClient {
 	cancelJob(id: string, signal?: AbortSignal): Promise<JobRecord>;
 	/** The schedule of the workspace, with what runs and when it runs next. */
 	schedule(signal?: AbortSignal): Promise<Schedule>;
+	/** The models a run may name: what the gateway serves, or the one the server was started with. */
+	models(signal?: AbortSignal): Promise<ModelList>;
 	gatewayHealth(signal?: AbortSignal): Promise<unknown>;
 	gatewayModels(signal?: AbortSignal): Promise<unknown>;
 	gatewayUsage(signal?: AbortSignal): Promise<unknown>;
@@ -97,12 +114,24 @@ export function createClient(transport: Transport): ControlClient {
 			}, signal);
 		},
 		cancelRun: (id, signal) => post(`/api/runs/${segment(id)}/cancel`, undefined, signal),
-		answerApproval: (run, approval, decision, signal) =>
-			post(`/api/runs/${segment(run)}/approvals/${segment(approval)}`, { decision }, signal),
+		sendMessage: (run, text, mode, signal) =>
+			post(`/api/runs/${segment(run)}/messages`, mode === undefined ? { text } : { text, mode }, signal),
+		answerApproval: (run, approval, decision, answer, signal) =>
+			post(
+				`/api/runs/${segment(run)}/approvals/${segment(approval)}`,
+				{
+					decision,
+					...(answer?.scope === undefined ? {} : { scope: answer.scope }),
+					...(answer?.comment === undefined ? {} : { comment: answer.comment }),
+				},
+				signal,
+			),
 		answerAsk: (run, question, answer, signal) =>
 			post(`/api/runs/${segment(run)}/asks/${segment(question)}`, answer === undefined ? {} : { answer }, signal),
 		sessions: (signal) => get("/api/sessions", signal),
 		searchSessions: (query, signal) => get(`/api/sessions?q=${segment(query)}`, signal),
+		sessionTranscript: (id, entry, signal) =>
+			get(`/api/sessions/${segment(id)}/transcript${entry === undefined ? "" : `?entry=${segment(entry)}`}`, signal),
 		followSession: async (id, since, onEvent, signal) => {
 			await transport.stream(`/api/sessions/${segment(id)}/tail`, since, (frame) => {
 				onEvent(JSON.parse(frame.data), frame.id);
@@ -122,6 +151,7 @@ export function createClient(transport: Transport): ControlClient {
 		jobLog: (id, signal) => get(`/api/jobs/${segment(id)}/log`, signal),
 		cancelJob: (id, signal) => post(`/api/jobs/${segment(id)}/cancel`, undefined, signal),
 		schedule: (signal) => get("/api/schedule", signal),
+		models: (signal) => get("/api/models", signal),
 		gatewayHealth: (signal) => get("/api/gateway/health", signal),
 		gatewayModels: (signal) => get("/api/gateway/models", signal),
 		gatewayUsage: (signal) => get("/api/gateway/usage", signal),

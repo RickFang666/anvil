@@ -8,7 +8,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 /** What a path segment may name: a session, a run, an approval or a question. */
 export const ID = /^[A-Za-z0-9-]+$/;
 export const BODY_LIMIT = 1_000_000;
-export const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'";
+export const CSP =
+	"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'";
 
 export class HttpError extends Error {
 	readonly status: number;

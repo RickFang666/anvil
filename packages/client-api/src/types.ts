@@ -28,6 +28,8 @@ export interface RunSummary {
 	/** The oldest sequence still buffered, and the newest one the run produced. */
 	firstSeq: number;
 	lastSeq: number;
+	/** The newest sequence the buffer dropped, or 0 when it dropped none. */
+	droppedThrough: number;
 }
 
 /** The answer to a run that was started: the id to follow it by. */
@@ -67,6 +69,80 @@ export interface Ask {
 	id: string;
 	question: string;
 	choices?: string[];
+}
+
+/** How far an answer to an approval reaches: this one call, or every later call of the same session. */
+export type ApprovalScope = "once" | "session";
+
+/** What an answer to an approval may carry beyond the decision itself. */
+export interface ApprovalAnswer {
+	scope?: ApprovalScope;
+	comment?: string;
+}
+
+/** How an approval was settled, and by whom: the person, or a session that already allowed the call. */
+export interface ApprovalResolution {
+	id: string;
+	decision: "allow" | "deny";
+	scope: ApprovalScope;
+	comment?: string;
+	auto?: boolean;
+}
+
+/** What a message sent while a run works does: turn the run, or wait for the turn it is in to end. */
+export type MessageMode = "steer" | "followUp";
+
+/** A message a client sent while a run was at work, as the frames of the run tell it back. */
+export interface QueuedMessage {
+	id: string;
+	text: string;
+	mode: MessageMode;
+}
+
+/** What the server answered a queued message with. */
+export interface QueuedMessageAck {
+	id: string;
+	mode: MessageMode;
+}
+
+/** The frames a run no longer holds, as it tells a client that asked for them. */
+export interface FrameGap {
+	from: number;
+	to: number;
+}
+
+/** One node of a session's tree, as the transcript route sends it. */
+export interface TranscriptEntry {
+	id: string;
+	parentId: string | null;
+	kind: "meta" | "message" | "summary";
+	payload: unknown;
+	timestamp: number;
+}
+
+/** The branch of a session a client asked for: every entry from the root to the one it named, or to the leaf. */
+export interface SessionTranscript {
+	id: string;
+	file: string;
+	title?: string;
+	cwd: string;
+	model: unknown;
+	leafId: string | null;
+	entries: TranscriptEntry[];
+}
+
+/** One model a run may name. */
+export interface ModelChoice {
+	id: string;
+	provider: string;
+	ownedBy: string;
+}
+
+/** The models a run may name: what the gateway serves, or the one the server was started with. */
+export interface ModelList {
+	default: string;
+	source: "gateway" | "configured";
+	models: ModelChoice[];
 }
 
 /** A session on disk, as the list of them shows it. */

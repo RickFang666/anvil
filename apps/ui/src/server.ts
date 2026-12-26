@@ -35,13 +35,14 @@ import type { ApiContext } from "./routes/context.ts";
 import { handleFiles } from "./routes/files.ts";
 import { handleGateway } from "./routes/gateway.ts";
 import { handleJobs } from "./routes/jobs.ts";
+import { handleModels } from "./routes/models.ts";
 import { handleRuns } from "./routes/runs.ts";
 import { handleSessions } from "./routes/sessions.ts";
 
 /** Everything a run needs except the prompt; a request may still name a model and a permission mode. */
 export type UiRunOptions = Omit<
 	RunOptions,
-	"prompt" | "resume" | "onTextDelta" | "onEvent" | "onDomainEvent" | "onApproval" | "signal"
+	"prompt" | "resume" | "onTextDelta" | "onEvent" | "onDomainEvent" | "onApproval" | "onAgent" | "signal"
 >;
 
 export interface UiOptions {
@@ -189,6 +190,7 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 		workspace: createWorkspace(cwd),
 		run,
 		registry,
+		sessionApprovals: new Map(),
 		...(options.logger === undefined ? {} : { logger: options.logger }),
 	};
 
@@ -348,6 +350,7 @@ export async function startUi(options: UiOptions): Promise<UiServer> {
 		if (await handleGateway(ctx, req, res, url)) return;
 		if (await handleFiles(ctx, req, res, url)) return;
 		if (await handleJobs(ctx, req, res, url)) return;
+		if (await handleModels(ctx, req, res, url)) return;
 
 		const session = /^\/api\/sessions\/([^/]+)(\/events)?$/.exec(path);
 		if (req.method === "GET" && session !== null) {

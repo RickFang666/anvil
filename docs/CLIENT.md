@@ -60,13 +60,15 @@ Everything the client does is one of these routes, under the same origin as the 
 | What | Route |
 | --- | --- |
 | The server's state | `GET /api/state` — the workspace, the model and the permission mode a run starts with, and the sessions. |
-| Start a run | `POST /api/runs` with `{ prompt, model?, permissionMode?, resume?, fork?, forkEntry?, images? }`; answers `201 { runId }`. |
+| Start a run | `POST /api/runs` with `{ prompt, model?, permissionMode?, resume?, fork?, forkEntry?, images? }`; answers `201 { runId }`, or `409 { error, runningRunId }` when the session it resumes is already at work. |
 | The runs it keeps | `GET /api/runs`, `GET /api/runs/<id>` — what each was asked, how it stands, and which frames it still holds. |
 | Follow a run | `GET /api/runs/<id>/stream?since=<n>` — server-sent events, from the sequence `n` on. |
 | Stop a run | `POST /api/runs/<id>/cancel`. |
-| Answer an approval | `POST /api/runs/<id>/approvals/<aid>` with `{ decision: "allow" \| "deny" }`. |
+| Queue a message | `POST /api/runs/<id>/messages` with `{ text, mode?: "steer" \| "followUp" }`; answers `202 { id, mode }`. `steer` turns the run, `followUp` waits for the turn it is in to end. |
+| Answer an approval | `POST /api/runs/<id>/approvals/<aid>` with `{ decision: "allow" \| "deny", scope?: "once" \| "session", comment? }`; `session` allows that tool and effect for the rest of the session. |
 | Answer a question | `POST /api/runs/<id>/asks/<qid>` with `{ answer? }`; no answer lets the run go on with what it assumed. |
-| Sessions | `GET /api/sessions`, `GET /api/sessions?q=<text>`, `GET /api/sessions/<id>/tail?since=<n>`, and `GET /api/sessions/<id>/todos`, `/delegations` and `/usage`. |
+| Sessions | `GET /api/sessions`, `GET /api/sessions?q=<text>`, `GET /api/sessions/<id>/tail?since=<n>`, `GET /api/sessions/<id>/transcript?entry=<id>` — the branch from the root to that entry, every entry with its id — and `GET /api/sessions/<id>/todos`, `/delegations` and `/usage`. |
+| Models | `GET /api/models` — what the gateway serves, or the one model the server was started with when there is no gateway. |
 | Checkpoints | `GET /api/checkpoints?session=<id>`, `GET /api/checkpoints/diff?session=<id>`, `POST /api/checkpoints/undo` with `{ session, id? }`. |
 | Files | `GET /api/files?path=<path>` for one directory, `GET /api/file?path=<path>` for one text file. |
 | Jobs | `GET /api/jobs`, `GET /api/jobs/<id>`, `GET /api/jobs/<id>/log`, `POST /api/jobs/<id>/cancel`. |
@@ -79,10 +81,14 @@ A refusal answers with its status and a body of `{"error": "..."}`.
 
 The frames of a run are `text` (`{ delta }`), `tool` (`{ toolCallId, toolName, phase?, args?, result?, isError?, durationMs? }`),
 `domain` (`{ type, ... }`, what the run did to the session), `approval` (`{ id, tool, effect?, mode?, params? }`),
-`ask` (`{ id, question, choices? }`), `result`, `error` (`{ message }`) and `end`
+`approval-resolved` (`{ id, decision, scope, comment?, auto? }`, how an approval was settled — `auto` when a session
+that already allowed the call needed no answer), `queue` (`{ id, text, mode }`, a message the client sent while the
+run worked), `ask` (`{ id, question, choices? }`), `result`, `error` (`{ message }`) and `end`
 (`{ status, sessionId?, error? }`). Each frame carries the sequence number the server gave it as the
 `id` of the event, so a client that loses the stream asks for `since=<the last sequence it read>`
-and gets the frames after it; a run summary's `firstSeq` and `lastSeq` say which ones it still holds.
+and gets the frames after it; a run summary's `firstSeq` and `lastSeq` say which ones it still holds,
+and `droppedThrough` the newest sequence the server no longer keeps. A client that asks for frames
+the server dropped is told so with a `gap` frame (`{ from, to }`) instead of missing them in silence.
 
 An approval or a question holds the run until the client answers it, so a client that shows neither
 leaves the run waiting.

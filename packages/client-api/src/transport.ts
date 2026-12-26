@@ -6,13 +6,16 @@
 
 import { SseParser, type SseFrame } from "./sse.ts";
 
-/** What the server refused, with the status it refused with. */
+/** What the server refused, with the status it refused with and the body it sent. */
 export class ApiError extends Error {
 	readonly status: number;
+	/** What the server answered with, when it answered with JSON. */
+	readonly body: unknown;
 
-	constructor(status: number, message: string) {
+	constructor(status: number, message: string, body?: unknown) {
 		super(message);
 		this.status = status;
+		this.body = body;
 	}
 }
 
@@ -47,15 +50,19 @@ export function httpTransport(options: HttpOptions): Transport {
 		...(options.token === undefined ? {} : { authorization: `Bearer ${options.token}` }),
 	});
 	const refused = async (response: Response): Promise<never> => {
-		const body = await response.text().catch(() => "");
+		const text = await response.text().catch(() => "");
 		let message = response.statusText;
+		let body: unknown;
 		try {
-			const parsed = JSON.parse(body) as { error?: unknown };
-			if (typeof parsed.error === "string") message = parsed.error;
+			body = JSON.parse(text);
+			if (typeof body === "object" && body !== null) {
+				const error = (body as { error?: unknown }).error;
+				if (typeof error === "string") message = error;
+			}
 		} catch {
 			// A body that is not JSON says nothing more than the status does.
 		}
-		throw new ApiError(response.status, message.length > 0 ? message : `the server answered ${response.status}`);
+		throw new ApiError(response.status, message.length > 0 ? message : `the server answered ${response.status}`, body);
 	};
 
 	return {

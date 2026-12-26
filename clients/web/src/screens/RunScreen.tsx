@@ -95,6 +95,10 @@ function apply(rows: Row[], event: RunEvent, seq: number): Row[] {
 			return add(rows, { id: `e${seq}`, kind: "error", message: event.message });
 		case "end":
 			return closeText(rows);
+		case "approval-resolved":
+		case "queue":
+		case "gap":
+			return rows;
 		default:
 			return add(rows, { id: `o${seq}`, kind: "domain", type: event.event, event: event.data });
 	}

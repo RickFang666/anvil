@@ -35,7 +35,7 @@ export async function handleSessions(ctx: ApiContext, req: IncomingMessage, res:
 		return true;
 	}
 
-	const match = /^\/api\/sessions\/([^/]+)\/(tail|todos|delegations|usage)$/.exec(path);
+	const match = /^\/api\/sessions\/([^/]+)\/(tail|todos|delegations|usage|transcript)$/.exec(path);
 	if (match === null || req.method !== "GET") return false;
 	const id = decodeId(match[1] ?? "");
 	const what = match[2];
@@ -46,6 +46,22 @@ export async function handleSessions(ctx: ApiContext, req: IncomingMessage, res:
 		return true;
 	}
 	const session = await Session.open(file);
+	if (what === "transcript") {
+		// The branch as the file holds it: every entry with its id, so a client can rebuild the
+		// conversation after a reload and point at the entry it wants to continue from.
+		const entry = url.searchParams.get("entry");
+		const meta = session.meta();
+		json(res, 200, {
+			id: session.id,
+			file,
+			...(meta.title === undefined ? {} : { title: meta.title }),
+			cwd: meta.cwd,
+			model: meta.model,
+			leafId: session.leafId,
+			entries: session.branch(entry === null || entry.length === 0 ? undefined : entry),
+		});
+		return true;
+	}
 	if (what === "todos") {
 		json(res, 200, todosFromMessages(session.messages()));
 		return true;

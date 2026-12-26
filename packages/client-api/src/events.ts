@@ -4,7 +4,7 @@
  * client does not know is kept, so a newer server is not a broken one.
  */
 
-import type { Approval, Ask, RunStatus } from "./types.ts";
+import type { Approval, ApprovalResolution, Ask, FrameGap, QueuedMessage, RunStatus } from "./types.ts";
 
 export type RunEvent =
 	| { kind: "text"; delta: string }
@@ -12,7 +12,10 @@ export type RunEvent =
 	| { kind: "tool-end"; toolCallId: string; toolName: string; result: unknown; isError: boolean; durationMs?: number }
 	| { kind: "domain"; type: string; event: unknown }
 	| { kind: "approval"; approval: Approval }
+	| { kind: "approval-resolved"; resolution: ApprovalResolution }
 	| { kind: "ask"; ask: Ask }
+	| { kind: "queue"; message: QueuedMessage }
+	| { kind: "gap"; gap: FrameGap }
 	| { kind: "result"; result: unknown }
 	| { kind: "error"; message: string }
 	| { kind: "end"; status: RunStatus; sessionId?: string; error?: string }
@@ -31,6 +34,12 @@ function object(value: unknown, event: string): Record<string, unknown> {
 function text(frame: Record<string, unknown>, key: string, event: string): string {
 	const value = frame[key];
 	if (typeof value !== "string") throw new FrameError(`a ${event} frame has no ${key}`);
+	return value;
+}
+
+function count(frame: Record<string, unknown>, key: string, event: string): number {
+	const value = frame[key];
+	if (typeof value !== "number" || !Number.isInteger(value)) throw new FrameError(`a ${event} frame has no ${key}`);
 	return value;
 }
 
@@ -85,6 +94,29 @@ export function parseRunEvent(event: string, data: string): RunEvent {
 					...(Array.isArray(frame.choices) ? { choices: frame.choices as string[] } : {}),
 				},
 			};
+		case "approval-resolved": {
+			const decision = frame.decision;
+			if (decision !== "allow" && decision !== "deny") throw new FrameError("an approval-resolved frame has no decision");
+			const scope = frame.scope;
+			if (scope !== "once" && scope !== "session") throw new FrameError("an approval-resolved frame has no scope");
+			return {
+				kind: "approval-resolved",
+				resolution: {
+					id: text(frame, "id", event),
+					decision,
+					scope,
+					...optionalText(frame, "comment"),
+					...(frame.auto === true ? { auto: true } : {}),
+				},
+			};
+		}
+		case "queue": {
+			const mode = frame.mode;
+			if (mode !== "steer" && mode !== "followUp") throw new FrameError("a queue frame has no mode");
+			return { kind: "queue", message: { id: text(frame, "id", event), text: text(frame, "text", event), mode } };
+		}
+		case "gap":
+			return { kind: "gap", gap: { from: count(frame, "from", event), to: count(frame, "to", event) } };
 		case "result":
 			return { kind: "result", result: frame };
 		case "error":

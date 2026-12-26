@@ -124,6 +124,15 @@ describe("run events", () => {
 			kind: "ask",
 			ask: { id: "q1", question: "which?", choices: ["a", "b"] },
 		});
+		expect(parseRunEvent("queue", '{"id":"m1","text":"also this","mode":"steer"}')).toEqual({
+			kind: "queue",
+			message: { id: "m1", text: "also this", mode: "steer" },
+		});
+		expect(parseRunEvent("approval-resolved", '{"id":"a1","decision":"allow","scope":"session","auto":true}')).toEqual({
+			kind: "approval-resolved",
+			resolution: { id: "a1", decision: "allow", scope: "session", auto: true },
+		});
+		expect(parseRunEvent("gap", '{"from":2,"to":9}')).toEqual({ kind: "gap", gap: { from: 2, to: 9 } });
 	});
 
 	it("reads a frame it does not know and refuses one that is broken", () => {
@@ -131,6 +140,9 @@ describe("run events", () => {
 		expect(() => parseRunEvent("text", "not json")).toThrow(FrameError);
 		expect(() => parseRunEvent("text", '{"delta":7}')).toThrow(FrameError);
 		expect(() => parseRunEvent("end", '{"status":"gone"}')).toThrow(FrameError);
+		expect(() => parseRunEvent("gap", '{"from":2}')).toThrow(FrameError);
+		expect(() => parseRunEvent("queue", '{"id":"m1","text":"x","mode":"later"}')).toThrow(FrameError);
+		expect(() => parseRunEvent("approval-resolved", '{"id":"a1","decision":"maybe","scope":"once"}')).toThrow(FrameError);
 	});
 });
 
@@ -151,13 +163,17 @@ describe("http transport", () => {
 			ok: false,
 			status: 409,
 			statusText: "Conflict",
-			text: async () => '{"error":"run r1 already ended as done"}',
+			text: async () => '{"error":"session s1 is already running","runningRunId":"r2"}',
 		} as unknown as Response;
 		const { fetch } = fetchOf(() => refused);
 		const transport = httpTransport({ base: "http://127.0.0.1:8788", fetch });
-		await expect(transport.json("POST", "/api/runs/r1/cancel")).rejects.toThrow(
-			new ApiError(409, "run r1 already ended as done"),
-		);
+		const error = (await transport
+			.json("POST", "/api/runs/r1/cancel")
+			.catch((cause: unknown) => cause)) as ApiError;
+		expect(error).toBeInstanceOf(ApiError);
+		expect(error.status).toBe(409);
+		expect(error.message).toBe("session s1 is already running");
+		expect(error.body).toEqual({ error: "session s1 is already running", runningRunId: "r2" });
 	});
 
 	it("reads the frames of a stream from the sequence it was given", async () => {
@@ -220,11 +236,32 @@ describe("control client", () => {
 		const { calls, transport } = recorder();
 		const client = createClient(transport);
 		await client.answerApproval("r1", "a1", "deny");
+		await client.answerApproval("r1", "a2", "allow", { scope: "session", comment: "fine" });
 		await client.undoCheckpoint("s1", "c1");
 		expect(calls[0]?.path).toBe("/api/runs/r1/approvals/a1");
 		expect(calls[0]?.body).toEqual({ decision: "deny" });
-		expect(calls[1]?.path).toBe("/api/checkpoints/undo");
-		expect(calls[1]?.body).toEqual({ session: "s1", id: "c1" });
+		expect(calls[1]?.body).toEqual({ decision: "allow", scope: "session", comment: "fine" });
+		expect(calls[2]?.path).toBe("/api/checkpoints/undo");
+		expect(calls[2]?.body).toEqual({ session: "s1", id: "c1" });
+	});
+
+	it("queues a message on a run and reads a session's branch and the models", async () => {
+		const { calls, transport } = recorder();
+		const client = createClient(transport);
+		await client.sendMessage("r1", "also this");
+		await client.sendMessage("r1", "and this", "followUp");
+		await client.sessionTranscript("s 1");
+		await client.sessionTranscript("s1", "e2");
+		await client.models();
+		expect(calls.map((call) => call.path)).toEqual([
+			"/api/runs/r1/messages",
+			"/api/runs/r1/messages",
+			"/api/sessions/s%201/transcript",
+			"/api/sessions/s1/transcript?entry=e2",
+			"/api/models",
+		]);
+		expect(calls[0]?.body).toEqual({ text: "also this" });
+		expect(calls[1]?.body).toEqual({ text: "and this", mode: "followUp" });
 	});
 
 	it("stops a run and a job without a body of their own", async () => {

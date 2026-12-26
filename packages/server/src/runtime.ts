@@ -212,6 +212,8 @@ export interface RunOptions {
 	signal?: AbortSignal;
 	onTextDelta?: (delta: string) => void;
 	onEvent?: (event: AgentEvent) => void;
+	/** Called with the agent of the run as soon as it exists, so a host can queue a message on it. */
+	onAgent?: (agent: Agent) => void;
 }
 
 export interface RunResult {
@@ -869,6 +871,8 @@ export async function runPrompt(options: RunOptions): Promise<RunResult> {
 			}
 		}
 	});
+
+	options.onAgent?.(agent);
 
 	session.emit({ type: "run.started", prompt: options.prompt });
 	try {

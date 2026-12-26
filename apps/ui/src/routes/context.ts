@@ -10,5 +10,7 @@ export interface ApiContext {
 	workspace: Workspace;
 	run: UiRunOptions;
 	registry: RunRegistry;
+	/** What a session allowed for good: the `tool:effect` keys that no longer ask. */
+	sessionApprovals: Map<string, Set<string>>;
 	logger?: (message: string) => void;
 }

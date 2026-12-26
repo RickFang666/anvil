@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AgentEvent } from "@anvil-agent/agent-core";
 import { parseAnswer, type AskRequest } from "@anvil-agent/ask";
-import type { ImageContent } from "@anvil-agent/llm";
+import type { ImageContent, UserMessage } from "@anvil-agent/llm";
 import {
 	type ApprovalDecision,
 	type ApprovalRequest,
@@ -17,7 +17,7 @@ import {
 } from "@anvil-agent/policy";
 import type { DomainEvent } from "@anvil-agent/protocol";
 import { runPrompt } from "@anvil-agent/server";
-import { decodeId, HttpError, ID, json, readJson, sendFrame, sseHead } from "../http.ts";
+import { decodeId, HttpError, ID, json, readJson, send, sendFrame, sseHead } from "../http.ts";
 import type { RunFrame, RunRecord } from "../registry.ts";
 import type { ApiContext } from "./context.ts";
 
@@ -47,7 +47,7 @@ export async function handleRuns(ctx: ApiContext, req: IncomingMessage, res: Ser
 		return false;
 	}
 
-	const match = /^\/api\/runs\/([^/]+)(?:\/(stream|cancel|approvals\/[^/]+|asks\/[^/]+))?$/.exec(path);
+	const match = /^\/api\/runs\/([^/]+)(?:\/(stream|cancel|messages|approvals\/[^/]+|asks\/[^/]+))?$/.exec(path);
 	if (match === null) return false;
 	const id = decodeId(match[1] ?? "");
 	const rest = match[2];
@@ -71,15 +71,48 @@ export async function handleRuns(ctx: ApiContext, req: IncomingMessage, res: Ser
 		json(res, 200, { ok: true });
 		return true;
 	}
+	if (rest === "messages") {
+		if (req.method !== "POST") return false;
+		if (record.status !== "running") throw new HttpError(409, `run ${id} already ended as ${record.status}`);
+		const body = await readJson(req);
+		const text = body.text;
+		if (typeof text !== "string" || text.trim().length === 0) throw new HttpError(400, "text is required");
+		const mode = body.mode === undefined ? "steer" : body.mode;
+		if (mode !== "steer" && mode !== "followUp") throw new HttpError(400, "mode must be steer or followUp");
+		const agent = record.agent;
+		if (agent === undefined) throw new HttpError(409, "the run has not started its agent yet");
+		const message: UserMessage = { role: "user", content: text, timestamp: Date.now() };
+		if (mode === "steer") agent.steer(message);
+		else agent.followUp(message);
+		const messageId = randomUUID();
+		ctx.registry.push(record, "queue", { id: messageId, text, mode });
+		json(res, 202, { id: messageId, mode });
+		return true;
+	}
 	if (rest.startsWith("approvals/")) {
 		if (req.method !== "POST") return false;
 		const approvalId = decodeId(rest.slice("approvals/".length));
 		const body = await readJson(req);
 		const decision = body.decision;
 		if (decision !== "allow" && decision !== "deny") throw new HttpError(400, "decision must be allow or deny");
-		const settle = record.approvals.get(approvalId);
-		if (settle === undefined) throw new HttpError(404, "no approval is waiting for that id");
-		settle(decision);
+		const scope = body.scope === undefined ? "once" : body.scope;
+		if (scope !== "once" && scope !== "session") throw new HttpError(400, "scope must be once or session");
+		const comment = optionalText(body.comment, "comment");
+		const waiting = record.approvals.get(approvalId);
+		if (waiting === undefined) throw new HttpError(404, "no approval is waiting for that id");
+		record.approvals.delete(approvalId);
+		if (decision === "allow" && scope === "session" && record.sessionId !== undefined) {
+			const allowed = ctx.sessionApprovals.get(record.sessionId) ?? new Set<string>();
+			allowed.add(`${waiting.tool}:${waiting.effect}`);
+			ctx.sessionApprovals.set(record.sessionId, allowed);
+		}
+		waiting.settle(decision);
+		ctx.registry.push(record, "approval-resolved", {
+			id: approvalId,
+			decision,
+			scope,
+			...(comment === undefined ? {} : { comment }),
+		});
 		json(res, 200, { ok: true });
 		return true;
 	}
@@ -116,10 +149,19 @@ async function start(ctx: ApiContext, req: IncomingMessage, res: ServerResponse)
 	const images = imagesOf(body.images);
 	const permissionMode = mode as PermissionMode | undefined;
 
+	if (resume !== undefined) {
+		const busy = ctx.registry.busy(resume);
+		if (busy !== undefined) {
+			json(res, 409, { error: `session ${resume} is already running`, runningRunId: busy.id });
+			return;
+		}
+	}
+
 	const record = ctx.registry.create({
 		prompt,
 		...(model === undefined ? {} : { model }),
 		...(permissionMode === undefined ? {} : { permissionMode }),
+		...(resume === undefined ? {} : { sessionId: resume }),
 	});
 	void execute(ctx, record, {
 		prompt,
@@ -140,8 +182,15 @@ async function execute(ctx: ApiContext, record: RunRecord, input: StartInput): P
 	const approve = async (request: ApprovalRequest): Promise<ApprovalDecision> => {
 		const id = randomUUID();
 		push("approval", { id, tool: request.tool, effect: request.effect, mode: request.mode, params: request.params });
+		const sessionId = record.sessionId;
+		if (sessionId !== undefined && ctx.sessionApprovals.get(sessionId)?.has(`${request.tool}:${request.effect}`) === true) {
+			push("approval-resolved", { id, decision: "allow", scope: "session", auto: true });
+			return "allow";
+		}
 		try {
-			return await new Promise<ApprovalDecision>((settle) => record.approvals.set(id, settle));
+			return await new Promise<ApprovalDecision>((settle) => {
+				record.approvals.set(id, { settle, tool: request.tool, effect: request.effect });
+			});
 		} finally {
 			record.approvals.delete(id);
 		}
@@ -175,6 +224,9 @@ async function execute(ctx: ApiContext, record: RunRecord, input: StartInput): P
 			signal: record.controller.signal,
 			onApproval: approve,
 			onAsk: ask,
+			onAgent: (agent) => {
+				record.agent = agent;
+			},
 			onTextDelta: (delta) => push("text", { delta }),
 			onEvent: (event: AgentEvent) => {
 				if (event.type === "tool_execution_start") {
@@ -191,7 +243,10 @@ async function execute(ctx: ApiContext, record: RunRecord, input: StartInput): P
 					});
 				}
 			},
-			onDomainEvent: (event: DomainEvent) => push("domain", event),
+			onDomainEvent: (event: DomainEvent) => {
+				if (record.sessionId === undefined) ctx.registry.bind(record, event.sessionId);
+				push("domain", event);
+			},
 		});
 		push("result", result);
 		ctx.registry.finish(record, "done", { sessionId: result.sessionId });
@@ -209,6 +264,8 @@ function stream(ctx: ApiContext, record: RunRecord, res: ServerResponse, url: UR
 	const since = sinceRaw === null ? 0 : Number(sinceRaw);
 	if (!Number.isInteger(since) || since < 0) throw new HttpError(400, "since must be a sequence number");
 	sseHead(res);
+	// A client that asks for frames the buffer no longer holds is told so, instead of silently missing them.
+	if (since < record.droppedThrough) send(res, "gap", { from: since + 1, to: record.droppedThrough });
 
 	let sent = since;
 	let ended = false;

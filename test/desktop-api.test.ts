@@ -32,6 +32,25 @@ function textStream(text: string): Response {
 	]);
 }
 
+/** One turn that writes a great many small deltas, so a run produces more frames than the buffer keeps. */
+function floodStream(count: number): Response {
+	const frames = [
+		'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_up","type":"message","role":"assistant","model":"mock-anthropic","content":[],"usage":{"input_tokens":10,"output_tokens":0}}}\n\n',
+		'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n',
+	];
+	for (let index = 0; index < count; index += 1) {
+		frames.push(
+			'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"x"}}\n\n',
+		);
+	}
+	frames.push(
+		'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+		'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":20}}\n\n',
+		'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+	);
+	return sse(frames);
+}
+
 /** One turn that asks for a write; the next turn answers with text. */
 function writeStream(): Response {
 	return sse([
@@ -355,5 +374,134 @@ describe("the control API", () => {
 		expect((await post(`${ui.url}/api/runs`, { prompt: "hi", resume: "../escape" })).status).toBe(400);
 		expect((await post(`${ui.url}/api/runs`, { prompt: "hi", resume: "a", fork: "b" })).status).toBe(400);
 		expect((await post(`${ui.url}/api/runs`, { prompt: "hi", images: [{ data: "" }] })).status).toBe(400);
+	});
+
+	it("reads the branch of a session as the file holds it", async () => {
+		const gatewayUrl = await startTestGateway(() => textStream("the answer"));
+		const { ui, cwd } = await startTestUi(gatewayUrl);
+		const runId = await startRun(ui, { prompt: "what is the answer" });
+		const sessionId = (await runFrames(ui, runId)).at(-1)?.data.sessionId as string;
+
+		const transcript = (await (await fetch(`${ui.url}/api/sessions/${sessionId}/transcript`)).json()) as {
+			id: string;
+			cwd: string;
+			leafId: string;
+			entries: { id: string; parentId: string | null; kind: string }[];
+		};
+		expect(transcript.id).toBe(sessionId);
+		expect(transcript.cwd).toBe(cwd);
+		expect(transcript.entries[0]?.kind).toBe("meta");
+		expect(transcript.entries[0]?.parentId).toBeNull();
+		expect(transcript.entries.slice(1).every((entry) => entry.kind === "message")).toBe(true);
+		expect(transcript.leafId).toBe(transcript.entries.at(-1)?.id);
+
+		const first = transcript.entries[1];
+		const shorter = (await (
+			await fetch(`${ui.url}/api/sessions/${sessionId}/transcript?entry=${first?.id ?? ""}`)
+		).json()) as { entries: { id: string }[] };
+		expect(shorter.entries.map((entry) => entry.id)).toEqual([transcript.entries[0]?.id, first?.id]);
+		expect((await fetch(`${ui.url}/api/sessions/${sessionId}/transcript?entry=nope`)).status).toBe(404);
+	});
+
+	it("holds a session while a run works on it, and queues a message on that run", async () => {
+		const gatewayUrl = await startTestGateway((turns) => (turns === 2 ? writeStream() : textStream("done")));
+		const { ui } = await startTestUi(gatewayUrl);
+		const first = await startRun(ui, { prompt: "say hello" });
+		const sessionId = (await runFrames(ui, first)).at(-1)?.data.sessionId as string;
+
+		const runId = await startRun(ui, {
+			prompt: "create hello.ts",
+			resume: sessionId,
+			permissionMode: "approval-required",
+		});
+		const frames: Frame[] = [];
+		let refused: { error: string; runningRunId: string } | undefined;
+		for await (const frame of framesOf(await fetch(`${ui.url}/api/runs/${runId}/stream`))) {
+			frames.push(frame);
+			if (frame.event !== "approval" || refused !== undefined) continue;
+			const second = await post(`${ui.url}/api/runs`, { prompt: "again", resume: sessionId });
+			expect(second.status).toBe(409);
+			refused = (await second.json()) as { error: string; runningRunId: string };
+
+			const queued = await post(`${ui.url}/api/runs/${runId}/messages`, { text: "also write bye.ts", mode: "followUp" });
+			expect(queued.status).toBe(202);
+			expect(await queued.json()).toMatchObject({ mode: "followUp" });
+			expect((await post(`${ui.url}/api/runs/${runId}/messages`, { text: "  " })).status).toBe(400);
+			expect((await post(`${ui.url}/api/runs/${runId}/messages`, { text: "hi", mode: "nope" })).status).toBe(400);
+			await post(`${ui.url}/api/runs/${runId}/approvals/${frame.data.id}`, { decision: "allow" });
+		}
+
+		expect(refused?.runningRunId).toBe(runId);
+		expect(frames.some((frame) => frame.event === "queue" && frame.data.text === "also write bye.ts")).toBe(true);
+		expect(frames.at(-1)?.data.status).toBe("done");
+		expect((await post(`${ui.url}/api/runs/${runId}/messages`, { text: "too late" })).status).toBe(409);
+
+		const third = await post(`${ui.url}/api/runs`, { prompt: "again", resume: sessionId });
+		expect(third.status).toBe(201);
+		const thirdId = ((await third.json()) as { runId: string }).runId;
+		expect([200, 409]).toContain((await post(`${ui.url}/api/runs/${thirdId}/cancel`, {})).status);
+	});
+
+	it("allows a tool for the rest of a session once the person says so", async () => {
+		const gatewayUrl = await startTestGateway((turns) => (turns <= 2 ? writeStream() : textStream("done")));
+		const { ui } = await startTestUi(gatewayUrl);
+		const runId = await startRun(ui, { prompt: "create hello.ts", permissionMode: "approval-required" });
+
+		// The second call of the same tool is allowed without an answer: the run never waits for one.
+		const frames: Frame[] = [];
+		let answered = false;
+		for await (const frame of framesOf(await fetch(`${ui.url}/api/runs/${runId}/stream`))) {
+			frames.push(frame);
+			if (frame.event !== "approval" || answered) continue;
+			answered = true;
+			await post(`${ui.url}/api/runs/${runId}/approvals/${frame.data.id}`, { decision: "allow", scope: "session" });
+		}
+
+		expect(frames.filter((frame) => frame.event === "approval")).toHaveLength(2);
+		expect(frames.filter((frame) => frame.event === "approval-resolved").map((frame) => frame.data)).toEqual([
+			{ id: expect.any(String), decision: "allow", scope: "session" },
+			{ id: expect.any(String), decision: "allow", scope: "session", auto: true },
+		]);
+		expect(frames.at(-1)?.data.status).toBe("done");
+	});
+
+	it("tells a client that joins too late which frames it missed", async () => {
+		const gatewayUrl = await startTestGateway(() => floodStream(2_100));
+		const { ui } = await startTestUi(gatewayUrl);
+		const runId = await startRun(ui, { prompt: "write a lot" });
+		expect((await runFrames(ui, runId)).at(-1)?.data.status).toBe("done");
+
+		const summary = (await (await fetch(`${ui.url}/api/runs/${runId}`)).json()) as {
+			firstSeq: number;
+			droppedThrough: number;
+		};
+		expect(summary.droppedThrough).toBeGreaterThan(1);
+		expect(summary.firstSeq).toBe(summary.droppedThrough + 1);
+
+		const late = await runFrames(ui, runId, "?since=1");
+		expect(late[0]?.event).toBe("gap");
+		expect(late[0]?.data).toEqual({ from: 2, to: summary.droppedThrough });
+		expect(late[1]?.id).toBe(summary.droppedThrough + 1);
+	});
+
+	it("lists the models a run may name, and falls back to the one the server runs with", async () => {
+		const gatewayUrl = await startTestGateway(() => textStream("unused"));
+		const { ui } = await startTestUi(gatewayUrl);
+		const models = (await (await fetch(`${ui.url}/api/models`)).json()) as {
+			default: string;
+			source: string;
+			models: { id: string; ownedBy: string }[];
+		};
+		expect(models.default).toBe("mock-anthropic");
+		expect(models.source).toBe("gateway");
+		expect(models.models.map((model) => model.id)).toContain("mock-anthropic");
+
+		const { ui: offline } = await startTestUi("http://127.0.0.1:1");
+		const fallback = (await (await fetch(`${offline.url}/api/models`)).json()) as {
+			source: string;
+			models: { id: string }[];
+		};
+		expect(fallback.source).toBe("configured");
+		expect(fallback.models.map((model) => model.id)).toEqual(["mock-anthropic"]);
 	});
 });

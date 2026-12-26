@@ -5,6 +5,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import type { Agent } from "@anvil-agent/agent-core";
 import type { AskRequest } from "@anvil-agent/ask";
 import type { ApprovalDecision } from "@anvil-agent/policy";
 
@@ -29,6 +30,8 @@ export interface RunSummary {
 	/** The oldest sequence still buffered, and the newest one the run produced. */
 	firstSeq: number;
 	lastSeq: number;
+	/** The newest sequence the buffer dropped, or 0 when it dropped none. */
+	droppedThrough: number;
 }
 
 export interface RunRecord {
@@ -44,9 +47,12 @@ export interface RunRecord {
 	frames: RunFrame[];
 	bytes: number;
 	nextSeq: number;
+	droppedThrough: number;
 	controller: AbortController;
 	subscribers: Set<(frame: RunFrame) => void>;
-	approvals: Map<string, (decision: ApprovalDecision) => void>;
+	/** The agent of the run, once it exists: what a message sent mid-run is queued on. */
+	agent?: Agent;
+	approvals: Map<string, { settle: (decision: ApprovalDecision) => void; tool: string; effect: string }>;
 	asks: Map<string, { request: AskRequest; settle: (answer: string | undefined) => void }>;
 }
 
@@ -54,6 +60,8 @@ export interface NewRun {
 	prompt: string;
 	model?: string;
 	permissionMode?: string;
+	/** The session the run continues, when the request named one. */
+	sessionId?: string;
 }
 
 /** A client that attaches to a run keeps at most this much of what it missed. */
@@ -70,6 +78,7 @@ function sizeOf(frame: RunFrame): number {
 
 export class RunRegistry {
 	readonly #runs = new Map<string, RunRecord>();
+	readonly #bySession = new Map<string, string>();
 
 	create(input: NewRun): RunRecord {
 		const record: RunRecord = {
@@ -82,17 +91,37 @@ export class RunRegistry {
 			frames: [],
 			bytes: 0,
 			nextSeq: 1,
+			droppedThrough: 0,
 			controller: new AbortController(),
 			subscribers: new Set(),
 			approvals: new Map(),
 			asks: new Map(),
 		};
 		this.#runs.set(record.id, record);
+		if (input.sessionId !== undefined) this.bind(record, input.sessionId);
 		return record;
 	}
 
 	get(id: string): RunRecord | undefined {
 		return this.#runs.get(id);
+	}
+
+	/** The run that holds a session while it works, if one does. */
+	busy(sessionId: string): RunRecord | undefined {
+		const id = this.#bySession.get(sessionId);
+		if (id === undefined) return undefined;
+		const record = this.#runs.get(id);
+		if (record === undefined || record.status !== "running") {
+			this.#bySession.delete(sessionId);
+			return undefined;
+		}
+		return record;
+	}
+
+	/** Names the session a run works on, so a second run on it is refused while this one holds it. */
+	bind(record: RunRecord, sessionId: string): void {
+		record.sessionId = sessionId;
+		if (record.status === "running") this.#bySession.set(sessionId, record.id);
 	}
 
 	/** Newest first. */
@@ -113,6 +142,7 @@ export class RunRegistry {
 			...(record.error === undefined ? {} : { error: record.error }),
 			firstSeq: record.frames[0]?.seq ?? record.nextSeq,
 			lastSeq: record.nextSeq - 1,
+			droppedThrough: record.droppedThrough,
 		};
 	}
 
@@ -124,6 +154,7 @@ export class RunRegistry {
 			const dropped = record.frames.shift();
 			if (dropped === undefined) break;
 			record.bytes -= sizeOf(dropped);
+			record.droppedThrough = dropped.seq;
 		}
 		for (const subscriber of record.subscribers) subscriber(frame);
 		return frame;
@@ -145,6 +176,10 @@ export class RunRegistry {
 		record.endedAt = Date.now();
 		if (info.sessionId !== undefined) record.sessionId = info.sessionId;
 		if (info.error !== undefined) record.error = info.error;
+		if (record.sessionId !== undefined && this.#bySession.get(record.sessionId) === record.id) {
+			this.#bySession.delete(record.sessionId);
+		}
+		record.agent = undefined;
 		this.push(record, "end", {
 			status,
 			...(info.sessionId === undefined ? {} : { sessionId: info.sessionId }),
@@ -155,7 +190,7 @@ export class RunRegistry {
 
 	/** Refuses every approval and drops every question the run is still waiting on. */
 	settle(record: RunRecord): void {
-		for (const settle of record.approvals.values()) settle("deny");
+		for (const { settle } of record.approvals.values()) settle("deny");
 		record.approvals.clear();
 		for (const { settle } of record.asks.values()) settle(undefined);
 		record.asks.clear();
